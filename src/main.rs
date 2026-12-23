@@ -29,7 +29,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     std::panic::set_hook(Box::new(|p| {
         // kept for bug reports; the page shows its own message
-        let _ = std::fs::OpenOptions::new().create(true).append(true).open(env::data().join("problems.log")).and_then(|mut f| std::io::Write::write_all(&mut f, format!("{} {p}\n", env::VERSION).as_bytes()));
+        note(&p.to_string());
     }));
     #[cfg(feature = "testing")]
     if args.first().map(String::as_str) == Some("--test") { return testcli::run() }
@@ -67,6 +67,8 @@ pub fn finish() -> ! {
     update::reopen();
     std::process::exit(0)
 }
+/// Add a line to problems.log.
+pub fn note(t: &str) { let _ = std::fs::OpenOptions::new().create(true).append(true).open(env::data().join("problems.log")).and_then(|mut f| std::io::Write::write_all(&mut f, format!("{} {t}\n", env::VERSION).as_bytes())); }
 pub fn trouble(t: &str) {
     #[cfg(windows)]
     unsafe { use windows::{core::{w, HSTRING}, Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK}}; MessageBoxW(None, &HSTRING::from(t), w!("Patchbay"), MB_OK | MB_ICONERROR); }

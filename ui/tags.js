@@ -129,7 +129,7 @@ export class Tags {
     this.grid = h("div", { class: "grid", tabIndex: 0, role: "grid", "aria-label": "Songs", "aria-multiselectable": "true", onscroll: () => this.paint() });
     const tool = (l, i, f, t) => btn(l, i, attempt(async () => { if (!this.picked().length) throw new Error("Select some songs first"); await f(); }), "", { title: t, "aria-label": l });
     const gap = () => h("i", { class: "sep" }), tools = h("div", { class: "tools2" },
-      btn("Presets", "bookmark", () => presetMenu(this, name, LABEL), "main sm", { title: "Fill in several tags with one click (P)" }),
+      btn("Presets", "bookmark", () => presetMenu(this, name, LABEL), "", { title: "Fill in several tags with one click (P)", "aria-label": "Presets" }),
       gap(), tool("Name to tags", "file-input", () => this.fromName(), "Fill in tags by reading the file names"), tool("Tags to name", "file-pen-line", () => this.toName(), "Rename files using their tags"),
       gap(), tool("Number", "list-ordered", () => this.number(), "Number tracks in the order shown"), tool("Case", "case-sensitive", () => this.casing(), "Change capitals"), tool("Replace", "replace", () => this.replacing(), "Find and replace"),
       tool("Fill", "copy", () => this.fill(), "Build one tag from others"), tool("Clean up", "eraser", () => this.cleaning(), "Tidy, shrink covers or remove tags"), gap(), tool("Find online", "search", () => this.online(), "Look up a cover, or fill in tags"),

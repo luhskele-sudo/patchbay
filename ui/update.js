@@ -17,9 +17,8 @@ export function startUpdates() {
   if (S.settings.updates) setTimeout(() => look().then(() => S.update && toast(`Patchbay ${found.newest} is out`, false, { label: "Update", run: openUpdate })).catch(() => {}), 2500);
 }
 export const lookNow = attempt(async () => {
-  const r = await look();
+  await look();
   if (S.update) return openUpdate();
-  if (!r.newest) throw new Error("Couldn't check for a new version. Check your internet connection and try again");
   toast(`Patchbay ${S.version} is the newest version`);
 });
 

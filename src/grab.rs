@@ -66,9 +66,11 @@ fn published(from: &str, file: &str, what: &str) -> Res<String> {
     let sums = agent().get(format!("{from}/SHA2-256SUMS")).call().map_err(bad)?.into_body().read_to_string().map_err(bad)?;
     sums.lines().filter_map(|l| l.split_once("  ")).find(|x| x.1.trim() == file).map(|x| x.0.trim().to_lowercase()).ok_or_else(|| Fail::Msg(format!("GitHub's list of {what} files couldn't be read. Try again later")))
 }
+/// Asks GitHub's own service for a file as it is. Other servers take no notice.
+pub const RAW: &str = "application/vnd.github.raw+json, */*";
 /// Fetch a file, telling the page how far along it is. It is kept only if it is exactly the file its makers published.
 pub fn download(url: &str, to: &Path, want: &str, what: &str, news: &str) -> Res<()> {
-    let r = agent().get(url).call().map_err(|_| Fail::Msg(format!("Couldn't download {what} from GitHub. Check your internet connection and try again")))?;
+    let r = agent().get(url).header("Accept", RAW).call().map_err(|e| Fail::Msg(format!("Couldn't download {what} from GitHub ({e}). Check your internet connection and try again")))?;
     let size = r.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse::<f64>().ok()).unwrap_or(24e6);
     let (mut rd, mut f, mut h, mut b, mut n, mut sent) = (r.into_body().into_reader(), fs::File::create(to)?, sha2::Sha256::new(), vec![0; 1 << 17], 0f64, 0.0);
     loop {

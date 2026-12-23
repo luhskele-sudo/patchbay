@@ -13,10 +13,23 @@ pub static AGAIN: AtomicBool = AtomicBool::new(false);
 static READY: AtomicBool = AtomicBool::new(false);
 static GETTING: AtomicBool = AtomicBool::new(false);
 
-fn base() -> String {
+/// The addresses a file on the download branch can be read from. They sit on different servers, so one can work where the other is blocked.
+fn places(file: &str) -> Vec<String> {
     #[cfg(feature = "testing")]
-    if let Ok(u) = std::env::var("PATCHBAY_TEST_UPDATES") { return u }
-    if REPO.is_empty() { String::new() } else { format!("https://raw.githubusercontent.com/{REPO}/download") }
+    if let Ok(u) = std::env::var("PATCHBAY_TEST_UPDATES") { return u.split(' ').map(|x| format!("{x}/{file}")).collect() }
+    if REPO.is_empty() { return vec![] }
+    vec![format!("https://raw.githubusercontent.com/{REPO}/download/{file}"), format!("https://api.github.com/repos/{REPO}/contents/{file}?ref=download")]
+}
+/// Try each address in turn. If none works, say why, and keep the reasons in problems.log.
+fn each<T>(file: &str, go: impl Fn(&str) -> Res<T>) -> Res<T> {
+    let mut why: Option<Fail> = None;
+    let all = places(file);
+    // a second round, because a connection can drop for a moment
+    for (i, u) in all.iter().chain(&all).enumerate() {
+        if i > 0 && i == all.len() { std::thread::sleep(Duration::from_millis(1200)) }
+        match go(u) { Ok(x) => return Ok(x), Err(e) => { crate::note(&format!("update, {u}: {e}")); why.get_or_insert(e); } }
+    }
+    Err(why.unwrap_or(Fail::Msg(s("Updates aren't set up in this copy of Patchbay"))))
 }
 /// The running program's file, noted before anything can move it.
 fn exe() -> Option<&'static Path> { static E: OnceLock<Option<PathBuf>> = OnceLock::new(); E.get_or_init(|| std::env::current_exe().ok()).as_deref() }
@@ -25,19 +38,20 @@ fn newer(a: &str, b: &str) -> bool {
     let n = |v: &str| { let mut p: Vec<u64> = v.split('.').map(|x| x.parse().unwrap_or(0)).collect(); p.resize(p.len().max(4), 0); p };
     n(a) > n(b)
 }
-/// The newest version and its checksum. None when it can't be read.
-fn latest() -> Option<(String, String)> {
-    let from = base();
-    if from.is_empty() { return None }
-    let t = grab::agent().get(format!("{from}/latest.json")).call().ok()?.into_body().read_to_string().ok()?;
-    let v: Value = serde_json::from_str(&t).ok()?;
-    let (n, sum) = (s(text(&v, "version")), text(&v, "sha256").to_lowercase());
-    // the version becomes part of a file name and the checksum decides what may run, so both have to look right
-    (re!(r"^\d+(\.\d+){1,3}$").is_match(&n) && re!(r"^[0-9a-f]{64}$").is_match(&sum)).then_some((n, sum))
+/// The newest version and its checksum.
+fn latest() -> Res<(String, String)> {
+    each("latest.json", |u| {
+        let t = grab::agent().get(u).header("Accept", grab::RAW).call().and_then(|r| r.into_body().read_to_string()).map_err(|e| Fail::Msg(format!("Couldn't check for a new version. GitHub didn't answer properly ({e})")))?;
+        let v: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
+        let (n, sum) = (s(text(&v, "version")), text(&v, "sha256").to_lowercase());
+        // the version becomes part of a file name and the checksum decides what may run, so both have to look right
+        if re!(r"^\d+(\.\d+){1,3}$").is_match(&n) && re!(r"^[0-9a-f]{64}$").is_match(&sum) { Ok((n, sum)) } else { say!("Couldn't check for a new version. GitHub's answer couldn't be read") }
+    })
 }
-fn check() -> Value {
-    let n = latest().map(|x| x.0);
-    json!({"newest": n, "old": n.as_ref().map_or(false, |n| newer(n, VERSION)), "ready": READY.load(SeqCst), "news": format!("https://github.com/{REPO}/blob/main/CHANGES.md")})
+fn check() -> Res<Value> {
+    let ready = READY.load(SeqCst);
+    let n = match latest() { Ok(x) => Some(x.0), Err(_) if ready => None, Err(e) => return Err(e) };
+    Ok(json!({"newest": n, "old": n.as_ref().map_or(false, |n| newer(n, VERSION)), "ready": ready, "news": format!("https://github.com/{REPO}/blob/main/CHANGES.md")}))
 }
 
 /// Windows lets a running program's file be renamed but not replaced, so the old one steps aside and the new one takes its name.
@@ -52,10 +66,10 @@ fn get() -> Res<()> {
     if GETTING.swap(true, SeqCst) { say!("The update is already being downloaded") }
     struct Off; impl Drop for Off { fn drop(&mut self) { GETTING.store(false, SeqCst) } }
     let _off = Off;
-    let Some((ver, want)) = latest().filter(|x| newer(&x.0, VERSION)) else { say!("There's no newer version to download right now") };
+    let Some((ver, want)) = Some(latest()?).filter(|x| newer(&x.0, VERSION)) else { say!("There's no newer version to download right now") };
     let Some(exe) = exe() else { say!("Patchbay couldn't find its own file to update") };
     let part = exe.with_file_name(format!("{}.part", hex(6)));
-    let r = grab::download(&format!("{}/Patchbay-{ver}.exe", base()), &part, &want, "the update", "update").and_then(|_| {
+    let r = each(&format!("Patchbay-{ver}.exe"), |u| grab::download(u, &part, &want, "the update", "update")).and_then(|_| {
         #[cfg(unix)]
         { use std::os::unix::fs::PermissionsExt; fs::set_permissions(&part, fs::Permissions::from_mode(0o755))?; }
         swap(&part, exe)
@@ -86,7 +100,7 @@ pub fn reopen() {
 }
 pub fn handle(b: &Value) -> Res<Value> {
     if text(b, "op") == "get" { get()?; return Ok(json!({"ready": true})) }
-    Ok(check())
+    check()
 }
 
 #[cfg(test)]
