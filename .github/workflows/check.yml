@@ -6,21 +6,22 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
-      - shell: pwsh
+      - shell: bash
         run: |
-          $ErrorActionPreference = "Continue"
-          curl.exe -sSL -o Patchbay.exe https://raw.githubusercontent.com/luhskele-sudo/patchbay/download/Patchbay-2.3.2.exe
-          (Get-FileHash Patchbay.exe).Hash
-          $env:PATCHBAY_DATA = "$pwd\data"
-          Start-Process .\Patchbay.exe -ArgumentList "--no-window" -RedirectStandardOutput out.txt
-          for ($i = 0; $i -lt 60 -and -not (Get-Content out.txt -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
-          $u = [uri]((Get-Content out.txt)[0]); if (-not $u.Port) { $u = [uri](Get-Content out.txt -Raw).Trim() }
-          $k = $u.Query -replace '^\?k=', ''; $b = "http://127.0.0.1:$($u.Port)"
-          foreach ($t in 1..3) { "update: " + (curl.exe -s -X POST -H "x-key: $k" -d '{\"op\":\"check\"}' "$b/api/update") }
-          "yt-dlp: " + (curl.exe -s -X POST -H "x-key: $k" -d '{\"op\":\"check\"}' "$b/api/grabtool")
-          $ff = (Get-ChildItem data\engine\ffmpeg*.exe)[0].FullName
-          & $ff -v error -y -f lavfi -i "anoisesrc=d=174:r=48000" -ac 2 -b:a 256k A.mp3
-          & $ff -v error -y -f lavfi -i "anoisesrc=d=33:r=44100" -ac 2 -b:a 256k B.mp3
-          $ids = foreach ($f in "A", "B") { $r = curl.exe -s -X POST -H "x-key: $k" --data-binary "@$f.mp3" "$b/upload?name=$f.mp3"; $r.Substring(0, [Math]::Min(300, $r.Length)) | Out-Host; ($r | ConvertFrom-Json).id }
-          foreach ($t in 1..5) { $ids | ForEach-Object -Parallel { curl.exe -sS -o NUL -w "pcm %{http_code} %{size_download} exit %{exitcode} %{errormsg}`n" "$using:b/pcm/$($_)?k=$using:k" } }
-          Get-Content data\problems.log -ErrorAction SilentlyContinue
+          set +e
+          D=https://raw.githubusercontent.com/luhskele-sudo/patchbay/download
+          V=$(curl -s $D/latest.json | sed 's/.*"version": "\([0-9.]*\)".*/\1/'); echo "version $V"
+          curl -sSL -o Patchbay.exe $D/Patchbay-$V.exe; sha256sum Patchbay.exe
+          export PATCHBAY_DATA="$(cygpath -w "$PWD")\\data"
+          ./Patchbay.exe --no-window > out.txt &
+          for i in $(seq 60); do grep -q http out.txt && ls data/engine/ffmpeg*.exe >/dev/null 2>&1 && break; sleep 1; done; sleep 2
+          U=$(tr -d '\r' < out.txt); K=${U##*k=}; B=${U%%/\?*}
+          p() { curl -s -X POST -H "x-key: $K" -d "$2" $B/api/$1; echo; }
+          for i in 1 2 3; do echo "update: $(p update '{"op":"check"}')"; done
+          echo "yt-dlp: $(p grabtool '{"op":"check"}')"
+          FF=$(ls data/engine/ffmpeg*.exe | head -1)
+          $FF -v error -y -f lavfi -i "anoisesrc=d=174:r=48000" -ac 2 -b:a 256k A.mp3; $FF -v error -y -f lavfi -i "anoisesrc=d=33:r=44100" -ac 2 -b:a 256k B.mp3
+          for f in A B; do curl -s -X POST -H "x-key: $K" -H "x-name: $f.mp3" --data-binary @$f.mp3 $B/upload > $f.json; cut -c1-200 $f.json; echo; done
+          I=$(sed 's/.*"id": *"\([^"]*\)".*/\1/' A.json); J=$(sed 's/.*"id": *"\([^"]*\)".*/\1/' B.json)
+          for i in $(seq 8); do for x in $I $J; do curl -sS -o /dev/null -w "pcm $x %{http_code} %{size_download} exit %{exitcode} %{errormsg}\n" "$B/pcm/$x?k=$K" & done; wait %2 %3 2>/dev/null; sleep 2; done
+          cat data/problems.log; exit 0
