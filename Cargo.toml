@@ -1,6 +1,6 @@
 [package]
 name = "patchbay"
-version = "2.4.0"
+version = "2.4.1"
 edition = "2021"
 description = "Convert, edit, tag and inspect music, video and pictures"
 

@@ -71,7 +71,7 @@ export class PlayerPage {
     this.sorter = select(this.sort, [["title", "By title"], ["artist", "By artist"], ["album", "By album"], ["added", "Recently added"], ["last", "Recently played"], ["plays", "Most played"], ["l", "Longest"]], (v) => { this.sort = v; put({ sort: v }); this.fill(); }, { "aria-label": "Order" });
     this.scan = h("span", { class: "scan dim small", hidden: true });
     this.tr = new Trackers(this); this.ar = new Artists(this); this.body = h("div", { class: "lbody" });
-    this.libEl = h("div", { class: "library" }, h("div", { class: "head" }, h("h1", {}, "Player"), this.modes = segmented("library", [["library", "Library"], ["artists", "Artists"], ["trackers", "Trackers"]], (m) => this.mode(m), "Library, artists or trackers"), this.scan, h("div", { class: "spc" }), h("label", { class: "seekbox" }, icon("search"), this.search), this.foldB = btn("Folders", "folder", () => this.folders())),
+    this.libEl = h("div", { class: "library" }, h("div", { class: "head" }, this.scan, this.modes = segmented("library", [["library", "Library"], ["artists", "Artists"], ["trackers", "Trackers"]], (m) => this.mode(m), "Library, artists or trackers"), h("div", { class: "hend" }, h("label", { class: "seekbox" }, icon("search"), this.search), this.foldB = btn("Folders", "folder", () => this.folders(), "", { "aria-label": "Folders" }))),
       this.tools = h("div", { class: "ltools" }, this.kinds, h("div", { class: "spc" }), this.sorter), this.body, this.ar.el, this.tr.el);
     this.stage();
     this.bar();
@@ -88,7 +88,7 @@ export class PlayerPage {
     this.apart = { trackers: this.tr, artists: this.ar }[m] || null; this.modes.set(m); this.libEl.classList.toggle("intr", !!this.apart); for (const x of [this.tr, this.ar]) x.el.hidden = x !== this.apart;
     this.libEl.classList.remove("over"); put({ mode: m });
     if (this.apart) this.apart.open(); else this.fill(true);
-    this.paintLight();
+    this.paintLight(); level();
   }
   enter() { if (this.apart === undefined) this.mode(S.settings.ui?.stage?.mode || "library"); document.body.classList.toggle("onstage", this.now); if (this.now && !this.words && music.song) this.lyrics(); this.rows.draw(true); this.fill(true); this.paintLight(); this.wake(); this.sizeViz(); }
   leave() { if (this.full) this.wide(false); this.queue(false); document.body.classList.remove("idle", "onstage"); }
@@ -145,7 +145,7 @@ export class PlayerPage {
     if (this.sleepAt > 0 && Date.now() > this.sleepAt) this.sleepNow();
     if (S.tab === "player") this.time();
   }
-  paintLight() { setLight("player", this.now ? art(music.song, 480) : this.apart?.light?.() || null); this.inkFrom(art(music.song, 160)); }
+  paintLight() { setLight("player", this.now ? art(music.song, 480) : null); this.inkFrom(art(music.song, 160)); }
   /** The liveliest colour in the cover, for the visualiser and the record's label. */
   async inkFrom(src) {
     const my = `${src}|${document.documentElement.dataset.theme}|${look("art", true)}`; if (this.inkSrc === my) return; this.inkSrc = my; let got = null;

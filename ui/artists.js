@@ -1,6 +1,6 @@
 // Artists: the people you follow, with their songs, albums, singles and videos from YouTube Music, saved into your library when you ask.
 import { KEY, S, api, attempt, btn, clock, emptyState, field, h, icon, iconBtn, jobs, modal, onJob, onNews, select, toast } from "./core.js";
-import { menu, move, still } from "./motion.js";
+import { level, menu, move, still } from "./motion.js";
 import { lib, music, onMusic } from "./music.js";
 import { bare, flat, hue } from "./trackers.js";
 
@@ -46,7 +46,8 @@ export class Artists {
   shown() { return !this.el.hidden && S.tab === "player" && !this.page.now; }
   open() { this.draw(true); }
   /** The picture that colours the room while an artist is open. */
-  light() { const f = this.at.k !== "home" && this.at.k !== "find" && this.who?.face; return f ? kept(f) : null; }
+  /** Past the favourites, the photos and covers have the wall to themselves. */
+  get bare() { return this.at.k !== "home" && this.at.k !== "find"; }
   key(e) {
     if (e.key === "Escape" && this.trail.length > 1) { this.back(); return true; }
     if (e.key === "/" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f")) { this.find(); return true; }
@@ -71,7 +72,7 @@ export class Artists {
     ({ home: () => this.home(), find: () => this.findPage(), artist: () => this.artist(a, my), list: () => this.list(a, my), album: () => this.album(a, my) })[a.k]();
     this.scr = this.main.querySelector(".ascr,.cards,.hubl");
     if (this.scr) { this.scr.scrollTop = keep ? again : 0; if (deep) { this.scr.addEventListener("scroll", () => this.slide(), { passive: true }); this.slide(); } }
-    this.drawBar(); this.page.paintLight();
+    this.drawBar(); level();
     // a cover travels between its place on a shelf and the top of its own page
     const to = from && (id ? [...this.main.querySelectorAll("[data-id]")].find((x) => x.dataset.id === id)?.querySelector(".cv") : this.main.querySelector(".cv.big"));
     if (from?.width && to) { const b = to.getBoundingClientRect(); if (b.width && b.bottom > 0 && b.top < innerHeight) { to.classList.add("fly"); const m = move(to, [{ transform: `translate(${from.left - b.left}px,${from.top - b.top}px) scale(${from.width / b.width})`, transformOrigin: "0 0" }, { transform: "none", transformOrigin: "0 0" }], { duration: 460 }); m ? (m.onfinish = () => to.classList.remove("fly")) : to.classList.remove("fly"); } }
@@ -88,7 +89,7 @@ export class Artists {
     const t = this.scr.scrollTop, hero = this.main.querySelector(".ahero"), H = hero?.offsetHeight || 0;
     this.scr.style.setProperty("--mt", `${Math.min(1, t / (hero ? 180 : 40))}`);
     if (hero) { this.aph.style.transform = still() ? `translateY(${-t}px)` : `translateY(${-t * .55}px)`; this.aph.style.opacity = Math.max(0, 1 - t / (H * .92)); }
-    this.bar.classList.toggle("named", t > (hero ? H - 150 : (this.main.querySelector(".chead")?.offsetHeight || 60) - 20));
+    this.bar.classList.toggle("named", t > (hero ? H - 130 : (this.main.querySelector(".chead")?.offsetHeight || 60) - 20));
   }
   drawBar() {
     const a = this.at, p = this.who, on = p && this.liked(p.id);

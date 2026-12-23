@@ -1,5 +1,9 @@
 # What's new in Patchbay
 
+## 2.4.1
+- **Player:** the "Player" heading is gone, and Library, Artists and Trackers are the same size and sit in the middle.
+- **Player:** the moving background fades out while you're on an artist's page, and comes back when you leave.
+
 ## 2.4.0
 - **Player:** a new Artists page. Star the artists you like and open them to see their latest release, top songs, albums, singles, videos and similar artists, all from YouTube Music.
 - **Player:** save one song, a whole album or a video from there. Songs come with their title, artist, album, track number, year and cover filled in, and you can play what you already have.

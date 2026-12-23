@@ -3,7 +3,7 @@ use crate::util::*;
 use serde_json::{json, Value};
 use std::{collections::HashSet, fs, io::{Read, Write}, path::{Path, PathBuf}, process::{Child, Command, Stdio}, sync::{Mutex, OnceLock, RwLock}, time::{Duration, Instant}};
 
-pub const VERSION: &str = "2.4.0";
+pub const VERSION: &str = "2.4.1";
 
 pub fn data() -> &'static Path {
     static D: OnceLock<PathBuf> = OnceLock::new();
