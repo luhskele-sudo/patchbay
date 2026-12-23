@@ -1,0 +1,126 @@
+import { S, api, attempt, btn, busy, byPath, check, droppedFiles, field, go, h, icon, initTray, keep, listen, modal, segmented, select, toast, upload } from "./core.js";
+import { startGlint, startTips } from "./motion.js";
+import { Backdrop } from "./backdrop.js";
+import { current, find, keep as keepLook, look } from "./themes.js";
+import { drawNav, fits, fold, startNav, tabs } from "./nav.js";
+import { dress, use } from "./looks.js";
+import { Grab } from "./grab.js";
+import { PlayerPage } from "./listen.js";
+import { Convert, Join } from "./convert.js";
+import { Editor } from "./editor.js";
+import { Tags } from "./tags.js";
+import { Spectrum, strictBox } from "./spectrum.js";
+import { Details } from "./details.js";
+import { lookNow, openUpdate, startUpdates } from "./update.js";
+
+async function start() {
+  const st = await api("state");
+  Object.assign(S, { settings: st.settings, images: st.images, av1: st.av1, irScale: st.irScale, version: st.version, native: st.native });
+  dress();
+  S.drop = new Backdrop(document.querySelector(".room canvas"));
+  S.drop.set({ style: look("back", "smoke") });
+  const main = document.getElementById("main");
+  S.pages = { convert: new Convert(), audio: new Editor("audio"), video: new Editor("video"), gif: new Editor("gif"), image: new Editor("image"), join: new Join(), player: new PlayerPage(), grab: new Grab(), tags: new Tags(), spectrum: new Spectrum(), details: new Details() };
+  main.append(...Object.values(S.pages).map((p) => p.el));
+  drawNav(); startNav();
+  initTray(st.jobs);
+  listen();
+  startTips(); startGlint();
+  go(tabs().find((x) => !x.off).k);
+  // shown once there is something to see, so the window never flashes empty
+  if (S.native) setTimeout(() => api("window", { op: "ready" }).catch(() => {}), 30);   // not a frame callback: hidden windows don't get those
+  if (st.opened?.length) { const f = keep(st.opened); if (f.length) S.pages.convert.accept(f).catch((e) => toast(e.message, true)); }   // files opened with Patchbay
+  startUpdates();
+  document.body.classList.add("boot");
+  setTimeout(() => document.body.classList.remove("boot"), 1700);
+}
+
+S.openUpdate = openUpdate;
+S.openSettings = () => {
+  const s = S.settings, put = attempt(async (x) => { S.settings = await api("settings", x); });
+  const path = h("input", { type: "text", value: s.outDir, readOnly: true, "aria-label": "Output folder" });
+  const hw = check("Use the graphics card for video", s.hw, attempt(async (v) => {
+    if (v) {
+      hw.input.disabled = true;
+      const r = await api("hwtest").finally(() => { hw.input.disabled = false; });
+      if (!r.hw) { hw.input.checked = false; toast("No supported graphics card was found, so the processor will keep doing the work", true); return; }
+      toast(`Video exports will use ${{ nvenc: "NVIDIA", qsv: "Intel", amf: "AMD" }[r.hw]} encoding`);
+    }
+    await put({ hw: v });
+  }), "Much faster, with slightly larger files");
+  const group = (t, ...kids) => h("section", { class: "grp" }, h("h3", {}, t), h("div", {}, kids));
+  const d = modal("Settings",
+    group("Finished files", field("Save them in", segmented(s.outMode, [["folder", "One folder"], ["source", "Next to the original"]], (v) => put({ outMode: v }), "Save finished files in")),
+      h("div", { class: "row" }, path, btn("Change", null, attempt(async () => { const r = await api("pickfolder", { title: "Save finished files in" }); if (r.path) { await put({ outDir: r.path }); path.value = r.path; } })), btn("Open", "folder-open", attempt(() => api("reveal")))),
+      h("p", { class: "dim small" }, `${S.native ? "Files you paste in" : "Files you drag in"} always go to the one folder. Existing files are never replaced; a number is added to the name.`)),
+    group("Exporting", field("Exports at the same time", select(s.parallel, [1, 2, 3, 4, 6, 8], (v) => put({ parallel: +v }))), hw,
+      check("Play a sound when exports finish", s.sound, (v) => put({ sound: v }))),
+    group("Judging quality", strictBox(), h("p", { class: "dim small" }, "Used by Spectrum and by Match original.")),
+    group("Appearance", segmented(s.theme, [["dark", "Dark"], ["light", "Light"]], (v) => { if (current().mode === v) return; const was = current().id; use(find(look(v, v === "light" ? "daylight" : "graphite"))); keepLook({ [v === "light" ? "dark" : "light"]: was }); }, "Appearance"),
+      h("div", { class: "row wrap" }, btn("Themes", "palette", () => { d.close(); S.openLooks("theme"); }), btn("Backgrounds", "waves", () => { d.close(); S.openLooks("back"); }), btn("Sidebar", "panel-left", () => { d.close(); S.openLooks("nav"); }))),
+    group("Updates", check("Look for a new version when Patchbay opens", s.updates, (v) => put({ updates: v }), "Asks GitHub for the newest version number and sends nothing about you"),
+      h("div", { class: "row" }, btn("Check now", "refresh-cw", () => { d.close(); lookNow(); }), h("span", { class: "dim small" }, `You have Patchbay ${S.version}`))),
+    h("details", { class: "grp keys" }, h("summary", {}, "Keyboard shortcuts", icon("chevron-down")), h("div", { class: "keyl" },
+      [["Space", "Play or pause"], ["I, O", "Start or end at the playhead"], ["Left, Right", "Move one second"], ["Shift + Left, Right", "Move one frame"], ["Shift + drag", "Select on the timeline"], ["Scroll", "Zoom the timeline"], ["Ctrl + Z, Ctrl + Y", "Undo, redo"], ["Ctrl + E", "Export"], ["Ctrl + S", "Save tags"], ["F2", "Edit the tag cell"], ["P", "Tag presets"], ["X, D", "Spectrum: switch A and B, mark differences"], ["Ctrl + 1 to 9", "Switch page"], ["Ctrl + B", "Fold or show the sidebar"], ["Ctrl + , ", "Appearance"], ["Player: F", "Full screen"], ["Player: L, Q, V", "Lyrics, queue, visualiser"], ["Right-click", "What you can do with a file"]].flatMap(([a, b]) => [h("kbd", {}, a), h("span", {}, b)]))),
+    h("p", { class: "dim small" }, `Patchbay ${S.version}. Everything runs on this computer. Looking for a new version uses the internet when Patchbay opens, unless you turn that off above. Four other things do, and only when you ask: Find online (Apple, Deezer, MusicBrainz), Grab (the site you save from, GitHub for yt-dlp itself, Apple for tags, SponsorBlock if you cut talking), Trackers (Google Sheets, plus Deezer for artist pictures) and Find lyrics (LRCLIB).`),
+    h("details", { class: "grp keys lic", ontoggle: async (e) => { const b = e.target.lastChild; if (e.target.open && !b.textContent) b.textContent = await (await fetch("/ui/licences.txt")).text(); } }, h("summary", {}, "Licences", icon("chevron-down")), h("pre", { class: "dim small" })));
+  d.classList.add("set");
+};
+
+// ---- keyboard, drag and drop, paste
+addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog[open]") || (e.key === "Escape" && document.querySelector(":is(.menu,.pop):popover-open"))) return;
+  if ((e.ctrlKey || e.metaKey) && e.key >= "1" && e.key <= "9") { e.preventDefault(); const l = tabs().filter((x) => !x.off); if (l[e.key - 1]) go(l[e.key - 1].k); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); fold(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === ",") { e.preventDefault(); S.openLooks(); return; }
+  const t = e.target, typing = t.matches("textarea,select,input[type=text],input[type=number]"), onRange = t.matches("input[type=range]") && e.key.startsWith("Arrow");
+  if (typing && !((e.ctrlKey || e.metaKey) && ["e", "s"].includes(e.key.toLowerCase()))) return;
+  if (onRange || (e.key === " " && t.matches("button,input,summary"))) return;
+  if (S.pages[S.tab]?.key?.(e)) e.preventDefault();
+});
+const veil = document.querySelector(".dropveil");
+let deep = 0;
+const DROP = { convert: "Drop to add to the list", audio: "Drop to edit the sound", video: "Drop to edit the video", gif: "Drop to make a GIF", image: "Drop to edit the picture", join: "Drop to add to the end", tags: "Drop songs, or a picture for the cover", spectrum: "Drop one file, or two to compare", details: "Drop to read the details", player: "Drop to play", grab: "Drop a link" };
+const veiled = (on) => {
+  veil.firstChild.textContent = document.querySelector("dialog[open].wide2") ? "Drop a picture to use it as the cover" : DROP[S.tab];
+  veil.classList.toggle("on", on); document.body.classList.toggle("dragging", on);
+};
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+addEventListener("dragenter", (e) => { if (hasFiles(e)) { deep++; veiled(true); } });
+addEventListener("dragleave", (e) => { if (hasFiles(e) && --deep <= 0) { deep = 0; veiled(false); } });
+addEventListener("drop", () => { deep = 0; veiled(false); }, true);   // also when a dialog takes the drop
+addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener("drop", attempt(async (e) => {
+  deep = 0; veiled(false);
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  const tab = S.tab, copies = droppedFiles(e.dataTransfer), got = await byPath(e.dataTransfer, tab === "tags");   // both have to start before the drop is over
+  if (tab === "tags") return got ? S.pages.tags.opened(got) : S.pages.tags.dropped(await copies);
+  const files = got ? keep(got.files) : await upload(await copies);
+  if (files.length) await S.pages[tab].accept(files);
+}));
+addEventListener("paste", attempt(async (e) => {
+  const fs = [...(e.clipboardData?.files || [])];
+  if (!fs.length) return;
+  e.preventDefault();
+  if (S.tab === "tags") return S.pages.tags.dropped(fs);
+  const tab = S.tab, files = await upload(fs);
+  if (files.length) await S.pages[tab].accept(files);
+}));
+// Patchbay's own window asks before it closes
+globalThis.closing = (again = false) => {
+  const n = S.pages.tags?.dirty().length;
+  if (!busy() && !n) return api("window", { op: "close", again });
+  api("window", { op: "asked" });
+  if (document.querySelector("dialog.leaving")) return;
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  const d = modal(again ? "Restart Patchbay?" : "Close Patchbay?", h("p", {}, busy() ? `An export is still running. ${again ? "Restarting" : "Closing"} now stops it.` : `${n} ${n === 1 ? "song has" : "songs have"} tag changes that aren't saved.`),
+    h("div", { class: "row" }, !busy() && btn(`Save, then ${again ? "restart" : "close"}`, null, attempt(async () => { await S.pages.tags.save(); if (S.pages.tags.dirty().length) d.close(); else api("window", { op: "close", again }); })),
+      btn(`${again ? "Restart" : "Close"} anyway`, null, () => api("window", { op: "close", again })), h("button", { class: "btn main", type: "button", onclick: () => d.close() }, busy() ? "Keep exporting" : "Go back")));
+  d.classList.add("leaving");
+};
+addEventListener("beforeunload", (e) => { if (!S.native && (busy() || S.pages.tags?.dirty().length)) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("contextmenu", (e) => { if (!e.target.matches("input,textarea")) e.preventDefault(); });
+
+start().catch((e) => { document.getElementById("main").append(h("div", { class: "empty", style: { height: "80%" } }, h("h2", {}, "Patchbay couldn't start"), h("p", {}, e.message))); });

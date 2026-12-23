@@ -1,0 +1,4 @@
+/target/
+/assets/*.zst
+/assets/ffmpeg.size
+/assets/WebView2Loader.dll
