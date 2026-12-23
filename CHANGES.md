@@ -1,5 +1,9 @@
 # What's new in Patchbay
 
+## 2.3.4
+- **Grab:** SoundCloud is gone, because nearly everything on it is copy-protected. Searches use YouTube, and you can still paste links from Bandcamp and other sites.
+- **Grab:** a Clear button closes the results and goes back to the start, and the "Grab" heading is gone.
+
 ## 2.3.3
 - **Updates:** if one GitHub address can't be reached, Patchbay tries a second one, and it now says what went wrong.
 - **Tags:** Presets looks like the other tools in the row.

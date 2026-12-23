@@ -1,5 +1,5 @@
 // The Grab page: find a song online or paste a link, choose how to keep it, and it arrives tagged.
-import { S, api, attempt, btn, check, clock, emptyState, field, h, icon, iconBtn, jobs, onJob, onNews, panel, segmented, select, toast } from "./core.js";
+import { S, api, attempt, btn, check, clock, emptyState, field, h, icon, iconBtn, jobs, onJob, onNews, panel, select, toast } from "./core.js";
 import { move, opened } from "./motion.js";
 import { lib, loadLibrary, music } from "./music.js";
 
@@ -9,18 +9,18 @@ const views = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n /
 
 export class Grab {
   constructor() {
-    this.o = { source: "youtube", format: "best", abitrate: 320, height: 1080, proper: true, trim: false, library: true, link: true, ...S.settings.ui?.grab };
+    this.o = { format: "best", abitrate: 320, height: 1080, proper: true, trim: false, library: true, link: true, ...S.settings.ui?.grab };
     this.found = null; this.sel = new Set(); this.jobs = new Map(); this.tool = null;
     this.q = h("input", { type: "text", placeholder: "Song and artist, or paste a link", "aria-label": "Song and artist, or a link", spellcheck: false, oninput: () => this.kindOf(), onkeydown: (e) => { if (e.key === "Enter") this.look(); }, onpaste: () => setTimeout(() => { if (isLink(this.q.value)) this.look(); }) });
-    this.src = segmented(this.o.source, [["youtube", "YouTube"], ["soundcloud", "SoundCloud"]], (v) => { this.o.source = v; this.save(); if (this.found && !isLink(this.q.value) && this.q.value.trim()) this.look(); }, "Where to look");
     this.goB = btn("Find", "search", () => this.look(), "main");
-    this.head = h("div", { class: "gq" }, h("label", { class: "seekbox big" }, icon("search"), this.q), this.src, this.goB);
+    this.head = h("div", { class: "gq" }, h("label", { class: "seekbox big" }, icon("search"), this.q), this.goB);
+    this.clearB = btn("Clear", "x", () => this.clear(), "ghost", { title: "Close these results and go back to the start" });
     this.note = h("div", { class: "gnote", hidden: true });
     this.list = h("div", { class: "gl0" });
     this.pan = h("div", { class: "panels" }); this.sum = h("div", { class: "sum" }); this.saveB = btn("Save", "download", attempt(() => this.grab()), "main wide", { title: "Ctrl+E" });
     this.side = h("aside", { class: "side glass" }, this.pan, h("div", { class: "foot" }, this.sum, this.saveB));
     this.ver = h("div", { class: "gver" });
-    this.hh = h("div", { class: "head" }, h("div", { class: "t" }, h("h1", {}, "Grab")), this.ver);
+    this.hh = h("div", { class: "head" });
     this.body = h("div", { class: "body" });
     this.el = h("section", { class: "page", "data-tab": "grab", "aria-label": "Grab" }, this.hh, this.body, this.side);
     this.el.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("text/uri-list")) e.preventDefault(); });
@@ -34,7 +34,7 @@ export class Grab {
   accept() { throw new Error("Grab works with links. Paste one, or type a song"); }
   key(e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "e") { if (this.sel.size) this.grab().catch((x) => toast(x.message, true)); return true; } if (e.key === "/") { this.q.focus(); this.q.select(); return true; } return false; }
   async ask(t) { this.q.value = t; this.kindOf(); if (!this.tool) await this.enter(); if (this.tool?.have) this.look(); }
-  kindOf() { const l = isLink(this.q.value); this.src.classList.toggle("quiet", l); this.goB.querySelector(".l").textContent = l ? "Open link" : "Find"; }
+  kindOf() { this.goB.querySelector(".l").textContent = isLink(this.q.value) ? "Open link" : "Find"; }
 
   // ---- yt-dlp itself
   async fresh() {                                  // once a day, quietly
@@ -53,18 +53,26 @@ export class Grab {
   draw() {
     const full = this.tool?.have && this.found;
     opened(this.el, !!full); this.side.hidden = !full; this.drawVer();
+    this.hh.replaceChildren(...(full ? [this.head, this.clearB] : [h("div", { class: "spc" }), this.ver]));
     if (this.tool && !this.tool.have) {
-      this.body.replaceChildren(emptyState({ title: "Save music from a link", text: "Grab uses yt-dlp, a free program that knows how to read YouTube, SoundCloud, Bandcamp and hundreds of other sites. Patchbay fetches it from its makers on GitHub (about 24 MB), checks it, and keeps it in its own folder.", tone: "grab", left: ["YouTube", "SoundCloud", "Bandcamp", "A link"], right: ["MP3", "FLAC", "M4A", "Library"],
+      this.body.replaceChildren(emptyState({ title: "Save music from a link", text: "Grab uses yt-dlp, a free program that knows how to read YouTube, Bandcamp and hundreds of other sites. Patchbay fetches it from its makers on GitHub (about 24 MB), checks it, and keeps it in its own folder.", tone: "grab", left: ["YouTube", "Bandcamp", "A playlist", "A link"], right: ["MP3", "FLAC", "M4A", "Library"],
         buttons: [btn("Get yt-dlp", "download", attempt(async (e) => { this.getB = e.currentTarget; await this.fetchTool(); }), "main getb")] }));
       return;
     }
     if (!this.found) {
-      const e = emptyState({ title: "What are you after?", text: "Type a song and artist, or paste a link to a song, video, album or playlist. It arrives with its name, artist and cover filled in.", tone: "grab", left: ["YouTube", "SoundCloud", "Bandcamp", "A link"], right: ["MP3", "FLAC", "M4A", "Library"], buttons: [] });
+      const e = emptyState({ title: "What are you after?", text: "Type a song and artist, or paste a link to a song, video, album or playlist. It arrives with its name, artist and cover filled in.", tone: "grab", left: ["YouTube", "Bandcamp", "A playlist", "A link"], right: ["MP3", "FLAC", "M4A", "Library"], buttons: [] });
       e.querySelector(".row").replaceWith(this.head, this.note, h("p", { class: "small dim fair" }, "Only save what you have the right to keep."));
       this.body.replaceChildren(e); return;
     }
-    if (this.list.parentNode !== this.body) this.body.replaceChildren(this.head, this.note, this.list);
+    if (this.list.parentNode !== this.body) this.body.replaceChildren(this.note, this.list);
     this.rows(); this.panel(); this.foot();
+  }
+  clear() {
+    const keep = [this.found, this.info, this.sel, this.q.value];
+    this.at = (this.at || 0) + 1;                  // an answer still on its way is no longer wanted
+    this.goB.disabled = false; this.el.classList.remove("looking"); this.note.hidden = true;
+    this.found = null; this.info = null; this.sel = new Set(); this.last = null; this.q.value = ""; this.kindOf(); this.draw(); this.q.focus();
+    toast("Cleared the results", false, { label: "Bring them back", run: () => { if (this.found) return; this.at++; this.goB.disabled = false; this.el.classList.remove("looking"); this.note.hidden = true; [this.found, this.info, this.sel, this.q.value] = keep; this.kindOf(); this.draw(); } });
   }
   async look() {
     const q = this.q.value.trim(); if (!q) return this.q.focus();
@@ -72,7 +80,7 @@ export class Grab {
     this.goB.disabled = true; this.note.hidden = true; this.el.classList.add("looking");
     if (this.found) this.list.replaceChildren(...Array.from({ length: 7 }, () => h("div", { class: "hit skel" }, h("i"), h("i"), h("i")))); else this.say("Looking");
     try {
-      const r = await api("grabfind", { q, source: this.o.source });
+      const r = await api("grabfind", { q });
       if (my !== this.at) return;
       this.found = r.found.map((x) => ({ ...x })); this.info = r.list; this.sel = new Set(isLink(q) ? this.found.filter((x) => !x.live && !x.list).slice(0, r.list ? 300 : 1) : []); this.last = null;
       this.note.hidden = true; this.draw(); if (r.said) this.say(r.said);

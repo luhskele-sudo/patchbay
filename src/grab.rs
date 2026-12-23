@@ -210,7 +210,7 @@ fn find(b: &Value) -> Res<Value> {
     if q.is_empty() { say!("Type a song, or paste a link") }
     let is = link(&q);
     let mut a = ["-J", "--flat-playlist", "--playlist-end", "300"].map(s).to_vec();
-    if is { if re!(r"[?&]v=|youtu\.be/").is_match(&q) { a.push(s("--no-playlist")) } } else { q = format!("{}{}:{q}", if text(b, "source") == "soundcloud" { "scsearch" } else { "ytsearch" }, int_or(b, "n", 16).clamp(1, 40)) }
+    if is { if re!(r"[?&]v=|youtu\.be/").is_match(&q) { a.push(s("--no-playlist")) } } else { q = format!("ytsearch{}:{q}", int_or(b, "n", 16).clamp(1, 40)) }
     a.extend([s("--"), q]);
     let mut o = String::new();
     run(&a, &|| mine.load(SeqCst), &mut |l| { o += l; o.push('\n') })?;

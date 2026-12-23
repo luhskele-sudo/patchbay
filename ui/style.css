@@ -875,7 +875,7 @@ dialog.palette{width:min(600px,92vw);top:14vh;margin:0 auto;max-height:66vh;--gl
 
 /* ---------- grab */
 .gq{display:flex;align-items:center;gap:10px;padding:0 0 14px}.gq .seekbox.big{flex:1;width:auto;min-width:0}.gq .seekbox.big input{height:42px;border-radius:13px;font-size:15px;padding-left:40px}.gq .seekbox.big svg{left:13px;width:18px;height:18px}
-.gq .seg button{height:36px;padding:0 14px}.gq .seg .thumb{height:36px}.gq .btn.main{height:42px;border-radius:13px}.gq .seg{transition:opacity .2s}.gq .seg.quiet{opacity:.4}
+.gq .btn.main{height:42px;border-radius:13px}.head>.gq{flex:1;min-width:0;padding:0}
 .empty .gq{width:min(680px,72vw);margin-top:16px;padding:0}
 .gnote{display:flex;align-items:center;gap:9px;padding:0 4px 13px;font-size:14px;color:var(--dim)}.gnote.bad{color:var(--bad)}.empty .gnote{justify-content:center;padding:4px 0 0}
 .looking .gq .seekbox svg{color:var(--tone);animation:beat 1s ease-in-out infinite alternate}@keyframes beat{to{opacity:.35}}
