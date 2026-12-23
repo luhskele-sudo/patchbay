@@ -9,13 +9,13 @@ let ktm;
 function put(x) { S.settings.ui = { ...S.settings.ui, trackers: { ...U(), ...x } }; clearTimeout(ktm); ktm = setTimeout(() => api("settings", { ui: S.settings.ui }).catch(() => {}), 300); }
 const count = (n, one, many = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 const icb = (tip, ic, fn, cls = "", p = {}) => iconBtn(tip, ic, fn, `ghost ${cls}`, p);
-const flat = (t) => String(t || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-const bare = (t) => flat(t).replace(/[([]\s*(feat|ft|with|prod|v\d|og|demo|ref|official|explicit|clean)\b[^)\]]*[)\]]/g, "").replace(/\b(feat|ft)\.? .*$/, "").replace(/\$/g, "s").replace(/[^\p{L}\p{N}]+/gu, "");
+export const flat = (t) => String(t || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+export const bare = (t) => flat(t).replace(/[([]\s*(feat|ft|with|prod|v\d|og|demo|ref|official|explicit|clean)\b[^)\]]*[)\]]/g, "").replace(/\b(feat|ft)\.? .*$/, "").replace(/\$/g, "s").replace(/[^\p{L}\p{N}]+/gu, "");
 const pic = (id) => (id ? `/era/${id}?k=${encodeURIComponent(KEY)}` : null);
 const MARK = { best: ["star", "Best of"], special: ["wand-sparkles", "Special"], grail: ["heart", "Grail"], wanted: ["heart", "Most wanted"], worst: ["circle-off", "Worst of"], ai: ["info", "AI"] };
 // sections that list things around the music rather than songs
 const SIDE = /fake|stem|sample|\bart\b|artwork|video|cop(y|ies)|tracklist|misc|media|interview|fundrais|tattoo|jewel|triller|live|soundcloud|timeline|social|merch|tour/i;
-const hue = (t) => [...t].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 360, 7);
+export const hue = (t) => [...t].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 360, 7);
 
 /** A picture from the tracker, or `alt` where that one is missing or won't load. */
 function cover(id, cls = "", alt = null) {

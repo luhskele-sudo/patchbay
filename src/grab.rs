@@ -1,5 +1,5 @@
 //! Saving music from links, with yt-dlp. Patchbay fetches yt-dlp itself, checks it, and does the converting and tagging.
-use crate::{env::*, finder, images, jobs::{hub, queue, Job}, library, media::{self, re}, say, tags, util::*};
+use crate::{artists, env::*, finder, images, jobs::{hub, queue, Job}, library, media::{self, re}, say, tags, util::*};
 use serde_json::{json, Value};
 use sha2::Digest;
 use std::{fs, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, process::{Child, Stdio}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Arc, Mutex}, time::Duration};
@@ -311,6 +311,9 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
     let Some(got) = files.iter().filter(|p| !["json", "jpg", "jpeg", "png", "webp", "avif", "part", "ytdl", "vtt"].contains(&ext(p).as_str())).max_by_key(|p| fs::metadata(p).map_or(0, |m| m.len())) else { say!("Nothing was downloaded") };
     let got = got.to_string_lossy().into_owned();
     let mut t = own(&meta);
+    // an artist page already knows the album and its order, which then win over what others say
+    let sure: Vec<(&String, &Value)> = at(o, "tags").as_object().into_iter().flatten().filter(|(k, v)| truthy(v) && k.as_str() != "art").collect();
+    for (k, v) in &sure { t[k.as_str()] = (*v).clone() }
     if on(o, "title") && !on(&meta, "title") { t["title"] = json!(text(o, "title")) }
     if video {
         j.busy("Finishing");
@@ -349,12 +352,13 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
     j.busy("Tagging");
     let mut art: Option<Vec<u8>> = None;
     let mut from = "the page";
+    if !sure.is_empty() { art = artists::cover(text(at(o, "tags"), "art")); from = "the album" }
     if on(o, "proper") {
         if let Some(x) = proper(&t, i.duration, text(o, "country")) {
-            for (k, v) in at(&x, "tags").as_object().into_iter().flatten() { if v != "" { t[k] = v.clone() } }
+            for (k, v) in at(&x, "tags").as_object().into_iter().flatten() { if v != "" && !sure.iter().any(|x| x.0 == k) { t[k] = v.clone() } }
             if t["advisory"] == "0" { t["advisory"] = json!("") }
-            art = finder::artwork(text(&x, "art"), 1200, false, true).ok().and_then(|p| fs::read(p).ok());
-            from = "Apple";
+            if art.is_none() { art = finder::artwork(text(&x, "art"), 1200, false, true).ok().and_then(|p| fs::read(p).ok()) }
+            if sure.is_empty() { from = "Apple" }
         }
     }
     if art.is_none() { art = pic.and_then(|p| fs::read(p).ok()).and_then(|d| images::shrink(&d, 1200, true, 92).ok()) }
@@ -384,7 +388,7 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
             for it in at(b, "items").as_array().map_or(&[][..], |a| a).iter().take(300) {
                 let (url, title) = (s(text(it, "url")), s(text(it, "title")));
                 if !link(&url) { say!("That isn't a web link") }
-                let o = with(&o, &[("title", json!(title))]);
+                let o = with(&o, &[("title", json!(title)), ("tags", at(it, "tags").clone())]);
                 let shelve = on(&o, "library") && fmt != "mp4";
                 let mut j = Job::fresh(if title.is_empty() { url.clone() } else { title.clone() }, if fmt == "mp4" { "video" } else { "audio" }, if fmt == "best" { "m4a" } else { fmt }, move |j, out| work(j, out, &url, &o));
                 if fmt == "best" { j.said = Some(s("original")) }

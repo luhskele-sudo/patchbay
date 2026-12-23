@@ -1,5 +1,10 @@
 # What's new in Patchbay
 
+## 2.4.0
+- **Player:** a new Artists page. Star the artists you like and open them to see their latest release, top songs, albums, singles, videos and similar artists, all from YouTube Music.
+- **Player:** save one song, a whole album or a video from there. Songs come with their title, artist, album, track number, year and cover filled in, and you can play what you already have.
+- **Tags:** the music note no longer covers the heading when a file has no cover.
+
 ## 2.3.4
 - **Grab:** SoundCloud is gone, because nearly everything on it is copy-protected. Searches use YouTube, and you can still paste links from Bandcamp and other sites.
 - **Grab:** a Clear button closes the results and goes back to the start, and the "Grab" heading is gone.

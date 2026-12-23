@@ -213,6 +213,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
     if name.starts_with("tag") { return tagapi::handle(name, b) }
     if name.starts_with("lib") { return crate::library::handle(name, b) }
     if name.starts_with("track") { return crate::track::handle(name, b) }
+    if name.starts_with("artist") { return crate::artists::handle(name, b) }
     if name.starts_with("grab") { return crate::grab::handle(name, b) }
     let one = || get(text(b, "id"));
     let q = queue();
@@ -292,7 +293,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
 
 // ---------------------------------------------------------------- the interface itself, built in
 macro_rules! ui { ($($n:literal),* $(,)?) => { &[$(($n, include_bytes!(concat!("../ui/", $n)))),*] } }
-static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "quality.js", "spectrum-worker.js", "spectrum.js", "stage.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
+static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "quality.js", "spectrum-worker.js", "spectrum.js", "stage.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
 
 fn mime(p: &str) -> &'static str {
     match ext_of(p).as_str() { "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8", "txt" => "text/plain; charset=utf-8", "js" => "text/javascript; charset=utf-8", "woff2" => "font/woff2", "svg" => "image/svg+xml", "png" => "image/png", "jpg" => "image/jpeg", "ico" => "image/x-icon", "gif" => "image/gif", "webp" => "image/webp", "apng" => "image/apng",
@@ -356,7 +357,7 @@ fn answer_get(r: &Req, o: &mut Out) -> Result<bool, Stop> {
     let mut w = r.path[1..].splitn(2, '/');
     let (what, id) = (w.next().unwrap_or(""), w.next().unwrap_or(""));
     if !id.bytes().all(|c| c.is_ascii_alphanumeric()) { o.send(404, "text/plain", b"")?; return Ok(true) }
-    o.keep = ["cover", "thumb", "presetcover", "art", "era"].contains(&what);
+    o.keep = ["cover", "thumb", "presetcover", "art", "era", "artist"].contains(&what);
     let range = s(r.h("range"));
     match what {
         "media" => { prepare(id)?; let p = get(id)?.ready.lock().unwrap().as_ref().map(|r| r.play.clone()).unwrap_or_default(); o.file(Path::new(&p), &range)? }
@@ -366,6 +367,7 @@ fn answer_get(r: &Req, o: &mut Out) -> Result<bool, Stop> {
         "cover" => { let (d, m) = tagapi::cover(id)?; o.send(200, if ["image/png", "image/webp", "image/gif"].contains(&m.as_str()) { &m } else { "image/jpeg" }, &d)? }
         "art" => { let p = crate::library::art(id, r.query.get("s").and_then(|x| x.parse().ok()).unwrap_or(160))?; o.file(&p, &range)? }
         "era" => match crate::track::picture(id) { Ok(p) => o.file(&p, &range)?, Err(_) => o.send(404, "text/plain", b"")? },
+        "artist" => match crate::artists::photo(id) { Ok(p) => o.file(&p, &range)?, Err(_) => o.send(404, "text/plain", b"")? },
         "song" => { let p = crate::library::playable(id)?; o.file(&p, &range)? }
         "room" => { let p = media::reverb_ir()?.0; o.file(p, &range)? }
         "presetcover" => match [".jpg", ".png"].iter().map(|e| data().join("covers").join(format!("{id}{e}"))).find(|p| p.is_file()) { Some(p) => o.file(&p, &range)?, None => o.send(404, "text/plain", b"")? },

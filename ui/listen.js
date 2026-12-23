@@ -5,6 +5,7 @@ import { backdrop } from "./looks.js";
 import { level, menu, move, setLight, still } from "./motion.js";
 import { art, artist, lib, like, loadLibrary, music, onMusic, saveLists, title } from "./music.js";
 import { look, toLch } from "./themes.js";
+import { Artists } from "./artists.js";
 import { Trackers } from "./trackers.js";
 
 const SHOW = { cover: true, titles: true, facts: false, lyrics: true, shape: "square", viz: "off", size: 1, blur: true, auto: false, idle: true, remain: false };
@@ -69,9 +70,9 @@ export class PlayerPage {
     this.kinds = segmented("songs", [["songs", "Songs"], ["albums", "Albums"], ["artists", "Artists"], ["liked", "Liked"], ["lists", "Playlists"]], (k) => { this.view = { k }; this.fill(); }, "What to show");
     this.sorter = select(this.sort, [["title", "By title"], ["artist", "By artist"], ["album", "By album"], ["added", "Recently added"], ["last", "Recently played"], ["plays", "Most played"], ["l", "Longest"]], (v) => { this.sort = v; put({ sort: v }); this.fill(); }, { "aria-label": "Order" });
     this.scan = h("span", { class: "scan dim small", hidden: true });
-    this.tr = new Trackers(this); this.body = h("div", { class: "lbody" });
-    this.libEl = h("div", { class: "library" }, h("div", { class: "head" }, h("h1", {}, "Player"), this.modes = segmented("library", [["library", "Library"], ["trackers", "Trackers"]], (m) => this.mode(m), "Library or trackers"), this.scan, h("div", { class: "spc" }), h("label", { class: "seekbox" }, icon("search"), this.search), this.foldB = btn("Folders", "folder", () => this.folders())),
-      this.tools = h("div", { class: "ltools" }, this.kinds, h("div", { class: "spc" }), this.sorter), this.body, this.tr.el);
+    this.tr = new Trackers(this); this.ar = new Artists(this); this.body = h("div", { class: "lbody" });
+    this.libEl = h("div", { class: "library" }, h("div", { class: "head" }, h("h1", {}, "Player"), this.modes = segmented("library", [["library", "Library"], ["artists", "Artists"], ["trackers", "Trackers"]], (m) => this.mode(m), "Library, artists or trackers"), this.scan, h("div", { class: "spc" }), h("label", { class: "seekbox" }, icon("search"), this.search), this.foldB = btn("Folders", "folder", () => this.folders())),
+      this.tools = h("div", { class: "ltools" }, this.kinds, h("div", { class: "spc" }), this.sorter), this.body, this.ar.el, this.tr.el);
     this.stage();
     this.bar();
     this.el = h("section", { class: "page player", "data-tab": "player" }, this.libEl, this.nowEl, this.queueEl, this.barEl);
@@ -84,11 +85,12 @@ export class PlayerPage {
 
   // ---------------------------------------------------------------- the shell
   mode(m) {
-    this.inTr = m === "trackers"; this.modes.set(m); this.libEl.classList.toggle("intr", this.inTr); this.tr.el.hidden = !this.inTr;
-    put({ mode: m });
-    if (this.inTr) this.tr.open(); else this.fill(true);
+    this.apart = { trackers: this.tr, artists: this.ar }[m] || null; this.modes.set(m); this.libEl.classList.toggle("intr", !!this.apart); for (const x of [this.tr, this.ar]) x.el.hidden = x !== this.apart;
+    this.libEl.classList.remove("over"); put({ mode: m });
+    if (this.apart) this.apart.open(); else this.fill(true);
+    this.paintLight();
   }
-  enter() { if (this.inTr == null) this.mode(S.settings.ui?.stage?.mode === "trackers" ? "trackers" : "library"); document.body.classList.toggle("onstage", this.now); if (this.now && !this.words && music.song) this.lyrics(); this.rows.draw(true); this.fill(true); this.paintLight(); this.wake(); this.sizeViz(); }
+  enter() { if (this.apart === undefined) this.mode(S.settings.ui?.stage?.mode || "library"); document.body.classList.toggle("onstage", this.now); if (this.now && !this.words && music.song) this.lyrics(); this.rows.draw(true); this.fill(true); this.paintLight(); this.wake(); this.sizeViz(); }
   leave() { if (this.full) this.wide(false); this.queue(false); document.body.classList.remove("idle", "onstage"); }
   open(on) {
     if (this.now === on) return;
@@ -115,7 +117,7 @@ export class PlayerPage {
   }
   key(e) {
     const k = e.key, c = e.ctrlKey || e.metaKey;
-    if (this.inTr && !this.now && !this.queueOn && this.tr.key(e)) return true;
+    if (this.apart && !this.now && !this.queueOn && this.apart.key(e)) return true;
     if (c && k.toLowerCase() === "f" || (k === "/" && !c)) { this.palette(); return true; }
     if (c && k.toLowerCase() === "a" && !this.now && this.list) { this.sel = new Set(this.list.map((x) => x.id)); this.rows.draw(true); return true; }
     if (c || e.altKey) return false;
@@ -143,7 +145,7 @@ export class PlayerPage {
     if (this.sleepAt > 0 && Date.now() > this.sleepAt) this.sleepNow();
     if (S.tab === "player") this.time();
   }
-  paintLight() { setLight("player", this.now ? art(music.song, 480) : null); this.inkFrom(art(music.song, 160)); }
+  paintLight() { setLight("player", this.now ? art(music.song, 480) : this.apart?.light?.() || null); this.inkFrom(art(music.song, 160)); }
   /** The liveliest colour in the cover, for the visualiser and the record's label. */
   async inkFrom(src) {
     const my = `${src}|${document.documentElement.dataset.theme}|${look("art", true)}`; if (this.inkSrc === my) return; this.inkSrc = my; let got = null;
@@ -181,7 +183,7 @@ export class PlayerPage {
   }
   back() { this.view = { k: this.view.k }; this.fill(); }
   fill(keep) {
-    if (this.inTr) return;
+    if (this.apart) return;
     if (S.tab !== "player" && keep) return;
     if (!lib.loaded) { this.body.replaceChildren(); return; }
     const all = [...lib.songs.values()].filter((x) => !x.loose), v = this.view, g = this.gather();

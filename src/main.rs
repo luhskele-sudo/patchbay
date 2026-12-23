@@ -1,5 +1,6 @@
 #![cfg_attr(not(any(test, feature = "testing")), windows_subsystem = "windows")]
 //! Patchbay: convert, edit, tag and inspect music, video and pictures.
+mod artists;
 mod details;
 mod env;
 mod finder;

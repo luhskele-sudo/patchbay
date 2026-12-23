@@ -1,0 +1,302 @@
+// Artists: the people you follow, with their songs, albums, singles and videos from YouTube Music, saved into your library when you ask.
+import { KEY, S, api, attempt, btn, clock, emptyState, field, h, icon, iconBtn, jobs, modal, onJob, onNews, select, toast } from "./core.js";
+import { menu, move, still } from "./motion.js";
+import { lib, music, onMusic } from "./music.js";
+import { bare, flat, hue } from "./trackers.js";
+
+const U = () => (S.settings.ui?.artists || {});
+let ktm;
+function put(x) { S.settings.ui = { ...S.settings.ui, artists: { ...U(), ...x } }; clearTimeout(ktm); ktm = setTimeout(() => api("settings", { ui: S.settings.ui }).catch(() => {}), 300); }
+const count = (n, one, many = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const icb = (tip, ic, fn, cls = "", p = {}) => iconBtn(tip, ic, fn, `ghost ${cls}`, p);
+const busy = (j) => !!j && ["waiting", "running"].includes(j.state);
+const web = (v) => `https://music.youtube.com/watch?v=${v}`;
+const kept = (id) => (id ? `/artist/${id}?k=${encodeURIComponent(KEY)}` : null);
+const long = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr ${m % 60} min`; };
+/** Google's covers come in whatever size the address asks for. */
+const sized = (u, n) => (/googleusercontent\.com|ggpht\.com/.test(u || "") ? u.replace(/=[wsh]\d+[^/]*$/, `=w${n}-h${n}-l90-rj`) : u);
+const LISTS = { albums: "Albums", singles: "Singles & EPs", videos: "Music videos", live: "Live performances", top: "Top songs" };
+
+function cover(u, n = 400, cls = "", ic = "disc-3") {
+  const e = h("div", { class: `cv ${cls}` }, icon(ic));
+  if (/^(https:|\/artist\/)/.test(u || "")) { const i = h("img", { alt: "", loading: "lazy", decoding: "async", draggable: false, referrerPolicy: "no-referrer", onload: () => i.classList.add("in"), onerror: () => i.remove() }); i.src = sized(u, n); e.append(i); if (i.complete && i.naturalWidth) i.classList.add("in"); }
+  return e;
+}
+/** An artist's picture, over their first letter until it arrives. */
+function face(a, n = 480) {
+  const e = cover(a.face ? kept(a.face) : a.pic, n, "round fc0"); e.style.setProperty("--fh", hue(a.name));
+  e.firstChild.replaceWith(h("b", {}, a.name.replace(/[^\p{L}\p{N}$]/gu, "").slice(0, 1).toUpperCase() || "?")); return e;
+}
+
+export class Artists {
+  constructor(page) {
+    this.page = page; this.trail = [{ k: "home" }]; this.people = new Map(); this.albums = new Map(); this.tops = new Map(); this.asked = new Map(); this.jobs = new Map(); this.byJob = new Map(); this.q = ""; this.hits = null;
+    this.back0 = icb("Back", "arrow-left", () => this.back(), "round1"); this.barN = h("b", {}); this.starB = icb("", "star", () => this.star(this.who), "round1 hb"); this.moreB = icb("More", "ellipsis", (e) => this.artistMenu(e, this.who), "round1");
+    this.bar = h("div", { class: "abar", hidden: true }, this.back0, this.barN, h("div", { class: "spc" }), this.starB, this.moreB);
+    this.aph = h("div", { class: "aph" }); this.main = h("div", { class: "tmain" });
+    this.el = h("div", { class: "trk arts", hidden: true }, this.aph, this.main, this.bar);
+    onNews("artist", (m) => { if (this.people.has(m.id)) this.person(m.id, true).then(() => { if (this.at.k === "artist" && this.at.id === m.id) this.draw(true); }).catch(() => {}); });
+    onNews("tool", (m) => { if (this.getB) this.getB.querySelector(".l").textContent = `Getting yt-dlp, ${Math.round(m.p * 100)}%`; });
+    onMusic((w) => { if (w === "library") this.index = null; if (this.shown() && ["library", "song", "state"].includes(w)) this.marks(); });
+    onJob((j) => { const v = this.byJob.get(j.id); if (!v) return; const was = this.jobs.get(v); this.jobs.set(v, j); if (was?.state !== j.state) this.marks(v); else this.el.querySelectorAll(`[data-v="${v}"] .ring`).forEach((r) => r.style.setProperty("--p", j.progress)); });
+  }
+  get at() { return this.trail.at(-1); }
+  get mine() { return U().mine || []; }
+  get who() { return this.at.id && this.at.k !== "album" ? this.people.get(this.at.id) || this.at.card : this.people.get(this.at.from) || null; }
+  shown() { return !this.el.hidden && S.tab === "player" && !this.page.now; }
+  open() { this.draw(true); }
+  /** The picture that colours the room while an artist is open. */
+  light() { const f = this.at.k !== "home" && this.at.k !== "find" && this.who?.face; return f ? kept(f) : null; }
+  key(e) {
+    if (e.key === "Escape" && this.trail.length > 1) { this.back(); return true; }
+    if (e.key === "/" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f")) { this.find(); return true; }
+    return false;
+  }
+
+  // ---------------------------------------------------------------- moving between pages
+  go(to, from) {
+    this.at.top = this.scr?.scrollTop || 0; const r = from?.getBoundingClientRect();
+    this.trail.push(to); this.draw(false, r);
+  }
+  back() {
+    if (this.trail.length < 2) return;
+    const was = this.trail.pop(), big = this.main.querySelector(".cv.big"), r = was.k === "album" && big?.getBoundingClientRect();
+    this.draw(true, r, was.id);
+  }
+  draw(keep, from, id) {
+    const a = this.at, my = (this.my = (this.my || 0) + 1), deep = !["home", "find"].includes(a.k), again = this.scr && this.drawn === a ? this.scr.scrollTop : a.top || 0;
+    this.drawn = a; this.scr = null; this.backing(a.k === "artist" ? this.people.get(a.id) : null);
+    this.el.classList.toggle("deep", deep); this.page.libEl.classList.toggle("over", deep && !this.el.hidden); this.bar.hidden = !deep;
+    if (deep) this.el.style.setProperty("--hh", `${this.page.libEl.firstChild.offsetHeight || 70}px`);
+    ({ home: () => this.home(), find: () => this.findPage(), artist: () => this.artist(a, my), list: () => this.list(a, my), album: () => this.album(a, my) })[a.k]();
+    this.scr = this.main.querySelector(".ascr,.cards,.hubl");
+    if (this.scr) { this.scr.scrollTop = keep ? again : 0; if (deep) { this.scr.addEventListener("scroll", () => this.slide(), { passive: true }); this.slide(); } }
+    this.drawBar(); this.page.paintLight();
+    // a cover travels between its place on a shelf and the top of its own page
+    const to = from && (id ? [...this.main.querySelectorAll("[data-id]")].find((x) => x.dataset.id === id)?.querySelector(".cv") : this.main.querySelector(".cv.big"));
+    if (from?.width && to) { const b = to.getBoundingClientRect(); if (b.width && b.bottom > 0 && b.top < innerHeight) { to.classList.add("fly"); const m = move(to, [{ transform: `translate(${from.left - b.left}px,${from.top - b.top}px) scale(${from.width / b.width})`, transformOrigin: "0 0" }, { transform: "none", transformOrigin: "0 0" }], { duration: 460 }); m ? (m.onfinish = () => to.classList.remove("fly")) : to.classList.remove("fly"); } }
+    if (this.moved !== a) { this.moved = a; for (const [i, x] of [...this.main.querySelectorAll("[data-in]")].slice(0, 9).entries()) move(x, [{ opacity: 0, transform: `translateY(${keep ? 0 : 16}px)` }, { opacity: 1, transform: "none" }], { duration: 380, delay: i * 38, fill: "backwards" }); }
+  }
+  /** The big photo sits behind the page, so it can run under the scroll bar and to every edge. */
+  backing(p) {
+    const id = p?.hero || ""; if (this.aph.dataset.id === id) return; this.aph.dataset.id = id;
+    const old = [...this.aph.children]; if (!id) return this.aph.replaceChildren();
+    const i = h("img", { alt: "", draggable: false, decoding: "async", onload: () => { i.classList.add("in"); setTimeout(() => old.forEach((o) => o.remove()), 600); }, onerror: () => { i.remove(); old.forEach((o) => o.remove()); } }); i.src = kept(id); this.aph.append(i);
+  }
+  /** The photo drifts and fades as the page moves over it, and the name turns up in the bar. */
+  slide() {
+    const t = this.scr.scrollTop, hero = this.main.querySelector(".ahero"), H = hero?.offsetHeight || 0;
+    this.scr.style.setProperty("--mt", `${Math.min(1, t / (hero ? 180 : 40))}`);
+    if (hero) { this.aph.style.transform = still() ? `translateY(${-t}px)` : `translateY(${-t * .55}px)`; this.aph.style.opacity = Math.max(0, 1 - t / (H * .92)); }
+    this.bar.classList.toggle("named", t > (hero ? H - 150 : (this.main.querySelector(".chead")?.offsetHeight || 60) - 20));
+  }
+  drawBar() {
+    const a = this.at, p = this.who, on = p && this.liked(p.id);
+    this.barN.textContent = a.k === "album" ? a.card.t : a.k === "list" ? `${p?.name || ""}, ${LISTS[a.what]}` : p?.name || "";
+    this.starB.hidden = this.moreB.hidden = !p; if (!p) return;
+    this.starB.classList.toggle("liked", on); this.starB.dataset.tip = on ? `Take ${p.name} off your artists` : `Add ${p.name} to your artists`; this.starB.setAttribute("aria-label", this.starB.dataset.tip); this.starB.setAttribute("aria-pressed", !!on);
+  }
+
+  // ---------------------------------------------------------------- getting things, once each
+  once(k, get) { let p = this.asked.get(k); if (!p) { p = get().finally(() => this.asked.delete(k)); this.asked.set(k, p); } return p; }
+  person(id, again, refresh) {
+    if (this.people.has(id) && !again) return Promise.resolve(this.people.get(id));
+    return this.once(`p${id}`, async () => {
+      const d = await api("artistopen", { id, refresh: !!refresh });
+      d.albums = d.out.filter((x) => x.kind === "Album"); d.singles = d.out.filter((x) => x.kind !== "Album"); this.people.set(id, d);
+      const l = this.mine, i = l.findIndex((x) => x.id === id); if (i >= 0 && (l[i].face !== d.face || l[i].name !== d.name || l[i].aud !== d.aud)) put({ mine: l.map((x, k) => (k === i ? this.brief(d) : x)) });
+      return d;
+    });
+  }
+  record(id) { return this.albums.has(id) ? Promise.resolve(this.albums.get(id)) : this.once(`a${id}`, async () => { const d = await api("artistalbum", { id }); this.albums.set(id, d); return d; }); }
+  topOf(p) { return this.tops.has(p.id) ? Promise.resolve(this.tops.get(p.id)) : this.once(`t${p.id}`, async () => { const have = new Map(p.top.map((x) => [bare(x.t), x])), seen = new Set();
+    const l = (p.topId ? (await api("artistsongs", { id: p.topId })).songs : p.top).map((x) => (x.alid ? x : have.get(bare(x.t)) || x)).filter((x) => !seen.has(x.v) && seen.add(x.v));      // the song itself rather than its music video
+    this.tops.set(p.id, l.length ? l : p.top); return this.tops.get(p.id); }); }
+
+  // ---------------------------------------------------------------- favourites
+  brief(p) { return { id: p.id, name: p.name, face: p.face || "", aud: p.aud || p.sub || "" }; }
+  liked(id) { return this.mine.some((x) => x.id === id); }
+  star(p) {
+    if (!p) return; const was = this.mine, on = !this.liked(p.id);
+    put({ mine: on ? [...was, this.brief(p)] : was.filter((x) => x.id !== p.id) });
+    if (on && !p.face) this.person(p.id).then((d) => { put({ mine: this.mine.map((x) => (x.id === d.id ? this.brief(d) : x)) }); if (this.at.k === "home") this.draw(true); }).catch(() => {});
+    toast(on ? `Added ${p.name} to your artists` : `Took ${p.name} off your artists`, false, on ? null : { label: "Undo", run: () => { put({ mine: was }); this.stars(); } }); this.stars(p.id);
+  }
+  stars(id) {
+    if (this.at.k === "home") this.draw(true); this.drawBar();
+    for (const b of this.el.querySelectorAll("[data-star]")) { const on = this.liked(b.dataset.star); b.classList.toggle("liked", on); b.setAttribute("aria-pressed", on); b.dataset.tip = on ? "Take off your artists" : "Add to your artists"; if (b.dataset.star === id && on) move(b.querySelector("svg"), [{ transform: "scale(.6) rotate(-40deg)" }, { transform: "none" }], { duration: 460 }); }
+  }
+  starBtn(p, cls = "") { return icb(this.liked(p.id) ? "Take off your artists" : "Add to your artists", "star", (e) => { e.stopPropagation(); this.star(p); }, `hb ${cls}` + (this.liked(p.id) ? " liked" : ""), { "data-star": p.id, "aria-pressed": this.liked(p.id), "aria-label": `${p.name} in your artists` }); }
+  home() {
+    const l = this.mine;
+    if (!l.length) {
+      this.main.replaceChildren(emptyState({ title: "Keep your favorite artists here", text: "Follow an artist to browse their top songs, albums, singles and videos from YouTube Music. Save what you like and it arrives in your library with its cover, album and track number.", tone: "player", left: ["Albums", "Singles", "Videos"], right: ["Browse", "Save", "Play"], buttons: [btn("Find an artist", "search", () => this.find(), "main")] }));
+      return;
+    }
+    const card = (a) => h("div", { class: "card", "data-in": "" }, h("button", { type: "button", class: "cb round", "aria-label": `Open ${a.name}`, onclick: () => this.show(a), onpointerenter: () => this.soon(() => this.person(a.id)), onpointerleave: () => clearTimeout(this.stm), oncontextmenu: (e) => { e.preventDefault(); this.artistMenu(e, a); } }, face(a)), h("b", {}, a.name), h("span", { class: "dim" }, a.aud), icb(`More for ${a.name}`, "ellipsis", (e) => this.artistMenu(e, a), "cm"));
+    this.main.replaceChildren(h("div", { class: "cards" }, l.map(card), h("div", { class: "card", "data-in": "" }, h("button", { type: "button", class: "cb round newc", "aria-label": "Find more artists", onclick: () => this.find() }, h("div", { class: "cv round" }, icon("plus"))), h("b", {}, "More artists"))));
+  }
+  show(a) { this.go({ k: "artist", id: a.id, card: a }); }
+  /** Fetch what the pointer rests on, so that opening it doesn't wait. */
+  soon(f) { clearTimeout(this.stm); this.stm = setTimeout(() => f().catch(() => {}), 140); }
+  artistMenu(e, a) {
+    if (!a) return; const r = e.clientX && e.type === "contextmenu" ? null : e.target.closest("button").getBoundingClientRect(), mine = this.liked(a.id), here = this.at.k !== "home";
+    menu(r ? Math.max(8, r.right - 230) : e.clientX, r ? r.bottom + 4 : e.clientY, [!here && { label: "Open", icon: "disc-3", run: () => this.show(a) }, { label: "Look for new releases", icon: "refresh-cw", run: attempt(async () => { await this.person(a.id, true, true); this.tops.delete(a.id); if (this.at.k !== "home") this.draw(true); toast(`${a.name} is up to date`); }) }, { label: "Open in YouTube Music", icon: "external-link", run: () => open(`https://music.youtube.com/channel/${a.id}`, "_blank", "noopener") }, { label: "How songs are saved", icon: "sliders-horizontal", run: () => this.how() }, null, { label: mine ? "Take off your artists" : "Add to your artists", icon: mine ? "x" : "star", run: () => this.star(a) }].filter(Boolean));
+  }
+
+  // ---------------------------------------------------------------- finding someone
+  find() { if (this.at.k === "find") { const i = this.main.querySelector("input"); i.focus(); i.select(); } else this.go({ k: "find" }); }
+  findPage() {
+    const inp = h("input", { type: "text", value: this.q, placeholder: "Find an artist", "aria-label": "Find an artist", spellcheck: false, oninput: () => { this.q = inp.value; clearTimeout(this.ftm); if (!this.q.trim()) { this.hits = null; fill(); } else this.ftm = setTimeout(look, 260); }, onkeydown: (e) => { if (e.key === "Enter") { clearTimeout(this.ftm); this.hits?.q === this.q.trim() ? box.querySelector(".hb0")?.click() : look(); } if (e.key === "Escape") { e.stopPropagation(); this.back(); } } });
+    const box = h("div", { class: "hubl" }), a = this.at;
+    const note = (t) => box.replaceChildren(h("p", { class: "nil dim" }, t));
+    const look = async () => {
+      const q = this.q.trim(); if (!q) return; const my = (this.fq = (this.fq || 0) + 1); wrap.classList.add("looking");
+      try { const r = await api("artistfind", { q }); if (my !== this.fq) return; this.hits = { q, l: r.found }; if (this.at === a) fill(); } catch (e) { if (my === this.fq && this.at === a) note(e.message); } finally { if (my === this.fq) wrap.classList.remove("looking"); }
+    };
+    const row = (p) => h("div", { class: "hbr arow1" }, h("button", { type: "button", class: "hb0", onclick: () => this.show(p), onpointerenter: () => this.soon(() => this.person(p.id)), onpointerleave: () => clearTimeout(this.stm) }, face(p, 120), h("span", {}, h("b", {}, p.name), h("span", { class: "dim" }, p.sub)), icon("chevron-down")), this.starBtn(p));
+    const fill = () => {
+      if (this.hits) { if (!this.hits.l.length) return note(`No artist matches “${this.hits.q}”`); box.replaceChildren(...this.hits.l.map(row)); return; }
+      const n = new Map(); for (const x of lib.songs.values()) { const w = x.loose ? "" : (x.aa || x.a || "").split(/, | & /)[0]; if (w && !/^various/i.test(w)) n.set(w, (n.get(w) || 0) + 1); }
+      const have = new Set(this.mine.map((m) => bare(m.name))), l = [...n].filter(([w]) => !have.has(bare(w))).sort((x, y) => y[1] - x[1]).slice(0, 14);
+      box.replaceChildren(...(l.length ? [h("p", { class: "dim small afrom" }, "From your library"), h("div", { class: "achips" }, l.map(([w]) => btn(w, null, () => { this.q = inp.value = w; look(); }, "sm")))] : [h("p", { class: "nil dim" }, "Type a name to search YouTube Music")]));
+    };
+    const wrap = h("div", { class: "tbar gq0" }, icb("Back", "arrow-left", () => this.back()), h("label", { class: "seekbox grow" }, icon("search"), inp));
+    this.main.replaceChildren(wrap, box); fill(); setTimeout(() => inp.isConnected && inp.focus());
+  }
+
+  // ---------------------------------------------------------------- one artist
+  trouble(t, again) { this.main.replaceChildren(h("div", { class: "twait" }, icon("triangle-alert"), h("p", {}, t), h("div", { class: "row" }, btn("Try again", "refresh-cw", again), btn("Back", "arrow-left", () => this.back(), "ghost")))); }
+  need(p, my, again) { p.then(() => { if (my === this.my) again(); }, (e) => { if (my === this.my) this.trouble(e.message, () => this.draw()); }); }
+  artist(a, my) {
+    const p = this.people.get(a.id), c = p || a.card;
+    if (!p) { this.need(this.person(a.id), my, () => { this.draw(true); this.fresh(); }); }
+    const own = p ? this.ownBy(p.name) : [];
+    const hero = h("div", { class: "ahero" + (p && !p.hero ? " plain" : "") }, h("div", { class: "aname" }, p && !p.hero && face(c), h("h2", {}, c.name), h("p", { class: "dim" }, c.aud || c.sub || ""),
+      h("div", { class: "around" }, p?.about && icb(`About ${c.name}`, "info", () => this.about(p), "round1"), own.length > 0 && h("button", { type: "button", class: "aplay", "aria-label": `Play ${c.name}`, title: `Play the ${count(own.length, "song")} you have`, onclick: () => music.start(own.map((x) => x.id), 0, false) }, icon("play")), this.starBtn(c, "round1"))));
+    if (!p) { this.main.replaceChildren(h("div", { class: "ascr" }, hero, h("div", { class: "ain" }, this.ghosts(5), this.ghosts(6)))); return; }
+    const shelf = (what, l, one, cls = "") => l.length > 0 && this.shelf(LISTS[what], l, one, cls, () => this.go({ k: "list", id: p.id, what, card: a.card }));
+    const top = this.tops.get(p.id) || p.top, last = p.out[0], slots = h("div", { class: "tops" }, this.topRows(top));
+    if (!this.tops.has(p.id) && p.topId) { for (let i = p.top.length; i < 9; i++) slots.append(h("div", { class: "song askel skel" }, h("i"), h("i"))); this.topOf(p).then((l) => { if (slots.isConnected) { const n = this.topRows(l); slots.replaceChildren(...n); this.marks(); n.slice(p.top.length).forEach((x) => move(x, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 })); } }, () => slots.querySelectorAll(".askel").forEach((x) => x.remove())); }
+    this.main.replaceChildren(h("div", { class: "ascr" }, hero, h("div", { class: "ain" },
+      h("div", { class: "afirst" + (last && top.length ? "" : " solo"), "data-in": "" },
+        last && h("section", {}, h("h3", {}, "Latest release"), h("button", { type: "button", class: "alast", "data-id": last.id, onclick: (e) => this.openAlbum(last, p, e.currentTarget), onpointerenter: () => this.soon(() => this.record(last.id)), onpointerleave: () => clearTimeout(this.stm) }, cover(last.pic, 480), h("span", {}, h("span", { class: "dim" }, last.kind || "Release"), h("b", {}, last.t, last.ex && this.ex()), h("span", { class: "dim" }, last.y)))),
+        top.length > 0 && h("section", {}, this.title(LISTS.top, () => this.go({ k: "list", id: p.id, what: "top", card: a.card })), slots)),
+      shelf("albums", p.albums, (x) => this.release(x, p)), shelf("singles", p.singles, (x) => this.release(x, p)), shelf("videos", p.videos, (x) => this.video(x, p), "wide"), shelf("live", p.live, (x) => this.video(x, p), "wide"),
+      p.like.length > 0 && this.shelf("Similar artists", p.like, (x) => { const w = { id: x.id, name: x.t, pic: x.pic, sub: x.sub }; return h("div", { class: "card" }, h("button", { type: "button", class: "cb round", "aria-label": `Open ${x.t}`, onclick: () => this.show(w), onpointerenter: () => this.soon(() => this.person(x.id)), onpointerleave: () => clearTimeout(this.stm) }, face(w, 400)), h("b", {}, x.t), h("span", { class: "dim" }, x.sub)); }))));
+    this.marks();
+  }
+  /** What was waited for comes in softly. */
+  fresh() { move(this.main.querySelector(".ain"), [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: 380 }); }
+  ghosts(n) { return h("div", { class: "aghost skel", "aria-hidden": "true" }, Array.from({ length: n }, () => h("i"))); }
+  about(p) { modal(p.name, h("p", { class: "dim" }, p.aud), h("p", { class: "tx" }, p.about)); }
+  ex() { return h("em", { class: "ex", title: "Explicit" }, "E"); }
+  title(t, all) { return h("h3", {}, all ? h("button", { type: "button", class: "amore", onclick: all }, t, icon("chevron-down")) : t); }
+  shelf(name, l, one, cls = "", all) {
+    const by = (d) => { row.scrollBy({ left: d * row.clientWidth * .82, behavior: still() ? "auto" : "smooth" }); }, L = icb("Earlier in the row", "chevron-down", () => by(-1), "sL"), R = icb("Further along the row", "chevron-down", () => by(1), "sR");
+    const ends = () => { L.disabled = row.scrollLeft < 4; R.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 4; L.parentNode.classList.toggle("none", L.disabled && R.disabled); };
+    const row = h("div", { class: `ashelf ${cls}`, onscroll: ends }, l.slice(0, 24).map(one)); new ResizeObserver(ends).observe(row);
+    return h("section", { "data-in": "" }, h("div", { class: "ahd" }, this.title(name, all), h("div", { class: "aarr" }, L, R)), row);
+  }
+  release(x, p) {
+    return h("div", { class: "card", "data-id": x.id }, h("button", { type: "button", class: "cb", "aria-label": `Open ${x.t}`, onclick: (e) => this.openAlbum(x, p, e.currentTarget), onpointerenter: () => this.soon(() => this.record(x.id)), onpointerleave: () => clearTimeout(this.stm), oncontextmenu: (e) => { e.preventDefault(); menu(e.clientX, e.clientY, [{ label: "Open", icon: "disc-3", run: () => this.openAlbum(x, p) }, { label: "Save it all", icon: "download", run: attempt(async () => { const d = await this.record(x.id); await this.save(d.songs.filter((s) => s.v && !this.own(s)).map((s) => ({ ...s, alid: x.id }))); }) }]); } }, cover(x.pic)), h("b", {}, x.t, x.ex && this.ex()), h("span", { class: "dim" }, x.y || x.sub));
+  }
+  openAlbum(x, p, el) { this.go({ k: "album", id: x.id, card: x, from: p?.id }, el?.querySelector(".cv")); }
+  video(x) {
+    const pick = (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(e.clientX || r.left, e.clientY || r.bottom, [{ label: "Save the video", icon: "clapperboard", run: attempt(() => this.save([x], "mp4")) }, { label: "Save only the sound", icon: "music-4", run: attempt(() => this.save([x])) }, { label: "Watch on YouTube", icon: "external-link", run: () => open(`https://www.youtube.com/watch?v=${x.v}`, "_blank", "noopener") }]); };
+    return h("div", { class: "card", "data-v": x.v, "data-vid": "" }, h("button", { type: "button", class: "cb", "aria-label": `Choices for ${x.t}`, onclick: pick, oncontextmenu: (e) => { e.preventDefault(); pick(e); } }, cover(x.pic, 400, "wide", "clapperboard")), h("div", { class: "gst onv" }), h("b", {}, x.t), h("span", { class: "dim" }, x.sub.replaceAll(" • ", ", ")));
+  }
+
+  // ---------------------------------------------------------------- everything of one kind
+  list(a, my) {
+    const p = this.people.get(a.id), w = a.what, top = w === "top" ? this.tops.get(a.id) : null;
+    if (!p || (w === "top" && !top)) this.need(p ? this.topOf(p) : this.person(a.id), my, () => { this.draw(true); this.fresh(); });
+    const head = h("h2", { class: "alh" }, LISTS[w]);
+    if (!p) return this.main.replaceChildren(h("div", { class: "ascr low" }, head));
+    const l = w === "top" ? top || p.top : p[w];
+    this.main.replaceChildren(h("div", { class: "ascr low" }, h("div", { class: "ahd" }, head, h("span", { class: "dim" }, w === "top" && !top ? "" : count(l.length, { top: "song", videos: "video", live: "video", albums: "album" }[w] || "release"))), h("div", { class: "ain" }, w === "top" ? h("div", { class: "asongs" }, l.map((x, i) => this.row(x, l, i))) : h("div", { class: "agrid" + (w === "videos" || w === "live" ? " wide" : ""), "data-in": "" }, l.map((x) => (w === "videos" || w === "live" ? this.video(x, p) : this.release(x, p)))))));
+    this.marks();
+  }
+
+  // ---------------------------------------------------------------- one album or single
+  album(a, my) {
+    const d = this.albums.get(a.id), c = d || a.card, secs = d ? d.songs.reduce((n, x) => n + x.secs, 0) : 0;
+    if (!d) this.need(this.record(a.id), my, () => { this.draw(true); this.fresh(); });
+    this.acts = h("div", { class: "row wrap" });
+    this.main.replaceChildren(h("div", { class: "ascr low" }, h("div", { class: "chead" }, cover(c.pic, 600, "big"), h("div", { class: "ct" }, h("h2", {}, c.t), h("p", {}, d?.by || this.who?.name || ""), h("p", { class: "dim" }, [c.kind, c.y, d && count(d.songs.length, "song"), secs && long(secs)].filter(Boolean).join(", ")), this.acts)),
+      h("div", { class: "ain asongs inalbum" }, d ? d.songs.map((x, i) => this.row({ ...x, alid: a.id }, d.songs, i, true)) : Array.from({ length: 6 }, () => h("div", { class: "song askel skel" }, h("i"), h("i")))), d?.about && h("p", { class: "tx aabout" }, d.about)));
+    this.marks();
+  }
+  albumActs() {
+    const d = this.at.k === "album" && this.albums.get(this.at.id); if (!d || !this.acts) return;
+    const can = d.songs.filter((x) => x.v), have = can.filter((x) => this.own(x)), run = can.filter((x) => busy(this.jobs.get(x.v))), left = can.filter((x) => !this.own(x) && !busy(this.jobs.get(x.v)) && this.jobs.get(x.v)?.state !== "done"), k = [have.length, run.length, left.length, can.length].join();
+    if (this.acts.dataset.k === k) return; this.acts.dataset.k = k;
+    const what = (n) => (n === can.length ? (n === 1 ? "Save song" : `Save all ${n}`) : `Save the other ${n === 1 ? "one" : n}`);
+    this.acts.replaceChildren(...[have.length > 0 && btn(have.length === can.length ? "Play" : "Play what I have", "play", () => this.play(d.songs, 0), left.length ? "" : "main"), left.length > 0 && !run.length && btn(what(left.length), "download", attempt(() => this.save(left.map((x) => ({ ...x, alid: d.id })))), "main"), run.length > 0 && btn(`Saving ${run.length === 1 ? "1 song" : `${run.length} songs`}. Stop`, "x", attempt(() => Promise.all(run.map((x) => api("cancel", { job: this.jobs.get(x.v).id })))))].filter(Boolean));
+  }
+
+  // ---------------------------------------------------------------- songs
+  topRows(l) { return l.slice(0, 9).map((x, i) => this.row(x, l, i, false, true)); }
+  row(x, l, i, numbered, small) {
+    const sub = small ? [x.al, x.plays].filter((y) => y?.trim()).join(", ") : x.by, r = h("div", { class: "song arow" + (small ? " sm" : "") + (x.v ? "" : " gone"), "data-v": x.v, tabIndex: 0, ondblclick: (e) => { if (!e.target.closest("button") && this.own(x)) this.play(l, i); }, onkeydown: (e) => { if (e.target !== r) return; if (e.key === "Enter") { this.own(x) ? this.play(l, i) : x.v && this.save([x]).catch((b) => toast(b.message, true)); } else if (e.key === "ArrowDown" || e.key === "ArrowUp") (e.key === "ArrowDown" ? r.nextElementSibling : r.previousElementSibling)?.focus(); else return; e.preventDefault(); e.stopPropagation(); }, oncontextmenu: (e) => { e.preventDefault(); this.songMenu(e, x, l, i); } },
+      h("button", { type: "button", class: "ca", tabIndex: -1, "aria-label": `Play ${x.t}`, onclick: () => { const o = this.own(x); if (!o) return; music.song?.id === o ? music.toggle() : this.play(l, i); } }, numbered ? h("span", { class: "no" }, x.n) : cover(x.pic, 120, "", "music-4"), h("i", { class: "eqz" }, h("i"), h("i"), h("i")), icon("play")),
+      h("div", { class: "a" }, h("b", {}, x.t, x.ex && this.ex()), h("span", {}, sub)), !small && h("span", { class: "b" }, numbered ? x.plays : x.al), h("div", { class: "gst" }), !small && h("span", { class: "d" }, x.secs ? clock(x.secs, 0) : ""), icb("More", "ellipsis", (e) => this.songMenu(e, x, l, i), "mb"));
+    r.song = x; return r;
+  }
+  songMenu(e, x, l, i) {
+    const r = e.type === "contextmenu" ? null : e.target.closest("button").getBoundingClientRect(), o = this.own(x), j = this.jobs.get(x.v);
+    menu(r ? r.right - 230 : e.clientX, r ? r.bottom + 4 : e.clientY, [o && { label: "Play", icon: "play", run: () => this.play(l, i) }, o && { label: "Add to the queue", icon: "list-plus", run: () => { music.add([o]); toast(`Added ${x.t} to the queue`); } }, x.v && !busy(j) && { label: o ? "Save it again" : "Save song", icon: "download", run: attempt(() => this.save([x])) }, x.alid && this.at.id !== x.alid && { label: "Open its album", icon: "disc-album", run: () => this.openAlbum({ id: x.alid, t: x.al, pic: x.pic, y: "", kind: "" }, this.who) }, o && { label: "Show in folder", icon: "folder", run: attempt(() => api("libreveal", { id: o })) }, x.v && { label: "Open in YouTube Music", icon: "external-link", run: () => open(web(x.v), "_blank", "noopener") }].filter(Boolean));
+  }
+  play(l, i) { const ids = l.map((x) => this.own(x)), at = ids[i] || ids.find(Boolean), u = [...new Set(ids.filter(Boolean))]; return music.start(u, Math.max(0, u.indexOf(at)), false); }
+
+  // ---- which of them are already here
+  look() {
+    if (this.index) return this.index; const by = new Map(), who = new Map(), files = new Map();
+    for (const x of lib.songs.values()) { if (x.loose) continue; files.set(`${x.name}.${x.e}`, x.id); const t = bare(x.t || x.name), w = `${bare(x.a)} ${bare(x.aa)}`; if (t) (by.get(t) || by.set(t, []).get(t)).push({ x, w }); for (const n of new Set([x.aa, ...(x.a || "").split(/, | & /)].map(bare))) if (n) (who.get(n) || who.set(n, []).get(n)).push(x); }
+    return (this.index = { by, who, files });
+  }
+  ownBy(name) { return [...(this.look().who.get(bare(name)) || [])].sort((a, b) => (b.y || "").localeCompare(a.y || "") || (a.al || "").localeCompare(b.al || "") || (parseInt(a.n) || 999) - (parseInt(b.n) || 999)); }
+  own(x) {
+    const j = this.jobs.get(x.v), made = j?.state === "done" && j.name && this.look().files.get(j.name); if (made) return made;       // saved from here a moment ago
+    const l = this.look().by.get(bare(x.t)); if (!l) return null; const names = [x.by, this.who?.name].filter(Boolean).flatMap((n) => [n, ...n.split(/, | & /)]).map(bare).filter(Boolean);
+    let best = null, off = 9; for (const { x: s, w } of l) { if (!names.some((n) => w.includes(n))) continue; const d = x.secs && s.l ? Math.abs(x.secs - s.l) : 1; if (d < 4 && d < off) { off = d; best = s.id; } } return best;
+  }
+  /** Bring every visible song's button and play sign up to date, or just one song's. */
+  marks(v) {
+    for (const r of this.el.querySelectorAll(v ? `[data-v="${v}"]` : "[data-v]")) {
+      const x = r.song, id = r.dataset.v, box = r.querySelector(".gst"), j = this.jobs.get(id), vid = "vid" in r.dataset, o = x && this.own(x), on = o && music.song?.id === o;
+      if (x) { r.classList.toggle("own", !!o); r.classList.toggle("on", !!on); r.classList.toggle("going", !!on && music.playing); const g = r.querySelector(".ca>svg"), k = on && music.playing ? "pause" : "play"; if (r.dataset.g !== k) { r.dataset.g = k; g.replaceWith(icon(k)); } }
+      const st = busy(j) ? "run" : o || j?.state === "done" ? "have" : j?.state === "failed" ? "bad" : id ? (vid ? "" : "can") : "none"; if (box.dataset.s === st) { if (st === "run") box.firstChild.style.setProperty("--p", j.progress); continue; }
+      const was = box.dataset.s; box.dataset.s = st;
+      box.replaceChildren(...(st === "run" ? [h("button", { type: "button", class: "ring", "aria-label": "Stop saving", title: "Stop", style: { "--p": j.progress }, onclick: attempt(() => api("cancel", { job: this.jobs.get(id).id })) }, icon("x"))] : st === "have" ? [h("span", { class: "ok", title: vid ? "Saved" : "In your library" }, icon("check"))] : st === "bad" ? [icb(`Didn't work. ${j.error || ""} Try again`, "refresh-cw", attempt(() => this.save([x || { v: id }], j.fmt === "mp4" ? "mp4" : null)), "bad")] : st === "can" ? [icb("Save song", "download", attempt(() => this.save([x])))] : []));
+      if (was === "run" && st === "have") move(box.firstChild, [{ transform: "scale(.4)", opacity: 0 }, { transform: "scale(1.18)", opacity: 1, offset: .6 }, { transform: "none" }], { duration: 420 });
+    }
+    this.albumActs();
+  }
+
+  // ---------------------------------------------------------------- saving
+  how() {
+    const g = S.pages.grab, o = g.o, set = (x) => { Object.assign(o, x); g.save(); if (g.found) g.panel(); draw(); }, box = h("div", { class: "tchk" }), draw = () => box.replaceChildren(...[field("Format", select(o.format === "mp4" ? "best" : o.format, [["best", "Original sound"], ["mp3", "MP3"], ["m4a", "M4A"], ["flac", "FLAC"], ["wav", "WAV"], ["opus", "Opus"]], (v) => set({ format: v }))), ["mp3", "m4a", "opus"].includes(o.format) && field("Quality", select(o.abitrate, [[320, "320 kbps"], [256, "256 kbps"], [192, "192 kbps"], [128, "128 kbps"]], (v) => set({ abitrate: +v }))), field("Videos up to", select(o.height, [[2160, "4K"], [1440, "1440p"], [1080, "1080p"], [720, "720p"], [480, "480p"]], (v) => set({ height: +v })))].filter(Boolean));
+    draw(); modal("How songs are saved", box, h("p", { class: "dim small" }, "These are the same choices as on the Grab page. Songs go to your output folder and into the library, tagged with their album, number and cover."));
+  }
+  /** Saving is yt-dlp's work, so it has to be here first. */
+  async ready() {
+    if ((await api("grabtool")).have) return true;
+    return new Promise((ok) => {
+      let got = false; const b = (this.getB = btn("Get yt-dlp", "download", attempt(async () => { b.disabled = true; try { await api("grabtool", { op: "get" }); got = true; S.pages.grab.tool = null; toast("yt-dlp is ready"); d.close(); } finally { b.disabled = false; b.querySelector(".l").textContent = "Get yt-dlp"; } }), "main"));
+      const d = modal("One thing first", h("p", {}, "Saving songs uses yt-dlp, a free program. Patchbay fetches it from its makers on GitHub (about 24 MB), checks it, and keeps it in its own folder."), h("p", { class: "dim small" }, "Only save what you have the right to keep."), h("div", { class: "row" }, b));
+      d.addEventListener("close", () => { this.getB = null; ok(got); });
+    });
+  }
+  async tagsFor(x) {
+    const d = x.alid && await this.record(x.alid).catch(() => null), s = d && (d.songs.find((y) => y.v === x.v) || d.songs.find((y) => bare(y.t) === bare(x.t))); if (!s) return null;
+    return { title: x.t, artist: s.by || x.by, album: d.t, albumartist: d.by, track: `${s.n}/${d.songs.length}`, date: d.y, advisory: s.ex ? "1" : "", art: d.pic };
+  }
+  async save(l, fmt) {
+    l = l.filter((x) => x.v && !busy(this.jobs.get(x.v))); if (!l.length || !(await this.ready())) return;
+    const o = S.pages.grab.o, items = await Promise.all(l.map(async (x) => ({ url: fmt ? `https://www.youtube.com/watch?v=${x.v}` : web(x.v), title: x.t || "", tags: fmt ? null : await this.tagsFor(x) })));
+    const { jobs: made } = await api("grab", { items, options: { format: fmt || (o.format === "mp4" ? "best" : o.format), abitrate: o.abitrate, height: o.height, proper: o.proper, trim: false, library: true, source: o.link, country: S.pages.tags?.u?.country || "US" } });
+    made.forEach((j, i) => { const id = j.id ?? j, v = l[i].v; this.byJob.set(id, v); this.jobs.set(v, jobs.get(id) || (j.id ? j : { id, state: "waiting", progress: 0 })); });
+    this.marks();
+  }
+}
