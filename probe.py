@@ -21,7 +21,10 @@ def top():
         t=C.create_unicode_buffer(99); u.GetWindowTextW(W.HWND(h),t,99)
         if t.value=='Patchbay' and u.IsWindowVisible(W.HWND(h)): r.append(h)
         return True
-    u.EnumWindows(f,0); return r[0]
+    for i in range(100):
+        u.EnumWindows(f,0)
+        if r: return r[0]
+        time.sleep(.2)
 def rect(h):
     r=W.RECT(); u.GetWindowRect(W.HWND(h),C.byref(r)); c=W.RECT(); u.GetClientRect(W.HWND(h),C.byref(c)); return (r.left,r.top,r.right,r.bottom),(c.right,c.bottom)
 def spot(H,x,y):
