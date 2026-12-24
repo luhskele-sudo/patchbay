@@ -8,10 +8,23 @@ import { Grab } from "./grab.js";
 import { PlayerPage } from "./listen.js";
 import { Convert, Join } from "./convert.js";
 import { Editor } from "./editor.js";
+import { Duo, Studio } from "./studio.js";
 import { Tags } from "./tags.js";
 import { Spectrum, strictBox } from "./spectrum.js";
 import { Details } from "./details.js";
 import { lookNow, openUpdate, startUpdates } from "./update.js";
+
+// two pages have a second side to them: Audio has the Studio, and Video can put clips together
+function soundPage() {
+  const quick = new Editor("audio", { label: "Studio", icon: "layers", title: "Several tracks, more cuts, effects and beats", run: (f) => { duo.swap(studio); if (f) return studio.accept([f]); } }), studio = new Studio(() => duo.swap(quick));
+  const duo = new Duo("audio", quick, studio, (files, now) => (now === studio || files.filter((f) => f.acodec).length > 1 ? studio : quick));
+  return duo;
+}
+function videoPage() {
+  const one = new Editor("video", { label: "Join clips", icon: "layers", title: "Put several videos together into one file", run: (f) => { duo.swap(join); if (f) return join.accept([f]); } }), join = new Join(() => duo.swap(one));
+  const duo = new Duo("video", one, join, (files, now) => (now === join || files.filter((f) => f.kind === "video").length > 1 ? join : one));
+  return duo;
+}
 
 async function start() {
   const st = await api("state");
@@ -20,8 +33,8 @@ async function start() {
   S.drop = new Backdrop(document.querySelector(".room canvas"));
   S.drop.set({ style: look("back", "smoke") });
   const main = document.getElementById("main");
-  S.pages = { convert: new Convert(), audio: new Editor("audio"), video: new Editor("video"), gif: new Editor("gif"), image: new Editor("image"), join: new Join(), player: new PlayerPage(), grab: new Grab(), tags: new Tags(), spectrum: new Spectrum(), details: new Details() };
-  main.append(...Object.values(S.pages).map((p) => p.el));
+  S.pages = { convert: new Convert(), audio: soundPage(), video: videoPage(), gif: new Editor("gif"), image: new Editor("image"), player: new PlayerPage(), grab: new Grab(), tags: new Tags(), spectrum: new Spectrum(), details: new Details() };
+  main.append(...Object.values(S.pages).flatMap((p) => p.els || p.el));
   drawNav(); startNav();
   initTray(st.jobs);
   listen();
@@ -80,7 +93,7 @@ S.openSettings = () => {
     group("Updates", check("Look for a new version when Patchbay opens", s.updates, (v) => put({ updates: v }), "Asks GitHub for the newest version number and sends nothing about you"),
       h("div", { class: "row" }, btn("Check now", "refresh-cw", () => { d.close(); lookNow(); }), h("span", { class: "dim small" }, `You have Patchbay ${S.version}`))),
     h("details", { class: "grp keys" }, h("summary", {}, "Keyboard shortcuts", icon("chevron-down")), h("div", { class: "keyl" },
-      [["Space", "Play or pause"], ["I, O", "Start or end at the playhead"], ["Left, Right", "Move one second"], ["Shift + Left, Right", "Move one frame"], ["Shift + drag", "Select on the timeline"], ["Scroll", "Zoom the timeline"], ["Ctrl + Z, Ctrl + Y", "Undo, redo"], ["Ctrl + E", "Export"], ["Ctrl + S", "Save tags"], ["F2", "Edit the tag cell"], ["P", "Tag presets"], ["X, D", "Spectrum: switch A and B, mark differences"], ["Ctrl + 1 to 9", "Switch page"], ["Ctrl + B", "Fold or show the sidebar"], ["Ctrl + , ", "Appearance"], ["Player: F", "Full screen"], ["Player: W", "Small player that stays on top"], ["Player: L, Q, E, V", "Lyrics, queue, sound, visualiser"], ["Player: Delete", "Take a song out of the playlist or library"], ["Player: Alt + Up, Down", "Move a song in a playlist"], ["Right-click", "What you can do with a file"]].flatMap(([a, b]) => [h("kbd", {}, a), h("span", {}, b)]))),
+      [["Space", "Play or pause"], ["I, O", "Start or end at the playhead"], ["Left, Right", "Move one second"], ["Shift + Left, Right", "Move one frame"], ["Shift + drag", "Select on the timeline"], ["Scroll", "Zoom the timeline"], ["Ctrl + Z, Ctrl + Y", "Undo, redo"], ["Ctrl + E", "Export"], ["S", "Studio: split at the playhead"], ["Del", "Studio: delete the chosen clips"], ["Ctrl + C, V, D", "Studio: copy, paste, repeat"], ["Shift + drag on the ruler", "Studio: choose a part to repeat"], ["L, K, N, F", "Studio: repeat, metronome, snap, show all"], ["Ctrl + S", "Save tags"], ["F2", "Edit the tag cell"], ["P", "Tag presets"], ["X, D", "Spectrum: switch A and B, mark differences"], ["Ctrl + 1 to 9", "Switch page"], ["Ctrl + B", "Fold or show the sidebar"], ["Ctrl + , ", "Appearance"], ["Player: F", "Full screen"], ["Player: W", "Small player that stays on top"], ["Player: L, Q, E, V", "Lyrics, queue, sound, visualiser"], ["Player: Delete", "Take a song out of the playlist or library"], ["Player: Alt + Up, Down", "Move a song in a playlist"], ["Right-click", "What you can do with a file"]].flatMap(([a, b]) => [h("kbd", {}, a), h("span", {}, b)]))),
     h("p", { class: "dim small" }, `Patchbay ${S.version}. Everything runs on this computer. Looking for a new version uses the internet when Patchbay opens, unless you turn that off above. Five other things do, and only when you ask: Find online (Apple, Deezer, MusicBrainz), Grab (the site you save from, GitHub for yt-dlp itself, Apple for tags, SponsorBlock if you cut talking), Artists (YouTube Music), Trackers (Google Sheets, plus Deezer for artist pictures) and Find lyrics (LRCLIB).`),
     h("details", { class: "grp keys lic", ontoggle: async (e) => { const b = e.target.lastChild; if (e.target.open && !b.textContent) b.textContent = await (await fetch("/ui/licences.txt")).text(); } }, h("summary", {}, "Licences", icon("chevron-down")), h("pre", { class: "dim small" })));
   d.classList.add("set");
@@ -99,9 +112,9 @@ addEventListener("keydown", (e) => {
 });
 const veil = document.querySelector(".dropveil");
 let deep = 0;
-const DROP = { convert: "Drop to add to the list", audio: "Drop to edit the sound", video: "Drop to edit the video", gif: "Drop to make a GIF", image: "Drop to edit the picture", join: "Drop to add to the end", tags: "Drop songs, or a picture for the cover", spectrum: "Drop one file, or two to compare", details: "Drop to read the details", player: "Drop to play", grab: "Drop a link" };
+const DROP = { convert: "Drop to add to the list", audio: "Drop to edit the sound", video: "Drop to edit the video", gif: "Drop to make a GIF", image: "Drop to edit the picture", tags: "Drop songs, or a picture for the cover", spectrum: "Drop one file, or two to compare", details: "Drop to read the details", player: "Drop to play", grab: "Drop a link" };
 const veiled = (on) => {
-  veil.firstChild.textContent = document.querySelector("dialog[open].wide2") ? "Drop a picture to use it as the cover" : DROP[S.tab];
+  veil.firstChild.textContent = document.querySelector("dialog[open].wide2") ? "Drop a picture to use it as the cover" : (S.pages[S.tab]?.now?.drop || DROP[S.tab]);
   veil.classList.toggle("on", on); document.body.classList.toggle("dragging", on);
 };
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
@@ -130,14 +143,15 @@ addEventListener("paste", attempt(async (e) => {
 // Patchbay's own window asks before it closes
 globalThis.closing = (again = false) => {
   const n = S.pages.tags?.dirty().length;
-  if (!busy() && !n) return Promise.race([S.pages.player?.wrap(), new Promise((ok) => setTimeout(ok, 400))]).then(() => api("window", { op: "close", again }));
+  const mixing = S.pages.audio?.b.saving;
+  if (!busy() && !n && !mixing) return Promise.race([S.pages.player?.wrap(), new Promise((ok) => setTimeout(ok, 400))]).then(() => api("window", { op: "close", again }));
   S.small(false);
   api("window", { op: "asked" });
   if (document.querySelector("dialog.leaving")) return;
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
-  const d = modal(again ? "Restart Patchbay?" : "Close Patchbay?", h("p", {}, busy() ? `An export is still running. ${again ? "Restarting" : "Closing"} now stops it.` : `${n} ${n === 1 ? "song has" : "songs have"} tag changes that aren't saved.`),
-    h("div", { class: "row" }, !busy() && btn(`Save, then ${again ? "restart" : "close"}`, null, attempt(async () => { await S.pages.tags.save(); if (S.pages.tags.dirty().length) d.close(); else api("window", { op: "close", again }); })),
-      btn(`${again ? "Restart" : "Close"} anyway`, null, () => api("window", { op: "close", again })), h("button", { class: "btn main", type: "button", onclick: () => d.close() }, busy() ? "Keep exporting" : "Go back")));
+  const d = modal(again ? "Restart Patchbay?" : "Close Patchbay?", h("p", {}, busy() || mixing ? `An export is still running. ${again ? "Restarting" : "Closing"} now stops it.` : `${n} ${n === 1 ? "song has" : "songs have"} tag changes that aren't saved.`),
+    h("div", { class: "row" }, !busy() && n > 0 && btn(`Save, then ${again ? "restart" : "close"}`, null, attempt(async () => { await S.pages.tags.save(); if (S.pages.tags.dirty().length) d.close(); else api("window", { op: "close", again }); })),
+      btn(`${again ? "Restart" : "Close"} anyway`, null, () => api("window", { op: "close", again })), h("button", { class: "btn main", type: "button", onclick: () => d.close() }, busy() || mixing ? "Keep exporting" : "Go back")));
   d.classList.add("leaving");
 };
 addEventListener("beforeunload", (e) => { if (!S.native && (busy() || S.pages.tags?.dirty().length)) { e.preventDefault(); e.returnValue = ""; } });

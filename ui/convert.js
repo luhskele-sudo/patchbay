@@ -158,23 +158,23 @@ export class Convert {
 }
 
 export class Join {
-  constructor() {
-    this.items = []; this.p = { crossfade: 0, name: "", abitrate: 320, quality: "high" }; this.fmt = null;
-    this.el = h("section", { class: "page", "data-tab": "join", "aria-label": "Join" });
+  constructor(back) {
+    this.back = back; this.drop = "Drop to add to the end"; this.items = []; this.p = { crossfade: 0, name: "", abitrate: 320, quality: "high" }; this.fmt = null;
+    this.el = h("section", { class: "page", "data-tab": "-", "aria-label": "Join clips" });
     this.draw();
   }
   async accept(files) {
-    const ok = files.filter((f) => f.kind !== "image");
-    if (ok.length < files.length) toast("Pictures can't be joined here. Use the GIF page to play pictures in a row", true);
+    const ok = files.filter((f) => f.kind === "video");
+    if (ok.length < files.length) toast(files.some((f) => f.kind === "audio") ? "Only videos can be joined here. Songs go together in the Studio on the Audio page" : "Only videos can be joined here. Use the GIF page to play pictures in a row", true);
     this.items.push(...ok); this.draw();
   }
   draw() {
-    const add = attempt(async () => this.accept(await pick(["audio", "video"], "Add files to join")));
+    const add = attempt(async () => this.accept(await pick(["video"], "Add videos to join")));
     const was = snap(this.list);
     if (!this.items.length) {
       this.list = null;
       opened(this.el, false);
-      this.el.replaceChildren(h("div", { class: "body", style: { "grid-row": "1/3", "padding-top": "20px" } }, emptyState({ title: "Join files into one", text: "Put songs or clips in order and save them as a single file, with a crossfade between them if you like.", tone: "join", left: ["one", "two", "three"], right: ["all"], buttons: [btn("Add files", "plus", add, "main")] })));
+      this.el.replaceChildren(h("div", { class: "body", style: { "grid-row": "1/3", "padding-top": "20px" } }, emptyState({ title: "Join clips into one", text: "Put videos in order and save them as a single file, with a crossfade between them if you like.", tone: "video", left: ["one", "two", "three"], right: ["all"], buttons: [btn("Add videos", "plus", add, "main"), btn("Edit one video", "clapperboard", this.back, "ghost")] })));
       return;
     }
     const n = this.items.length, vid = this.items.every((f) => f.kind === "video"), total = this.items.reduce((a, f) => a + f.duration, 0);
@@ -200,9 +200,9 @@ export class Join {
     const lossy = ["mp3", "m4a", "opus", "ogg", "aac", "wma"].includes(this.fmt), isV = VID.some(([v]) => v === this.fmt);
     const len = h("span"), sum = () => { lay(); len.textContent = `${Math.floor((total - this.p.crossfade * (n - 1)) / 60)}:${String(Math.round((total - this.p.crossfade * (n - 1)) % 60)).padStart(2, "0")} in total`; };
     sum();
-    this.goB = btn(`Join ${n} files`, null, attempt(async () => { await api("join", { ids: this.items.map((f) => f.id), params: { ...this.p, format: this.fmt } }); openTray(true); }), "main wide", { disabled: n < 2 });
+    this.goB = btn(`Join ${n} clips`, null, attempt(async () => { await api("join", { ids: this.items.map((f) => f.id), params: { ...this.p, format: this.fmt } }); openTray(true); }), "main wide", { disabled: n < 2 });
     opened(this.el);
-    this.el.replaceChildren(h("div", { class: "head" }, h("div", { class: "t" }, h("h1", {}, "Join in this order"), h("div", { class: "dim small" }, "Drag to rearrange")), btn("Add files", "plus", add), clearBtn(this)), h("div", { class: "body" }, strip, list),
+    this.el.replaceChildren(h("div", { class: "head" }, h("div", { class: "t" }, h("h1", {}, "Join in this order"), h("div", { class: "dim small" }, "Drag to rearrange")), btn("Add videos", "plus", add), btn("Edit one video", "clapperboard", this.back), clearBtn(this)), h("div", { class: "body" }, strip, list),
       h("aside", { class: "side glass" }, h("div", { class: "panels" }, panel("Joining", true, slider({ label: "Crossfade", min: 0, max: Math.max(.5, Math.min(10, Math.floor(Math.min(...this.items.map((f) => f.duration)) * 4.8) / 10)), step: .1, def: 0, unit: "s", digits: 1, get: () => this.p.crossfade, set: (v) => { this.p.crossfade = v; sum(); } }),
         isV && h("p", { class: "dim small" }, "Every clip is fitted to the size of the first one.")), panel("Output", true, field("File name", h("input", { type: "text", value: this.p.name, placeholder: this.items[0].name.replace(/\.[^.]+$/, "") + " (joined)", onchange: (e) => { this.p.name = e.target.value; } })),
         h("div", { class: "two" }, field("Format", select(this.fmt, fmts, (v) => { this.fmt = v; this.draw(); })), lossy && field("Quality", select(this.p.abitrate, [128, 192, 256, 320].map((b) => [b, `${b} kbps`]), (v) => { this.p.abitrate = +v; })), isV && field("Quality", select(this.p.quality, [["high", "High"], ["balanced", "Balanced"], ["small", "Small file"]], (v) => { this.p.quality = v; }))))),

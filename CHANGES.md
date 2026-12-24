@@ -1,5 +1,15 @@
 # What's new in Patchbay
 
+## 3.0.0
+- **Audio:** the Studio. Put songs on as many tracks as you like, cut them as often as you want, layer them, and save it all as one file. Saving a mix gives you exactly what you heard.
+- **Studio:** drag clips to move them, drag their ends to trim and their corner dots to fade. Clips that overlap crossfade by themselves. Split, copy, repeat, undo, and snap to the beat.
+- **Studio:** every track has its own volume, side, equaliser and effects, such as Lo-fi, 8D, Underwater and No vocals. Every clip has its own speed, pitch and direction.
+- **Studio:** a beat maker with eight drum sounds, three kits, swing and patterns to start from, including an 808 you can play notes on.
+- **Studio:** it finds a song's tempo, lines the grid up with it, and can fit another song to the same tempo.
+- **Studio:** your mix is kept when you close Patchbay, and you can save projects by name.
+- **Join** moved. Songs go together in the Studio: drop several at once and they line up, with a crossfade if you like. Videos go together under Join clips on the Video page.
+- **Player:** "Put in the Studio" when you right-click songs.
+
 ## 2.7.0
 - **Player:** a Sound button (E) with twelve effects you can switch on with one click, such as Slowed + reverb, 8D, Lo-fi, Underwater and No vocals. Fine-tune them and save your own.
 - **Player:** a ten-band equaliser with presets, even volume between songs, and a night mode that brings loud and quiet parts closer together.

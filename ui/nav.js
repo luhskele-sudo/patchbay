@@ -4,7 +4,7 @@ import { aimLens, move } from "./motion.js";
 import { keep, look } from "./themes.js";
 
 export const TABS = [
-  ["convert", "Convert", "arrow-left-right", "make"], ["audio", "Audio", "audio-lines", "make"], ["video", "Video", "clapperboard", "make"], ["gif", "GIF", "film", "make"], ["image", "Image", "image", "make"], ["join", "Join", "layers", "make"],
+  ["convert", "Convert", "arrow-left-right", "make"], ["audio", "Audio", "audio-lines", "make"], ["video", "Video", "clapperboard", "make"], ["gif", "GIF", "film", "make"], ["image", "Image", "image", "make"],
   ["player", "Player", "disc-3", "music"], ["grab", "Grab", "download", "music"], ["tags", "Tags", "tag", "music"],
   ["spectrum", "Spectrum", "chart-spline", "check"], ["details", "Details", "scan-search", "check"]];
 export const GROUPS = { make: "Make", music: "Music", check: "Inspect" };

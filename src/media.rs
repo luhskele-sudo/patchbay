@@ -137,6 +137,19 @@ pub fn peaks(path: &str, duration: f64) -> Res<(Vec<u8>, f64)> {
     Ok((out, rate as f64 / step as f64))
 }
 
+/// Change speed and pitch apart from each other.
+pub fn stretch(tempo: f64, pitch: f64, sr: i64) -> Args {
+    if (tempo - 1.0).abs() <= 1e-4 && (pitch - 1.0).abs() <= 1e-5 { return vec![] }
+    if caps().rubberband { return vec![format!("rubberband=tempo={tempo:.5}:pitch={pitch:.6}")] }
+    let mut f = vec![];
+    if (pitch - 1.0).abs() > 1e-5 { f.extend([format!("asetrate={}", round(sr as f64 * pitch)), format!("aresample={sr}")]) }
+    let mut t = tempo / pitch;
+    while t > 2.0 { f.push(s("atempo=2")); t /= 2.0 }
+    while t < 0.5 { f.push(s("atempo=0.5")); t *= 2.0 }
+    f.push(format!("atempo={t:.5}"));
+    f
+}
+
 /// Python's random numbers, so the room sounds exactly as it always has.
 struct Twister { m: [u32; 624], i: usize }
 impl Twister {
@@ -439,13 +452,7 @@ impl<'a> Edit<'a> {
             tempo = 1.0;
         }
         if (tempo - 1.0).abs() > 1e-4 || (pitch - 1.0).abs() > 1e-5 {
-            if caps().rubberband { f.push(format!("rubberband=tempo={tempo:.5}:pitch={pitch:.6}")) } else {
-                if (pitch - 1.0).abs() > 1e-5 { f.extend(args![format!("asetrate={}", round(sr as f64 * pitch)), format!("aresample={sr}")]) }
-                let mut t = tempo / pitch;
-                while t > 2.0 { push(&mut f, &["atempo=2"]); t /= 2.0 }
-                while t < 0.5 { push(&mut f, &["atempo=0.5"]); t *= 2.0 }
-                f.push(format!("atempo={t:.5}"));
-            }
+            f.extend(stretch(tempo, pitch, sr));
         }
         let mut boost = false;
         for (hz, v) in EQ_BANDS.iter().zip(at(&p, "eq").as_array().map(|a| a.as_slice()).unwrap_or(&[])) {

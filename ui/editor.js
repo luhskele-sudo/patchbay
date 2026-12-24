@@ -32,8 +32,8 @@ const OUT = { // export choices, kept while the window is open
 const LOSSY = ["mp3", "m4a", "opus", "ogg", "aac", "wma"];
 
 export class Editor {
-  constructor(kind) {
-    this.kind = kind; this.o = OUT[kind];
+  constructor(kind, more) {
+    this.kind = kind; this.more = more; this.o = OUT[kind];
     this.el = h("section", { class: "page", "data-tab": kind, "aria-label": COPY[kind].name });
     this.empty();
     const loop = () => { if (S.tab === kind && this.f) this.tick(); requestAnimationFrame(loop); };
@@ -45,7 +45,7 @@ export class Editor {
     opened(this.el, false);
     this.el.replaceChildren(h("div", { class: "body", style: { "grid-row": "1/3", "padding-top": "20px" } },
       emptyState({ title: c.title, text: c.text, tone: this.kind, left: c.left, right: c.right,
-        buttons: [btn(this.kind === "gif" ? "Choose a video or pictures" : this.kind === "image" ? "Choose a picture" : "Choose a file", "folder-open", choose, "main")] })));
+        buttons: [btn(this.kind === "gif" ? "Choose a video or pictures" : this.kind === "image" ? "Choose a picture" : "Choose a file", "folder-open", choose, "main"), this.more && btn(this.more.label, this.more.icon, attempt(() => this.more.run()), "", { title: this.more.title })] })));
   }
   async choose() { await this.accept(await pick(COPY[this.kind].kinds, "Choose a file")); }
   async accept(files) {
@@ -123,7 +123,7 @@ export class Editor {
     this.syncs = [];
     this.undoB = iconBtn("Undo (Ctrl+Z)", "undo-2", () => this.step(-1)); this.redoB = iconBtn("Redo (Ctrl+Y)", "redo-2", () => this.step(1));
     const head = h("div", { class: "head" }, this.face = h("div", { class: "th" }), h("div", { class: "t" }, h("h1", { title: f.name }, f.name), h("div", { class: "dim small" }, describe(f))),
-      this.undoB, this.redoB, btn("Open another", "folder-open", attempt(() => this.choose())), btn("Clear", "x", () => this.clear(), "ghost", { title: "Close this file and go back to the start" }));
+      this.undoB, this.redoB, this.more && btn(this.more.label, this.more.icon, attempt(() => { this.player?.pause(); return this.more.run(this.f); }), "", { title: this.more.title }), btn("Open another", "folder-open", attempt(() => this.choose())), btn("Clear", "x", () => this.clear(), "ghost", { title: "Close this file and go back to the start" }));
     this.lookUp();
     this.view = h("div", { class: pic ? "stage" + (still ? " checker" : "") : "tl big", style: {} });
     const inner = h("div", { style: { position: "absolute", inset: 0 } });

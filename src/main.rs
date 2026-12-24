@@ -14,6 +14,7 @@ mod media;
 mod menu;
 mod quality;
 mod server;
+mod studio;
 mod tagapi;
 mod tags;
 mod track;

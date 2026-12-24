@@ -213,6 +213,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
     if name.starts_with("track") { return crate::track::handle(name, b) }
     if name.starts_with("artist") { return crate::artists::handle(name, b) }
     if name.starts_with("grab") { return crate::grab::handle(name, b) }
+    if name.starts_with("mix") { return crate::studio::handle(name, b) }
     let one = || get(text(b, "id"));
     let q = queue();
     Ok(match name {
@@ -299,7 +300,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
 
 // ---------------------------------------------------------------- the interface itself, built in
 macro_rules! ui { ($($n:literal),* $(,)?) => { &[$(($n, include_bytes!(concat!("../ui/", $n)))),*] } }
-static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "quality.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
+static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "quality.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "drums.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
 
 fn mime(p: &str) -> &'static str {
     match ext_of(p).as_str() { "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8", "txt" => "text/plain; charset=utf-8", "js" => "text/javascript; charset=utf-8", "woff2" => "font/woff2", "svg" => "image/svg+xml", "png" => "image/png", "jpg" => "image/jpeg", "ico" => "image/x-icon", "gif" => "image/gif", "webp" => "image/webp", "apng" => "image/apng",
@@ -374,6 +375,8 @@ fn answer_get(r: &Req, o: &mut Out) -> Result<bool, Stop> {
         "art" => { let p = crate::library::art(id, r.query.get("s").and_then(|x| x.parse().ok()).unwrap_or(160))?; o.file(&p, &range)? }
         "era" => match crate::track::picture(id) { Ok(p) => o.file(&p, &range)?, Err(_) => o.send(404, "text/plain", b"")? },
         "artist" => match crate::artists::photo(id) { Ok(p) => o.file(&p, &range)?, Err(_) => o.send(404, "text/plain", b"")? },
+        "mixpeaks" => o.send(200, "application/octet-stream", crate::studio::stem(id)?.peaks())?,
+        "mixpcm" => { let n = |k: &str| r.query.get(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0); let b = crate::studio::stem(id)?.read(n("a"), n("n"))?; o.send(200, "application/octet-stream", &b)? }
         "song" => { let p = crate::library::playable(id)?; o.file(&p, &range)? }
         "room" => { let p = media::reverb_ir()?.0; o.file(p, &range)? }
         "presetcover" => match [".jpg", ".png"].iter().map(|e| data().join("covers").join(format!("{id}{e}"))).find(|p| p.is_file()) { Some(p) => o.file(&p, &range)?, None => o.send(404, "text/plain", b"")? },
@@ -438,6 +441,7 @@ fn serve(s0: TcpStream) {
             if !matches(r.h("x-key")) { let _ = o.send(403, "text/plain", b""); return }
             let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Res<Value> {
                 if r.path == "/upload" { return upload(&r, &mut rd, n) }
+                if r.path == "/mixput" { return crate::studio::put(r.h("x-mix"), (&mut rd).take(n)) }
                 let mut b = vec![];
                 (&mut rd).take(n.min(400_000_000)).read_to_end(&mut b)?;
                 let v = if b.is_empty() { json!({}) } else { serde_json::from_slice(&b)? };
