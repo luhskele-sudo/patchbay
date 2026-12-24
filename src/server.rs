@@ -205,8 +205,6 @@ pub fn browse(t: &str) {
 }
 
 // ---------------------------------------------------------------- api
-/// Files Patchbay was started with, until the page asks for them.
-pub static OPENED: Mutex<Vec<String>> = Mutex::new(vec![]);
 fn ids(b: &Value) -> Res<Vec<File>> { at(b, "ids").as_array().map_or(&[][..], |a| a).iter().map(|x| get(x.as_str().unwrap_or(""))).collect() }
 fn job_file(b: &Value) -> Res<Arc<jobs::Job>> { queue().get(num(b, "job", 0.0) as u64).filter(|j| j.out().is_some()).ok_or(Fail::Msg(s("That file isn't ready"))) }
 fn api(name: &str, b: &Value) -> Res<Value> {
@@ -273,10 +271,18 @@ fn api(name: &str, b: &Value) -> Res<Value> {
         "clear" => { q.clear(); json!({}) }
         "reveal" => { if on(b, "job") { reveal(Path::new(&job_file(b)?.out().unwrap()), on(b, "folder"))? } else { fs::create_dir_all(out_dir())?; reveal(&out_dir(), false)? } json!({}) }
         "useresult" => add_paths(vec![job_file(b)?.out().unwrap()], false).remove(0),                  // carry a finished file on to another tool
-        "settings" => { let v = save_settings(b)?; q.wake(); v }
+        "settings" => {
+            let v = save_settings(b)?;
+            q.wake();
+            #[cfg(windows)]
+            if at(b, "menu").is_boolean() { if let Err(e) = crate::menu::sync() { say!("Windows wouldn't let Patchbay change the right-click menu ({e})") } }
+            v
+        }
+        "hand" => crate::desk::hand(b)?,
+        "opened" => crate::desk::take(),
         "update" => crate::update::handle(b)?,
         "hwtest" => json!({"hw": hw_encoder()}),
-        "state" => json!({"settings": settings(), "version": VERSION, "images": images::OUTPUTS, "av1": caps().av1.is_some(), "irScale": media::ir_scale(), "jobs": q.views(), "opened": add_paths(std::mem::take(&mut *OPENED.lock().unwrap()), false), "native": crate::NATIVE.load(std::sync::atomic::Ordering::Relaxed)}),
+        "state" => json!({"settings": settings(), "version": VERSION, "images": images::OUTPUTS, "av1": caps().av1.is_some(), "irScale": media::ir_scale(), "jobs": q.views(), "waiting": crate::desk::waiting(), "menu": cfg!(windows), "native": crate::NATIVE.load(std::sync::atomic::Ordering::Relaxed)}),
         #[cfg(windows)]
         "window" => { crate::window::tell(b); json!({}) }
         #[cfg(all(feature = "testing", not(windows)))]

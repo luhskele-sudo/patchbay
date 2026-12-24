@@ -1,4 +1,4 @@
-import { S, api, attempt, btn, busy, byPath, check, droppedFiles, field, go, h, icon, initTray, keep, listen, modal, segmented, select, toast, upload } from "./core.js";
+import { S, api, attempt, btn, busy, byPath, check, droppedFiles, field, go, h, icon, initTray, keep, listen, modal, onNews, segmented, select, toast, upload } from "./core.js";
 import { startGlint, startTips } from "./motion.js";
 import { Backdrop } from "./backdrop.js";
 import { current, find, keep as keepLook, look } from "./themes.js";
@@ -15,7 +15,7 @@ import { lookNow, openUpdate, startUpdates } from "./update.js";
 
 async function start() {
   const st = await api("state");
-  Object.assign(S, { settings: st.settings, images: st.images, av1: st.av1, irScale: st.irScale, version: st.version, native: st.native });
+  Object.assign(S, { settings: st.settings, images: st.images, av1: st.av1, irScale: st.irScale, version: st.version, native: st.native, menu: st.menu });
   dress();
   S.drop = new Backdrop(document.querySelector(".room canvas"));
   S.drop.set({ style: look("back", "smoke") });
@@ -29,11 +29,29 @@ async function start() {
   go(tabs().find((x) => !x.off).k);
   // shown once there is something to see, so the window never flashes empty
   if (S.native) setTimeout(() => api("window", { op: "ready" }).catch(() => {}), 30);   // not a frame callback: hidden windows don't get those
-  if (st.opened?.length) { const f = keep(st.opened); if (f.length) S.pages.convert.accept(f).catch((e) => toast(e.message, true)); }   // files opened with Patchbay
+  onNews("open", takeIn);
+  if (st.waiting) takeIn();
   startUpdates();
   document.body.classList.add("boot");
   setTimeout(() => document.body.classList.remove("boot"), 1700);
 }
+
+// files opened with Patchbay, from the right-click menu for one. The engine says when there are some, and may say it twice
+let taking = false;
+const takeIn = attempt(async () => {
+  if (taking) return;
+  taking = true;
+  try {
+    for (let r; (r = await api("opened")).tab;) {
+      document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+      const tab = S.pages[r.tab] ? r.tab : "convert";
+      go(tab);
+      if (tab === "tags") { S.pages.tags.opened(r); continue; }
+      const f = keep(r.files);
+      if (f.length) attempt(() => S.pages[tab].accept(f))();
+    }
+  } finally { taking = false; }
+});
 
 S.openUpdate = openUpdate;
 S.openSettings = () => {
@@ -58,6 +76,7 @@ S.openSettings = () => {
     group("Judging quality", strictBox(), h("p", { class: "dim small" }, "Used by Spectrum and by Match original.")),
     group("Appearance", segmented(s.theme, [["dark", "Dark"], ["light", "Light"]], (v) => { if (current().mode === v) return; const was = current().id; use(find(look(v, v === "light" ? "daylight" : "graphite"))); keepLook({ [v === "light" ? "dark" : "light"]: was }); }, "Appearance"),
       h("div", { class: "row wrap" }, btn("Themes", "palette", () => { d.close(); S.openLooks("theme"); }), btn("Backgrounds", "waves", () => { d.close(); S.openLooks("back"); }), btn("Sidebar", "panel-left", () => { d.close(); S.openLooks("nav"); }))),
+    S.menu && group("Right-click menu", check("Show Patchbay when you right-click a file", s.menu, (v) => put({ menu: v }), "Opens music, video and pictures straight on the page you pick. On Windows 11 it's under Show more options, or hold Shift while you right-click")),
     group("Updates", check("Look for a new version when Patchbay opens", s.updates, (v) => put({ updates: v }), "Asks GitHub for the newest version number and sends nothing about you"),
       h("div", { class: "row" }, btn("Check now", "refresh-cw", () => { d.close(); lookNow(); }), h("span", { class: "dim small" }, `You have Patchbay ${S.version}`))),
     h("details", { class: "grp keys" }, h("summary", {}, "Keyboard shortcuts", icon("chevron-down")), h("div", { class: "keyl" },

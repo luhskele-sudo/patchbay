@@ -1,6 +1,7 @@
 #![cfg_attr(not(any(test, feature = "testing")), windows_subsystem = "windows")]
 //! Patchbay: convert, edit, tag and inspect music, video and pictures.
 mod artists;
+mod desk;
 mod details;
 mod env;
 mod finder;
@@ -9,6 +10,8 @@ mod images;
 mod jobs;
 mod library;
 mod media;
+#[cfg(any(windows, test))]
+mod menu;
 mod quality;
 mod server;
 mod tagapi;
@@ -34,8 +37,14 @@ fn main() {
     }));
     #[cfg(feature = "testing")]
     if args.first().map(String::as_str) == Some("--test") { return testcli::run() }
-    *server::OPENED.lock().unwrap() = args.iter().filter(|a| std::path::Path::new(a).exists()).cloned().collect();
+    let files: Vec<String> = args.iter().filter(|a| std::path::Path::new(a).exists()).map(|a| std::path::absolute(a).map_or(a.clone(), |p| p.to_string_lossy().into_owned())).collect();
+    // --open=tags, from the right-click menu, uses the window that is already there
+    let tab = args.iter().find_map(|a| a.strip_prefix("--open="));
+    if let Some(t) = tab { if desk::pass_on(t, &files) { return } }
+    desk::put(tab.unwrap_or("convert"), files, tab.is_some());
     update::tidy();
+    #[cfg(windows)]
+    std::thread::spawn(|| if let Err(e) = menu::sync() { note(&format!("right-click menu: {e}")) });
     std::thread::spawn(env::sweep_old_tmp);
     // the slow parts of starting happen while the window opens
     std::thread::spawn(|| { if env::ffmpeg().is_ok() { env::caps(); } });
@@ -43,6 +52,7 @@ fn main() {
     #[cfg(feature = "testing")]
     NATIVE.store(std::env::var_os("PATCHBAY_TEST_NATIVE").is_some(), Relaxed);
     let url = match server::start() { Ok(u) => u, Err(e) => return trouble(&format!("Patchbay couldn't start its engine ({e}).")) };
+    desk::listen(&url);
     if args.iter().any(|a| a == "--no-window") { println!("{url}"); return until_alone(180.0) }
     #[cfg(windows)]
     window::run(&url, &args);
@@ -60,6 +70,7 @@ pub fn until_alone(first: f64) {
     finish()
 }
 pub fn finish() -> ! {
+    desk::CLOSING.store(true, Relaxed);
     NATIVE.store(false, Relaxed);
     jobs::queue().cancel(None);
     let end = Instant::now();

@@ -32,7 +32,7 @@ fn each<T>(file: &str, go: impl Fn(&str) -> Res<T>) -> Res<T> {
     Err(why.unwrap_or(Fail::Msg(s("Updates aren't set up in this copy of Patchbay"))))
 }
 /// The running program's file, noted before anything can move it.
-fn exe() -> Option<&'static Path> { static E: OnceLock<Option<PathBuf>> = OnceLock::new(); E.get_or_init(|| std::env::current_exe().ok()).as_deref() }
+pub fn exe() -> Option<&'static Path> { static E: OnceLock<Option<PathBuf>> = OnceLock::new(); E.get_or_init(|| std::env::current_exe().ok()).as_deref() }
 
 fn newer(a: &str, b: &str) -> bool {
     let n = |v: &str| { let mut p: Vec<u64> = v.split('.').map(|x| x.parse().unwrap_or(0)).collect(); p.resize(p.len().max(4), 0); p };

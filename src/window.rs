@@ -40,7 +40,7 @@ forward! {
 }
 
 // ---------------------------------------------------------------- talking to the window from elsewhere
-enum Say { Ready, Close, Asked, Theme(bool, u32), Full(bool), Progress(Option<u64>, bool), Attention, Reload }
+enum Say { Ready, Close, Asked, Theme(bool, u32), Full(bool), Progress(Option<u64>, bool), Attention, Reload, Front }
 static TO: Mutex<Option<EventLoopProxy<Say>>> = Mutex::new(None);
 static HANDLE: AtomicIsize = AtomicIsize::new(0);
 fn say(s: Say) { if let Some(p) = TO.lock().unwrap().as_ref() { let _ = p.send_event(s); } }
@@ -54,6 +54,8 @@ pub fn tell(b: &Value) {
         _ => {}
     }
 }
+/// Bring the window forward, because files are about to open in it.
+pub fn front() { say(Say::Front) }
 /// The window file dialogs should belong to.
 pub struct Owner(NonZeroIsize);
 impl HasWindowHandle for Owner { fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> { Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(self.0))) }) } }
@@ -176,6 +178,7 @@ fn open(url: &str) -> Option<()> {
                 Say::Ready => show(&mut shown), Say::Asked => asked = None, Say::Close => close(seen), Say::Reload => if let Some(v) = &view { let _ = v.reload(); },
                 Say::Theme(d, c) => paint(hwnd, d, c), Say::Full(f) => win.set_fullscreen(f.then(|| tao::window::Fullscreen::Borderless(None))),
                 Say::Progress(p, bad) => win.set_progress_bar(ProgressBarState { state: Some(match p { None => ProgressState::None, _ if bad => ProgressState::Error, _ => ProgressState::Normal }), progress: p, desktop_filename: None }),
+                Say::Front => if shown { win.set_minimized(false); win.set_focus(); },
                 Say::Attention => if !win.is_focused() { win.request_user_attention(Some(UserAttentionType::Informational)) },
             },
             _ => {}

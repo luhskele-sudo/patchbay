@@ -1,5 +1,9 @@
 # What's new in Patchbay
 
+## 2.5.0
+- **Right-click menu:** right-click a song, video or picture in Windows and point at Patchbay to play it, edit it, edit its tags, see its spectrum, convert it or read its details. On Windows 11 it's under "Show more options", or hold Shift while you right-click. You can turn it off in Settings.
+- It works with several files at once, and opens them in the Patchbay window you already have.
+
 ## 2.4.4
 - **Player:** while you listen and the playback bar hides, the download bar glides down into its place, and gets nudged back up when the playback bar returns.
 - **Player:** messages no longer cover the download bar.
