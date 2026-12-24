@@ -1,5 +1,5 @@
 import subprocess, os, sys, time, json, asyncio, wave, struct, math, urllib.request, websockets, winreg, shutil, ctypes as C, traceback
-import win32gui, win32con, win32process, pythoncom
+import win32gui_struct, win32gui, win32con, win32process, pythoncom
 from win32com.shell import shell, shellcon
 from PIL import Image, ImageGrab
 pythoncom.OleInitialize()
@@ -17,8 +17,8 @@ def ok(n,c,x=''):
 def items(h,cm2=None):
     r=[]
     for i in range(win32gui.GetMenuItemCount(h)):
-        info,ex=win32gui.EmptyMENUITEMINFO(mask=win32con.MIIM_ID|win32con.MIIM_SUBMENU|win32con.MIIM_STRING|win32con.MIIM_FTYPE)
-        win32gui.GetMenuItemInfo(h,i,True,info); t=win32gui.UnpackMENUITEMINFO(info); r.append((t.text,t.wID,t.hSubMenu,i))
+        info,ex=win32gui_struct.EmptyMENUITEMINFO()
+        win32gui.GetMenuItemInfo(h,i,True,info); t=win32gui_struct.UnpackMENUITEMINFO(info); r.append((t.text,t.wID,t.hSubMenu,i))
     return r
 def ctx(paths):
     d=shell.SHGetDesktopFolder(); _,fp,_=d.ParseDisplayName(0,None,F)[0],d.ParseDisplayName(0,None,F)[1],0
@@ -65,7 +65,9 @@ def quit():
     for i in range(60):
         if not procs(): return True
         time.sleep(.1)
-def shot(n): ImageGrab.grab().save(n)
+def shot(n):
+    import io,base64; b=io.BytesIO(); ImageGrab.grab().convert('RGB').save(b,'JPEG',quality=70); e=base64.b64encode(b.getvalue()).decode()
+    for i in range(0,len(e),4000): print('IMG',n,e[i:i+4000])
 TAGS='JSON.stringify([S.tab,(S.pages.tags.rows||[]).map(r=>r.stem).sort()])'
 async def main():
     subprocess.Popen(['Patchbay.exe']); p=await Page().on(); print(await p.until('!!S.version',True)); time.sleep(1)
