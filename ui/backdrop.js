@@ -110,7 +110,9 @@ export class Backdrop {
     if (this.c.width !== w || this.c.height !== hh) { this.c.width = w; this.c.height = hh; }
     this.draw();
   }
-  get live() { return this.gl && !this.rest && this.style !== "still" && !document.hidden; }
+  /** Stand still while nobody can see it. */
+  hold(on) { this.held = on; this.go(); }
+  get live() { return this.gl && !this.rest && !this.held && this.style !== "still" && !document.hidden; }
   draw(style = this.style, w = this.c.width, hh = this.c.height) {
     const gl = this.gl;
     if (!gl || style === "still" || !STYLES[style]) return;

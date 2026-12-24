@@ -62,6 +62,7 @@ pub fn put(tab: &str, files: Vec<String>, more: bool) {
 pub fn hand(b: &Value) -> Res<Value> {
     if CLOSING.load(SeqCst) { say!("Patchbay is closing") }
     put(text(b, "tab"), at(b, "files").as_array().map_or(vec![], |a| a.iter().map(plain).collect()), true);
+    hub().send(json!({"type": "front"}));                           // the small player makes way for the whole window
     #[cfg(windows)]
     crate::window::front();
     // the page may still be loading, so this is repeated until it has answered

@@ -4,6 +4,7 @@ import { BACKDROPS } from "./backdrop.js";
 import { backdrop } from "./looks.js";
 import { level, menu, move, setLight, still } from "./motion.js";
 import { art, artist, lib, like, loadLibrary, music, onMusic, saveLists, title } from "./music.js";
+import { small } from "./small.js";
 import { soundPanel } from "./sound.js";
 import { keep as keepLook, look, toLch } from "./themes.js";
 import { Artists } from "./artists.js";
@@ -65,7 +66,7 @@ export function parseLyrics(text) {
 
 /** What can be hidden from Appearance: [name, what it's called, how to find it]. */
 export const PARTS = {
-  bar: ["Playback bar", [["shuffle", "Shuffle"], ["repeat", "Repeat"], ["time", "Position and times"], ["like", "Like"], ["volume", "Volume"], ["search", "Search"], ["sound", "Sound"], ["backs", "Background"], ["lyrics", "Lyrics"], ["queue", "Queue"], ["options", "What to show"], ["full", "Full screen"]]],
+  bar: ["Playback bar", [["shuffle", "Shuffle"], ["repeat", "Repeat"], ["time", "Position and times"], ["like", "Like"], ["volume", "Volume"], ["search", "Search"], ["sound", "Sound"], ["backs", "Background"], ["lyrics", "Lyrics"], ["queue", "Queue"], ["options", "What to show"], ["small", "Small player"], ["full", "Full screen"]]],
   tabs: ["Library tabs", [["folders", "Folders"], ["albums", "Albums"], ["artists", "Artists"], ["liked", "Liked"], ["lists", "Playlists"]]],
   modes: ["Beside the Library", [["artists", "Artists"], ["trackers", "Trackers"]]],
   row: ["Song lists", [["album", "Album"], ["year", "Year"], ["heart", "Like"], ["length", "Length"]]],
@@ -100,7 +101,7 @@ export class PlayerPage {
   /** Leave out the parts switched off in Appearance. */
   trim() {
     const off = new Set(hiddenParts()), hide = (e, k) => e?.classList.toggle("gone", off.has(k)), b = this.barEl, at = (w, v) => w.querySelector(`button[data-v="${v}"]`);
-    for (const [k, e] of Object.entries({ shuffle: this.shB, repeat: this.rpB, time: b.querySelector(".seekw"), like: this.heart, volume: b.querySelector(".vw"), search: this.findB, sound: this.sndB, backs: this.backB, lyrics: this.lyB, queue: this.quB, options: this.optB, full: this.fullB })) hide(e, `bar.${k}`);
+    for (const [k, e] of Object.entries({ shuffle: this.shB, repeat: this.rpB, time: b.querySelector(".seekw"), like: this.heart, volume: b.querySelector(".vw"), search: this.findB, sound: this.sndB, backs: this.backB, lyrics: this.lyB, queue: this.quB, options: this.optB, small: this.smB, full: this.fullB })) hide(e, `bar.${k}`);
     b.classList.toggle("short", off.has("bar.time"));
     for (const [k] of PARTS.tabs[1]) hide(at(this.kinds, k), `tabs.${k}`);
     for (const [k] of PARTS.modes[1]) hide(at(this.modes, k), `modes.${k}`);
@@ -150,7 +151,7 @@ export class PlayerPage {
     if (k === "ArrowRight" || k === "ArrowLeft") { const d = k === "ArrowRight" ? 1 : -1; e.shiftKey ? (d > 0 ? music.next() : music.prev()) : music.seek(music.t + d * 5); return true; }
     if (this.now && (k === "ArrowUp" || k === "ArrowDown")) { music.setVol(music.vol + (k === "ArrowUp" ? .05 : -.05)); return true; }
     if (k === "Escape") { if (this.full) this.wide(false); else if (this.queueOn) this.queue(false); else if (this.now) this.open(false); else if (this.sel.size) { this.sel.clear(); this.rows.draw(true); } else if (this.view.id != null) this.back(); return true; }
-    const f = { " ": () => music.toggle(), f: () => this.wide(!this.full), l: () => { this.open(true); this.set({ lyrics: !show("lyrics") }); }, q: () => this.queue(!this.queueOn), i: () => { this.open(true); this.set({ facts: !show("facts") }); }, m: () => music.mute(), e: () => this.sound(), h: () => music.song && like(music.song),
+    const f = { " ": () => music.toggle(), f: () => this.wide(!this.full), l: () => { this.open(true); this.set({ lyrics: !show("lyrics") }); }, q: () => this.queue(!this.queueOn), i: () => { this.open(true); this.set({ facts: !show("facts") }); }, m: () => music.mute(), e: () => this.sound(), w: () => small(), h: () => music.song && like(music.song),
       v: () => { this.open(true); const l = ["off", "bars", "wave", "ring"]; this.set({ viz: l[(l.indexOf(show("viz")) + 1) % 4] }); } }[k.toLowerCase()];
     if (!f) return false;
     f(); return true;
@@ -542,7 +543,8 @@ export class PlayerPage {
     this.who = h("button", { type: "button", class: "who", "aria-label": "Show what's playing", onclick: () => this.open(true) });
     this.upB = icb("Library", "chevron-down", () => this.open(!this.now), "up");
     this.barEl = h("div", { class: "deckbar glass" }, this.upB, this.who, h("div", { class: "trs" }, this.shB, icb("Previous", "skip-back", () => music.prev(), "sk"), this.pp, icb("Next", "skip-forward", () => music.next(), "sk"), this.rpB), h("div", { class: "seekw" }, this.t0, this.seekI, this.t1), this.heart, h("div", { class: "vw" }, this.volB, this.volI),
-      h("div", { class: "xt" }, this.findB = icb("Search (/)", "search", () => this.palette()), this.sndB = icb("Sound (E)", "sliders-vertical", () => this.sound(), "tg"), this.backB = icb("Background", "palette", (e) => this.backs(e), "ns"), this.lyB, this.quB, this.optB = icb("What to show", "sliders-horizontal", (e) => this.options(e), "ns"), this.fullB));
+      h("div", { class: "xt" }, this.findB = icb("Search (/)", "search", () => this.palette()), this.sndB = icb("Sound (E)", "sliders-vertical", () => this.sound(), "tg"), this.backB = icb("Background", "palette", (e) => this.backs(e), "ns"), this.lyB, this.quB, this.optB = icb("What to show", "sliders-horizontal", (e) => this.options(e), "ns"), this.smB = icb("Small player (W)", "picture-in-picture-2", () => small()), this.fullB));
+    this.smB.hidden = !S.native;                   // a browser window can't stay on top
     this.set({}, true); this.drawBar();
   }
   drawBar() {

@@ -29,7 +29,7 @@ async function start() {
   go(tabs().find((x) => !x.off).k);
   // shown once there is something to see, so the window never flashes empty
   if (S.native) setTimeout(() => api("window", { op: "ready" }).catch(() => {}), 30);   // not a frame callback: hidden windows don't get those
-  onNews("open", takeIn);
+  onNews("open", takeIn); onNews("front", () => S.small(false));
   if (st.waiting) takeIn();
   startUpdates();
   document.body.classList.add("boot");
@@ -80,7 +80,7 @@ S.openSettings = () => {
     group("Updates", check("Look for a new version when Patchbay opens", s.updates, (v) => put({ updates: v }), "Asks GitHub for the newest version number and sends nothing about you"),
       h("div", { class: "row" }, btn("Check now", "refresh-cw", () => { d.close(); lookNow(); }), h("span", { class: "dim small" }, `You have Patchbay ${S.version}`))),
     h("details", { class: "grp keys" }, h("summary", {}, "Keyboard shortcuts", icon("chevron-down")), h("div", { class: "keyl" },
-      [["Space", "Play or pause"], ["I, O", "Start or end at the playhead"], ["Left, Right", "Move one second"], ["Shift + Left, Right", "Move one frame"], ["Shift + drag", "Select on the timeline"], ["Scroll", "Zoom the timeline"], ["Ctrl + Z, Ctrl + Y", "Undo, redo"], ["Ctrl + E", "Export"], ["Ctrl + S", "Save tags"], ["F2", "Edit the tag cell"], ["P", "Tag presets"], ["X, D", "Spectrum: switch A and B, mark differences"], ["Ctrl + 1 to 9", "Switch page"], ["Ctrl + B", "Fold or show the sidebar"], ["Ctrl + , ", "Appearance"], ["Player: F", "Full screen"], ["Player: L, Q, E, V", "Lyrics, queue, sound, visualiser"], ["Player: Delete", "Take a song out of the playlist or library"], ["Player: Alt + Up, Down", "Move a song in a playlist"], ["Right-click", "What you can do with a file"]].flatMap(([a, b]) => [h("kbd", {}, a), h("span", {}, b)]))),
+      [["Space", "Play or pause"], ["I, O", "Start or end at the playhead"], ["Left, Right", "Move one second"], ["Shift + Left, Right", "Move one frame"], ["Shift + drag", "Select on the timeline"], ["Scroll", "Zoom the timeline"], ["Ctrl + Z, Ctrl + Y", "Undo, redo"], ["Ctrl + E", "Export"], ["Ctrl + S", "Save tags"], ["F2", "Edit the tag cell"], ["P", "Tag presets"], ["X, D", "Spectrum: switch A and B, mark differences"], ["Ctrl + 1 to 9", "Switch page"], ["Ctrl + B", "Fold or show the sidebar"], ["Ctrl + , ", "Appearance"], ["Player: F", "Full screen"], ["Player: W", "Small player that stays on top"], ["Player: L, Q, E, V", "Lyrics, queue, sound, visualiser"], ["Player: Delete", "Take a song out of the playlist or library"], ["Player: Alt + Up, Down", "Move a song in a playlist"], ["Right-click", "What you can do with a file"]].flatMap(([a, b]) => [h("kbd", {}, a), h("span", {}, b)]))),
     h("p", { class: "dim small" }, `Patchbay ${S.version}. Everything runs on this computer. Looking for a new version uses the internet when Patchbay opens, unless you turn that off above. Five other things do, and only when you ask: Find online (Apple, Deezer, MusicBrainz), Grab (the site you save from, GitHub for yt-dlp itself, Apple for tags, SponsorBlock if you cut talking), Artists (YouTube Music), Trackers (Google Sheets, plus Deezer for artist pictures) and Find lyrics (LRCLIB).`),
     h("details", { class: "grp keys lic", ontoggle: async (e) => { const b = e.target.lastChild; if (e.target.open && !b.textContent) b.textContent = await (await fetch("/ui/licences.txt")).text(); } }, h("summary", {}, "Licences", icon("chevron-down")), h("pre", { class: "dim small" })));
   d.classList.add("set");
@@ -131,6 +131,7 @@ addEventListener("paste", attempt(async (e) => {
 globalThis.closing = (again = false) => {
   const n = S.pages.tags?.dirty().length;
   if (!busy() && !n) return api("window", { op: "close", again });
+  S.small(false);
   api("window", { op: "asked" });
   if (document.querySelector("dialog.leaving")) return;
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
