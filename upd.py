@@ -1,6 +1,11 @@
-import subprocess,urllib.request,json,time,hashlib,winreg,os
+import subprocess,urllib.request,urllib.error,json,time,hashlib,winreg,os
 R='https://raw.githubusercontent.com/luhskele-sudo/patchbay/download/'
-g=lambda u:urllib.request.urlopen(u).read()
+def g(u):
+    for i in range(6):
+        try: return urllib.request.urlopen(u).read()
+        except urllib.error.HTTPError as e:
+            if e.code<500 or i==5: raise
+            print('retry',e,flush=True); time.sleep(8)
 new=json.loads(g('https://api.github.com/repos/luhskele-sudo/patchbay/contents/latest.json?ref=download') and g(R+'latest.json'))
 t=time.time()
 while json.loads(g(R+'latest.json'))['version']!='3.0.0' and time.time()-t<330: time.sleep(10)
