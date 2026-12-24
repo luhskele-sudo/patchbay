@@ -397,7 +397,8 @@ fn pcm(i: &Info, r: &Req, o: &mut Out) -> Result<(), Stop> {
     c.extend(["-i", &i.path, "-map", "0:a:0", "-ac", "2", "-f", "f32le", "-"].map(s));
     let mut p = ff_cmd(&c)?.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(Fail::from)?;
     let mut e = p.stdout.take().unwrap();
-    let go = (|| -> std::io::Result<()> { o.start(200, "application/octet-stream", None, "")?; let mut b = vec![0; 1 << 18]; loop { let n = e.read(&mut b)?; if n == 0 { return Ok(()) } o.s.write_all(&b[..n])? } })();
+    // sent in marked pieces, so the window knows when it has everything without waiting for the connection to close
+    let go = (|| -> std::io::Result<()> { o.start(200, "application/octet-stream", None, "Transfer-Encoding: chunked\r\n")?; let mut b = vec![0; 1 << 18]; loop { let n = e.read(&mut b)?; o.s.write_all(format!("{n:x}\r\n").as_bytes())?; o.s.write_all(&b[..n])?; o.s.write_all(b"\r\n")?; if n == 0 { return Ok(()) } } })();
     let _ = p.kill();
     let _ = p.wait();
     Ok(go?)
@@ -460,6 +461,11 @@ fn serve(s0: TcpStream) {
 pub fn start() -> std::io::Result<String> {
     let l = TcpListener::bind(("127.0.0.1", 0))?;
     let url = format!("http://127.0.0.1:{}/?k={}", l.local_addr()?.port(), key());
-    std::thread::spawn(move || for c in l.incoming().flatten() { std::thread::spawn(move || serve(c)); });
+    std::thread::spawn(move || for c in l.incoming().flatten() { std::thread::spawn(move || {
+        // say goodbye outright: another program started meanwhile, such as FFmpeg, can hold a copy that keeps the connection open
+        let end = c.try_clone();
+        serve(c);
+        if let Ok(e) = end { let _ = e.shutdown(std::net::Shutdown::Write); }
+    }); });
     Ok(url)
 }

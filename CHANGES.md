@@ -1,5 +1,8 @@
 # What's new in Patchbay
 
+## 3.0.1
+- **Spectrum:** no more "network error" when you open a file while a song plays, a download runs or files are being converted.
+
 ## 3.0.0
 - **Audio:** the Studio. Put songs on as many tracks as you like, cut them as often as you want, layer them, and save it all as one file. Saving a mix gives you exactly what you heard.
 - **Studio:** drag clips to move them, drag their ends to trim and their corner dots to fade. Clips that overlap crossfade by themselves. Split, copy, repeat, undo, and snap to the beat.
