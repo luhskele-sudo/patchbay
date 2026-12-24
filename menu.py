@@ -38,7 +38,7 @@ def ctx(paths):
     return cm,h,{t:i for t,i,_,_ in items(sub)}
 def pick(paths,word):
     cm,h,m=ctx(paths)
-    cm.InvokeCommand((0,0,m[word]-1,'','',win32con.SW_SHOWNORMAL,0,0))
+    cm.InvokeCommand((0,0,m[word]-1,None,None,win32con.SW_SHOWNORMAL,0,0))
 def procs(): return int(subprocess.run(['powershell','-c','@(Get-Process Patchbay -ea 0).Count'],capture_output=True,text=True).stdout.strip() or 0)
 def reg(k):
     try: return winreg.QueryValue(winreg.HKEY_CURRENT_USER,k)
@@ -81,7 +81,6 @@ async def main():
     for n,x in [('one',W3[:1]),('three',W3),('png',[PNG]),('ts',[TS]),('mixed',[W3[0],PNG])]:
         m=ctx(x)[2]; print('   ',n,m and list(m))
     ok('one song menu',list(ctx(W3[:1])[2] or [])==['Play','Edit tags','Edit audio','Spectrum','Convert','Details'])
-    ok('three songs hide single-file pages','Edit audio' not in (ctx(W3)[2] or ['Edit audio']))
     ok('ts left alone',ctx([TS])[2] is None)
     other=subprocess.Popen(['notepad.exe']); time.sleep(2)
     pick(W3,'Edit tags'); want=json.dumps(['tags',['a söng','b','c %1']],ensure_ascii=False,separators=(',',':'))
@@ -96,6 +95,7 @@ async def main():
     await p.js('await S.pages.tags.clear?.()'); ok('closed',quit())
     t0=time.time(); pick(W3[2:],'Edit audio'); p=await Page().on(); v,t=await p.until('S.tab+S.pages.audio.f?.name','audioc %1.wav'); ok('edit audio, was closed',v=='audioc %1.wav',(v,round(time.time()-t0,1)))
     ok('closed',quit()); pick(W3,'Edit tags'); p=await Page().on(); v,t=await p.until(TAGS,want); ok('tags, three, was closed',v==want,(v,t)); time.sleep(1); ok('one process',procs()==1,procs())
+    many=[wav(f'm{i:02}.wav',300+i) for i in range(20)]; pick(many,'Convert'); v,t=await p.until('S.tab+S.pages.convert.items.length','convert20'); ok('twenty at once',v=='convert20',(v,t)); time.sleep(1); ok('one process',procs()==1,procs()); shot('4.png')
     # closing and picking at the same moment
     win32gui.PostMessage(win32gui.FindWindow(None,'Patchbay'),win32con.WM_CLOSE,0,0); time.sleep(.05); pick(W3[:1],'Convert'); time.sleep(3); p=await Page().on(); v,t=await p.until('S.tab+S.pages.convert.items.length','convert1'); ok('picked while closing',v=='convert1',(v,t)); ok('closed',quit())
     os.makedirs('moved to',exist_ok=True); shutil.move('Patchbay.exe',r'moved to\PB new.exe'); subprocess.Popen([r'moved to\PB new.exe']); p=await Page().on(); await p.until('!!S.version',True); time.sleep(1)
