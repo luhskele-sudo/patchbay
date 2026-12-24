@@ -4,14 +4,15 @@ permissions: { contents: read }
 jobs:
   check:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 5
+    strategy: { fail-fast: false, matrix: { mode: [win, full, max], edge: [top, left, right, bottom] } }
     steps:
       - uses: actions/checkout@v4
       - shell: bash
         run: |
           set +e
           curl -sSL -o Patchbay.exe https://raw.githubusercontent.com/luhskele-sudo/patchbay/download/Patchbay-2.4.4.exe; sha256sum Patchbay.exe
-          pip install -q websockets
-          export PATCHBAY_DATA="$(cygpath -w "$PWD")\\data" WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222" PYTHONIOENCODING=utf-8
+          pip install -q websockets & python port.py; wait
+          export PATCHBAY_DATA="$(cygpath -w "$PWD")\\data" PYTHONIOENCODING=utf-8
           ./Patchbay.exe &
-          sleep 15; python probe.py; cat data/problems.log; exit 0
+          python probe.py ${{ matrix.mode }} ${{ matrix.edge }}; cat data/problems.log; exit 0

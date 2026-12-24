@@ -46,21 +46,24 @@ async def main():
       window.L={n:0};addEventListener('pointermove',e=>{L.n++;L.x=e.screenX;L.y=e.screenY},true);T.pages.player.open(true);return document.body.className+' '+c.S.native+' '+navigator.userAgent})()"""))
     async def st(tag):
         x,y=cur()[2]; print('%-34s'%tag,cur(),spot(H,x,y),'page',await js("JSON.stringify([L.n,L.x,L.y,document.body.className])"),'fg',u.GetForegroundWindow()==H,flush=True)
-    async def sweep(mode):
-        r=rect(H)[0]; print('==',mode,rect(H),'style',hex(u.GetWindowLongW(W.HWND(H),-16)&0xffffffff))
-        cx,cy=(r[0]+r[2])//2,(r[1]+r[3])//2
-        for name,ex,ey in [('top',cx,r[1]),('left',r[0],cy),('right',r[2]-1,cy),('bottom',cx,r[3]-1)]:
-            mv(cx,cy); await asyncio.sleep(.2); mv(cx+3,cy); await asyncio.sleep(4.2); await st(name+' idle at centre')
-            for k in range(1,41):
-                mv(cx+(ex-cx)*k//40,cy+(ey-cy)*k//40); await asyncio.sleep(.02)
-                if k in(2,20,36,38,39,40): await asyncio.sleep(.15); await st(f'{name} step {k}/40')
-            for d in(2,5,8,11,16): 
-                mv(ex+(0 if ex==cx else d if ex<cx else -d),ey+(0 if ey==cy else d if ey<cy else -d)); await asyncio.sleep(.2); await st(f'{name} {d}px in')
-            await asyncio.sleep(4); await st(f'{name} rested near edge')
-            mv(ex,ey); await asyncio.sleep(4); await st(f'{name} rested ON edge')
-            for k in(4,12,40,120): mv(ex+(cx-ex)*k//400,ey+(cy-ey)*k//400); await asyncio.sleep(.2); await st(f'{name} back {k}')
-    await sweep('windowed, now playing')
-    await js("T.pages.player.wide(true)"); await asyncio.sleep(1.5); await sweep('full screen (F)')
-    await js("T.pages.player.wide(false)"); await asyncio.sleep(1.5); await sweep('windowed again')
-    u.ShowWindow(W.HWND(H),3); await asyncio.sleep(1); await js("T.pages.player.wide(true)"); await asyncio.sleep(1.5); await sweep('full screen from maximised')
+    M,E=sys.argv[1],sys.argv[2]
+    if M=='max': u.ShowWindow(W.HWND(H),3); await asyncio.sleep(1)
+    if M!='win': await js("T.pages.player.wide(true)"); await asyncio.sleep(1.5)
+    r=rect(H)[0]; print('==',M,E,rect(H),'style',hex(u.GetWindowLongW(W.HWND(H),-16)&0xffffffff))
+    cx,cy=(r[0]+r[2])//2,(r[1]+r[3])//2; ex,ey=dict(top=(cx,r[1]),left=(r[0],cy),right=(r[2]-1,cy),bottom=(cx,r[3]-1))[E]
+    at=lambda f:mv(round(ex+(cx-ex)*f),round(ey+(cy-ey)*f))
+    near=lambda d:mv(ex+(0 if ex==cx else d if ex<cx else -d),ey+(0 if ey==cy else d if ey<cy else -d))
+    at(1); await asyncio.sleep(.2); mv(cx+3,cy); await asyncio.sleep(4.2); await st('idle at centre')
+    for k in range(1,41):
+        at(1-k/40); await asyncio.sleep(.02)
+        if k in(1,3,20,36,38,39,40): await asyncio.sleep(.15); await st(f'step {k}/40')
+    for d in(1,2,5,8,11,16,30): near(d); await asyncio.sleep(.2); await st(f'{d}px in')
+    near(5); await asyncio.sleep(4); await st('rested 5px in')
+    near(6); await asyncio.sleep(.3); await st('then 1px move')
+    near(0); await asyncio.sleep(4); await st('rested ON edge')
+    for k in(.01,.03,.1,.3,.6): at(k); await asyncio.sleep(.2); await st(f'back {k}')
+    near(0); await asyncio.sleep(4)
+    if ex==cx: mv(cx+40,ey)
+    else: mv(ex,cy+40)
+    await asyncio.sleep(.3); await st('slid along edge after rest')
 asyncio.run(main())
