@@ -766,8 +766,10 @@ input[type=range].ln::-webkit-slider-thumb{width:13px;height:13px;border-radius:
 input[type=range].ln:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{opacity:1;box-shadow:0 1px 5px rgb(0 0 0/.4)}
 .deckbar.off :is(.seekw,.trs .sk,.trs .tg){opacity:.45}
 body[data-tab=player] .tray:not(.run,.open){opacity:0;visibility:hidden}
-body[data-tab=player] .tray{bottom:calc(94px + var(--navb));transition:opacity .25s,visibility .25s,width .34s var(--ease)}
-body[data-tab=player] .toasts{bottom:calc(100px + var(--navb))}
+body[data-tab=player] .tray{bottom:calc(94px + var(--navb));transition:opacity .25s,visibility .25s,width .34s var(--ease),translate .5s var(--spring)}
+/* with the playback bar away, the downloads settle into its place, and the bar nudges them back up when it returns */
+body.idle[data-tab=player] :is(.tray,.toasts){translate:0 82px}body.idle[data-tab=player] .tray{transition:opacity .25s,visibility .25s,width .34s var(--ease),translate .75s cubic-bezier(.5,0,.15,1)}
+body[data-tab=player] .toasts{bottom:calc(100px + var(--navb));transition:translate .5s var(--ease)}body[data-tab=player]:has(.tray:is(.run,.open)) .toasts{bottom:calc(96px + var(--navb) + var(--tray-h,42px))}
 
 /* what is playing */
 .nowp{position:absolute;inset:0;display:grid;grid-template-columns:.84fr 1.16fr;gap:0;align-items:center;padding:0 clamp(20px,3.4vw,64px);--cs:min(50vh,100%);transition:opacity .42s var(--ease),transform .5s var(--ease),visibility .42s,filter .3s,grid-template-columns .46s var(--ease),padding .46s var(--ease)}

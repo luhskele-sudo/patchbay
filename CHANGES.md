@@ -1,5 +1,9 @@
 # What's new in Patchbay
 
+## 2.4.4
+- **Player:** while you listen and the playback bar hides, the download bar glides down into its place, and gets nudged back up when the playback bar returns.
+- **Player:** messages no longer cover the download bar.
+
 ## 2.4.3
 - **Artists:** "Save everything" moved to the top corner, so the buttons under the artist's name are symmetrical again.
 - **Artists:** the checkmark on picked albums is centered.

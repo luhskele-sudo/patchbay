@@ -76,7 +76,7 @@ export class PlayerPage {
     this.stage();
     this.bar();
     this.el = h("section", { class: "page player", "data-tab": "player" }, this.libEl, this.nowEl, this.queueEl, this.barEl);
-    this.el.addEventListener("pointermove", () => this.wake()); this.el.addEventListener("pointerdown", () => this.wake());
+    this.el.addEventListener("pointermove", () => this.wake()); document.querySelector(".tray")?.addEventListener("pointermove", () => this.now && S.tab === "player" && this.wake()); this.el.addEventListener("pointerdown", () => this.wake());
     onMusic((w) => this.heard(w));
     addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && this.full && !S.native) this.wide(false); });
     setInterval(() => this.tick(), 250);
@@ -107,7 +107,7 @@ export class PlayerPage {
     if (on) this.open(true);
     this.fullB.replaceChildren(icon(on ? "minimize" : "maximize")); this.sizeViz();
   }
-  wake() { document.body.classList.remove("idle"); clearTimeout(this.itm); this.itm = setTimeout(() => { if (S.tab === "player" && this.now && music.playing && show("idle") && !this.barEl.matches(":hover,:has(:focus-visible)") && !this.queueOn && !document.querySelector("dialog[open],.menu:popover-open,.pop:popover-open,.looks")) document.body.classList.add("idle"); }, 3200); }
+  wake() { document.body.classList.remove("idle"); clearTimeout(this.itm); this.itm = setTimeout(() => { if (S.tab === "player" && this.now && music.playing && show("idle") && !this.barEl.matches(":hover,:has(:focus-visible)") && !this.queueOn && !document.querySelector("dialog[open],.menu:popover-open,.pop:popover-open,.looks,.tray:hover,.tray.open")) document.body.classList.add("idle"); }, 3200); }
   async accept(files) {
     const { songs } = await api("libfrom", { ids: files.filter((f) => f.kind === "audio" || f.kind === "video").map((f) => f.id) });
     if (!songs.length) throw new Error("There's nothing to listen to in those files");
