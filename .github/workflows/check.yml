@@ -4,21 +4,14 @@ permissions: { contents: read }
 jobs:
   check:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
       - shell: bash
         run: |
           set +e
-          D=https://raw.githubusercontent.com/luhskele-sudo/patchbay/download
-          V=2.4.3; echo "version $V"
-          curl -sSL -o Patchbay.exe $D/Patchbay-$V.exe; sha256sum Patchbay.exe
-          export PATCHBAY_DATA="$(cygpath -w "$PWD")\\data"
-          ./Patchbay.exe --no-window > out.txt &
-          for i in $(seq 60); do grep -q http out.txt && ls data/engine/ffmpeg*.exe >/dev/null 2>&1 && break; sleep 1; done; sleep 2
-          U=$(tr -d '\r' < out.txt); K=${U##*k=}; B=${U%%/\?*}
-          p() { curl -s -X POST -H "x-key: $K" -d "$2" $B/api/$1; echo; }
-          for i in $(seq 40); do R=$(p update '{"op":"check"}'); case "$R" in *'"old":true'*) break;; esac; sleep 10; done; echo "check: $R"
-          echo "get: $(p update '{"op":"get"}')"; sha256sum Patchbay.exe; ls
-          taskkill //F //IM Patchbay.exe; sleep 2; ./Patchbay.exe --no-window > out.txt & sleep 12
-          U=$(tr -d '\r' < out.txt); K=${U##*k=}; B=${U%%/\?*}
-          echo "now: $(p state '{}' | grep -o '"version":"[^"]*"')"; ls; cat data/problems.log; exit 0
+          curl -sSL -o Patchbay.exe https://raw.githubusercontent.com/luhskele-sudo/patchbay/download/Patchbay-2.4.4.exe; sha256sum Patchbay.exe
+          pip install -q websockets
+          export PATCHBAY_DATA="$(cygpath -w "$PWD")\\data" WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222" PYTHONIOENCODING=utf-8
+          ./Patchbay.exe &
+          sleep 15; python probe.py; cat data/problems.log; exit 0
