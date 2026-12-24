@@ -1,11 +1,11 @@
 name: Check on Windows
-on: { push: { branches: [windows-test] } }
+on: { push: { branches: [windows-test-image] } }
 permissions: { contents: read }
 jobs:
   check:
     runs-on: windows-latest
     timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { test: [card.py] } }
+    strategy: { fail-fast: false, matrix: { test: [image.py] } }
     steps:
       - uses: actions/checkout@v4
       - shell: bash
