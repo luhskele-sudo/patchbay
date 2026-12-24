@@ -1,5 +1,9 @@
 # What's new in Patchbay
 
+## 3.2.0
+- **Player:** lyric cards. Click the speech bubble above the lyrics, pick the lines you like and get a picture to share, with no watermark.
+- **Lyric cards** use the album cover or your own photo, which you can also drop or paste in. Choose square, story or wide, boxes or plain words, and any colour, then save or copy the picture.
+
 ## 3.0.1
 - **Spectrum:** no more "network error" when you open a file while a song plays, a download runs or files are being converted.
 

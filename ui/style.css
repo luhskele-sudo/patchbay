@@ -808,6 +808,16 @@ body[data-tab=player] .toasts{bottom:calc(100px + var(--navb));transition:transl
 .lyr.plain .lines{font-size:calc(clamp(17px,1.55vw,22px)*var(--ls,1));font-weight:560;line-height:1.55;letter-spacing:-.005em;padding:15vh 14px 32vh 0}.lyr.plain p{min-height:.7em}
 .lyr.lnote{display:grid;place-items:center;padding-bottom:80px}.lyr.lnote .lines{padding:0;font-size:15px;font-weight:500;letter-spacing:0}.lynone{display:grid;gap:14px;justify-items:center}.lynone p{color:color-mix(in srgb,var(--text) 74%,transparent)}
 .lyt{position:absolute;right:0;top:18px;display:flex;align-items:center;gap:6px;opacity:0;transition:opacity .25s}.words:is(:hover,:focus-within) .lyt,.lyt:has(.main,.btn.sm){opacity:1}
+/* lyric cards */
+dialog.lcard{width:min(1320px,95vw);max-height:min(90vh,900px)}.lcard .db{min-height:0;overflow:hidden}
+.lcg{display:grid;grid-template-columns:minmax(200px,.8fr) minmax(0,1.7fr) 290px;gap:22px;height:min(72vh,720px);min-height:0}
+.lcw{display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0}.lcl{position:relative;overflow-y:auto;display:grid;gap:2px;align-content:start;padding-right:6px}
+.lcl button{border:0;background:none;text-align:left;padding:7px 12px;border-radius:10px;cursor:pointer;color:var(--dim);font-weight:560;font-size:14.5px;line-height:1.35;transition:background .15s,color .15s}.lcl button:hover{background:var(--card2);color:var(--text)}.lcl button[aria-pressed=true]{background:color-mix(in srgb,var(--tone) 26%,transparent);color:var(--text)}
+.lcs{--r:1;container-type:size;display:grid;place-items:center;min-width:0;min-height:0}.lcs[data-shape=story]{--r:.5625}.lcs[data-shape=wide]{--r:1.77778}
+.lcs canvas{width:min(100cqw,100cqh*var(--r));aspect-ratio:var(--r);border-radius:12px;box-shadow:var(--drop);cursor:grab;touch-action:none}.lcs canvas:active{cursor:grabbing}
+.lco{display:grid;gap:13px;align-content:start;overflow-y:auto;padding:0 4px 4px}.lcb{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lcb .btn{padding:0 8px;min-width:0}.lcb.end{position:sticky;bottom:0;padding-top:6px;background:var(--glass2);border-radius:11px}
+.lcc{display:flex;align-items:center;gap:9px}.lcc button{width:30px;height:30px;border-radius:50%;border:0;padding:0;cursor:pointer;background:var(--c);box-shadow:inset 0 0 0 1px rgb(128 128 128/.4)}.lcc button[aria-pressed=true]{box-shadow:0 0 0 2px var(--glass2),0 0 0 4px var(--tone)}.lcc input{margin-left:auto}
+@media(max-width:1000px){.lcg{grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:minmax(0,1fr) minmax(0,.7fr);gap:16px}.lcs{grid-column:1;grid-row:1}.lcw{grid-column:1;grid-row:2}.lco{grid-column:2;grid-row:1/3}}
 .nud{gap:0;background:var(--ctl);border-radius:11px}.nu{font-size:12.5px;font-weight:580;min-width:58px;text-align:center;font-feature-settings:"tnum"}
 .viz{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .nothing{position:absolute;inset:0;display:none;place-content:center;justify-items:center;gap:10px;padding-bottom:80px}.nothing h2{font-size:27px;font-weight:680;letter-spacing:-.02em}.nothing .btn{margin-top:10px}.empty0 .nothing{display:grid}.empty0 :is(.lead,.words,.viz){display:none}
