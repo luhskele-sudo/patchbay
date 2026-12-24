@@ -16,8 +16,8 @@ export function dress() {
   wear(current(), false);
   document.documentElement.dataset.glass = look("glass", "frost");
 }
-export function use(t) {
-  const go = () => { wear(t); relight(); redraw(); };
+export function use(t, then) {
+  const go = () => { wear(t); relight(); redraw(); then?.(); };                     // `then` draws what depends on the new theme
   if (still() || !document.startViewTransition || document.hidden) go(); else document.startViewTransition(go);
   el?.querySelectorAll(".sw").forEach((b) => b.setAttribute("aria-pressed", b.dataset.id === t.id));
 }
@@ -69,17 +69,17 @@ function theme() {
   ];
 }
 // the list is drawn again without moving, so the button stays under the pointer
-const again = (word) => { const y = body.scrollTop, end = body.scrollHeight - body.clientHeight - y; body.replaceChildren(...theme().filter(Boolean)); body.scrollTop = body.scrollHeight - body.clientHeight - end; [...body.querySelectorAll(".btn")].find((b) => b.textContent.trim() === word)?.focus({ preventScroll: true }); };
+const again = (word) => { if (!el || part !== "theme") return; const y = body.scrollTop, end = body.scrollHeight - body.clientHeight - y; body.replaceChildren(...theme().filter(Boolean)); body.scrollTop = body.scrollHeight - body.clientHeight - end; [...body.querySelectorAll(".btn")].find((b) => b.textContent.trim() === word)?.focus({ preventScroll: true }); };
 function surprise() {
   keep({ lucky: lucky(current().mode, recipe(LUCKY)) });
-  use(find(LUCKY)); again("Surprise me");
+  use(find(LUCKY), () => again("Surprise me"));
 }
 const newId = () => `own${Date.now().toString(36)}`;
 function keepLuck() {
   const used = new Set(mine().map((m) => m.name));
   let n = 1; while (used.has(`Surprise ${n}`)) n++;
   const o = { ...recipe(LUCKY), id: newId(), name: `Surprise ${n}` };
-  keep({ mine: [...mine(), o], lucky: null }); use(own(o)); again("Surprise me"); toast(`Saved ${o.name}`);
+  keep({ mine: [...mine(), o], lucky: null }); use(own(o), () => again("Surprise me")); toast(`Saved ${o.name}`);
 }
 function maker(m) {
   const back = current(), t = back, luck = m?.id === LUCKY, from = m || recipe(t.id);
@@ -97,15 +97,15 @@ function maker(m) {
   const name = h("input", { type: "text", value: o.name, placeholder: "Name your theme", "aria-label": "Theme name", oninput: () => { o.name = name.value; } });
   const wall = col("Panels", () => o.wall, (v) => { o.wall = v; }), light = col("Buttons and light", () => o.light, (v) => { o.light = v; });
   wall.sync(); light.sync();
-  const leave = () => { drop = null; body.replaceChildren(...theme().filter(Boolean)); };
+  const leave = () => { drop = null; if (!el || part !== "theme") return; body.replaceChildren(...theme().filter(Boolean)); };
   drop = () => { drop = null; wear(back, false); relight(); };
   box.append(name, field("Panels", wall), field("Buttons and light", light),
     slider({ label: "Variety between pages", min: 0, max: 1.5, step: .05, def: .4, scale: 100, unit: "%", digits: 0, get: () => o.span, set: (v) => { o.span = v; live(); } }),
     h("h4", {}, "Background"), h("div", { class: "c3" }, backs),
     h("p", { class: "dim small" }, "These follow your theme until you change one. Your own colours stay while music plays, unless you let artwork change them under Background."), h("div", { class: "row" }, match),
     h("p", { class: "dim small" }, "Text and buttons adjust themselves so they stay readable. A bright panel colour makes a light theme."),
-    h("div", { class: "row wrap" }, btn("Save theme", "check", () => { o.name = o.name.trim() || "My theme"; keep({ mine: [...mine().filter((x) => x.id !== o.id), o], ...(luck && { lucky: null }) }); use(own(o)); leave(); toast(`Saved ${o.name}`); }, "main"), btn("Cancel", null, () => { drop(); leave(); }),
-      m && !luck && btn("Delete", "trash-2", () => { keep({ mine: mine().filter((x) => x.id !== o.id) }); use(back.id === o.id ? find("graphite") : back); leave(); }, "ghost")));
+    h("div", { class: "row wrap" }, btn("Save theme", "check", () => { o.name = o.name.trim() || "My theme"; keep({ mine: [...mine().filter((x) => x.id !== o.id), o], ...(luck && { lucky: null }) }); drop = null; use(own(o), leave); toast(`Saved ${o.name}`); }, "main"), btn("Cancel", null, () => { drop(); leave(); }),
+      m && !luck && btn("Delete", "trash-2", () => { keep({ mine: mine().filter((x) => x.id !== o.id) }); drop = null; use(back.id === o.id ? find("graphite") : back, leave); }, "ghost")));
   body.replaceChildren(part2(m && !luck ? "Change your theme" : "Make a theme", box)); body.scrollTop = 0; name.focus();
   live();
 }
