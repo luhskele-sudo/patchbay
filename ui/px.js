@@ -110,6 +110,7 @@ export class Pixels {
   zoomTo(z, p) { z = clamp(z, .01, 64); p ||= { x: (this.oc.width / 2 - this.vx) / this.z, y: (this.oc.height / 2 - this.vy) / this.z }; const [X, Y] = this.toView(p.x, p.y); this.z = z; this.vx = Math.round(X - p.x * z); this.vy = Math.round(Y - p.y * z); this.fitted = false; this.redraw(); }
   zoomBy(k, p) { let z = this.z * k; if ((this.z < 1 && z > 1) || (this.z > 1 && z < 1)) z = 1; this.zoomTo(z, p); }
   redraw() { this.moved = true; this.plan(); this.info(); }
+  changed() { if (this.doc) this.dirty(null); }                                                  // the colours of the window changed
   /** Something changed in this part of the picture, or everywhere. */
   dirty(r) { if (r === null) this.all = true; else this.part = union(this.part, r); this.plan(); }
   over() { this.plan(); }
