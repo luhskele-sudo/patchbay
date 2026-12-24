@@ -9,6 +9,7 @@ import { small } from "./small.js";
 import { soundPanel } from "./sound.js";
 import { keep as keepLook, look, toLch } from "./themes.js";
 import { Artists } from "./artists.js";
+import { Film } from "./film.js";
 import { Trackers } from "./trackers.js";
 
 const SHOW = { cover: true, titles: true, facts: false, lyrics: true, shape: "square", viz: "off", deep: true, size: 1, blur: true, auto: false, idle: true, remain: false };
@@ -118,16 +119,16 @@ export class PlayerPage {
     if (this.apart) this.apart.open(); else this.fill(true);
     this.paintLight(); level();
   }
-  enter() { if (this.apart === undefined) this.mode(S.settings.ui?.stage?.mode || "library"); document.body.classList.toggle("onstage", this.now); if (this.now && !this.words && music.song) this.lyrics(); this.rows.draw(true); this.fill(true); this.paintLight(); this.wake(); this.sizeViz(); }
-  leave() { if (this.full) this.wide(false); this.queue(false); document.body.classList.remove("idle", "onstage"); }
+  enter() { if (this.apart === undefined) this.mode(S.settings.ui?.stage?.mode || "library"); document.body.classList.toggle("onstage", this.now); if (this.now && !this.words && music.song) this.lyrics(); this.rows.draw(true); this.fill(true); this.paintLight(); this.wake(); this.sizeViz(); this.apart?.seen(); setTimeout(() => this.film.use()); }
+  leave() { setTimeout(() => this.film.use()); if (this.full) this.wide(false); this.queue(false); document.body.classList.remove("idle", "onstage"); }
   open(on) {
     if (this.now === on) return;
     this.now = on;
     this.el.classList.toggle("now", on); document.body.classList.toggle("onstage", on && S.tab === "player");
-    this.libEl.inert = on; this.nowEl.inert = !on;
+    this.libEl.inert = on; this.nowEl.inert = !on; this.film.use();
     this.lyB.setAttribute("aria-pressed", on && show("lyrics"));
     this.paintLight(); level(); this.sizeViz(); this.wake();
-    if (on) { this.follow(true); if (!this.words && music.song) this.lyrics(); } else { if (this.full) this.wide(false); this.queue(false); this.rows.draw(true); }
+    if (on) { this.follow(true); if (!this.words && music.song) this.lyrics(); } else { if (this.full) this.wide(false); this.queue(false); this.rows.draw(true); this.apart?.seen(); }
   }
   wide(on) {
     this.full = on; document.body.classList.toggle("cinema", on);
@@ -353,6 +354,7 @@ export class PlayerPage {
   play(i) { return music.start(this.list.map((x) => x.id), i); }
   songMenu(e, l, list, extra = []) {
     if (!l.length) return;
+    if (l.some((x) => x.web)) return;
     const ids = l.map((x) => x.id), one = l.length === 1 && l[0], n = one ? "" : ` (${l.length})`, r = e.clientX || e.clientY ? null : e.target.closest("button,.song").getBoundingClientRect(), many = 200;
     const send = (page, fn) => attempt(async () => { if (l.length > many) throw new Error(`Choose ${many} songs or fewer`); const f = []; for (const x of l) { const g = await api("libopen", { id: x.id }); if (g.error) throw new Error(g.error); f.push(g); } go(page); await fn(f); });
     menu(e.clientX || r.left, e.clientY || r.bottom + 4, [
@@ -388,7 +390,7 @@ export class PlayerPage {
     const d = h("dialog", { class: "palette glass", "aria-label": "Find" }, h("label", { class: "pf" }, icon("search"), input), list);
     const mark = () => { [...list.querySelectorAll("button")].forEach((b, i) => b.toggleAttribute("aria-selected", i === at)); list.querySelectorAll("button")[at]?.scrollIntoView({ block: "nearest" }); };
     const fill = () => {
-      const was = this.q; this.q = input.value; const g = this.gather(), q = this.q.trim().toLowerCase(), all = [...lib.songs.values()];
+      const was = this.q; this.q = input.value; const g = this.gather(), q = this.q.trim().toLowerCase(), all = [...lib.songs.values()].filter((x) => !x.web);
       const songs = (q ? this.match(all).sort((a, b) => !title(a).toLowerCase().startsWith(q) - !title(b).toLowerCase().startsWith(q)) : all.filter((x) => x.lp).sort((a, b) => b.lp - a.lp)).slice(0, 7), pickG = (l) => (q ? l.filter((o) => o.name.toLowerCase().includes(q)).slice(0, 3) : []);
       this.q = was;
       const open = (k, id) => () => { this.open(false); this.search.value = this.q = ""; this.view = { k, id }; this.fill(); };
@@ -413,9 +415,10 @@ export class PlayerPage {
     this.lyEl = h("div", { class: "lyr", tabIndex: -1, onwheel: () => this.loose(), onpointerdown: (e) => { if (e.pointerType === "touch") this.loose(); } }, this.lines);
     this.lyTools = h("div", { class: "lyt" });
     this.viz = h("canvas", { class: "viz", "aria-hidden": "true" });
-    this.nowEl = h("div", { class: "nowp", inert: true, ondblclick: (e) => { if (!e.target.closest("button,.lyr p")) this.wide(!this.full); } }, this.viz,
+    this.film = new Film(this);
+    this.nowEl = h("div", { class: "nowp", inert: true, ondblclick: (e) => { if (!e.target.closest("button,.lyr p,.filmt")) this.wide(!this.full); } }, this.viz,
       h("div", { class: "lead" }, h("div", { class: "fold1 fc" }, h("div", {}, this.artEl)), h("div", { class: "fold1 ft" }, h("div", { class: "ti" }, this.tt, this.aa)), h("div", { class: "fold1 ff" }, h("div", {}, this.factsEl))), h("div", { class: "words" }, this.lyEl, this.lyTools),
-      h("div", { class: "nothing" }, h("h2", {}, "Nothing playing"), h("p", { class: "dim" }, "Pick a song from your library, or drop one here."), btn("Browse your music", "library-big", () => this.open(false))));
+      this.film.el, h("div", { class: "nothing" }, h("h2", {}, "Nothing playing"), h("p", { class: "dim" }, "Pick a song from your library, or drop one here."), btn("Browse your music", "library-big", () => this.open(false))));
     this.qList = h("div", { class: "ql" }); this.qHead = h("span", { class: "dim small" });
     this.queueEl = h("aside", { class: "queue glass", "aria-label": "Queue", inert: true }, h("div", { class: "lh" }, h("div", {}, h("h2", {}, "Next up"), this.qHead), icb("Save as a playlist", "list-plus", () => music.queue.length && this.nameList([...new Set(music.queue)])), icb("Clear what's next", "trash-2", () => { const was = music.queue, cur = was[music.at]; if (was.length < 2) return; music.queue = [cur]; music.at = 0; music.plain = null; music.keep(); this.drawQueue(); toast("Cleared the queue", false, { label: "Undo", run: () => { const c = music.queue[music.at]; music.queue = was; music.at = Math.max(0, was.indexOf(c)); music.keep(); this.drawQueue(); } }); }), icb("Close", "x", () => this.queue(false))), this.qList);
     this.set({}, true);
@@ -432,11 +435,11 @@ export class PlayerPage {
   }
   drawSong(soft) {
     const x = music.song;
-    this.nowEl.classList.toggle("empty0", !x);
+    this.nowEl.classList.toggle("empty0", !x); this.film.use();
     this.miniDraw();
     if (!x) { this.pics.replaceChildren(); this.paintLight(); this.time(); return; }
     this.tt.replaceChildren(title(x), x.ex === "1" ? h("em", { class: "ex", title: "Explicit" }, "E") : ""); this.aa.textContent = artist(x);
-    const key = x.cv || "none"; if (this.picKey !== key || !soft) {
+    const key = x.cv || x.pic || "none"; if (this.picKey !== key || !soft) {
       this.picKey = key; const p = pic(x, 1200, "bigc"), old = [...this.pics.children]; this.pics.append(p);
       if (old.length) { move(p, [{ opacity: 0, transform: "scale(1.035)" }, { opacity: 1, transform: "none" }], { duration: 520 }); setTimeout(() => old.forEach((o) => o.remove()), still() ? 0 : 560); }
     }
@@ -561,7 +564,7 @@ export class PlayerPage {
     swap(this.pp, p ? "pause" : "play"); this.pp.setAttribute("aria-label", p ? "Pause" : "Play");
     swap(this.rpB, music.repeat === "one" ? "repeat-1" : "repeat"); this.rpB.setAttribute("aria-pressed", music.repeat !== "off"); this.rpB.dataset.tip = { off: "Repeat", all: "Repeating the queue", one: "Repeating this song" }[music.repeat]; this.shB.setAttribute("aria-pressed", !!music.shuffled); this.quB.setAttribute("aria-pressed", !!this.queueOn);
     swap(this.volB, music.muted || !music.vol ? "volume-x" : music.vol < .45 ? "volume-1" : "volume-2"); this.volI.value = music.muted ? 0 : music.vol * 100; this.volI.style.setProperty("--f", `${this.volI.value}%`);
-    this.heart.classList.toggle("liked", !!x?.k); this.heart.hidden = !x || x.loose; this.barEl.classList.toggle("off", !x); this.nowEl.classList.toggle("going", p);
+    this.heart.classList.toggle("liked", !!x?.k); this.heart.hidden = !x || x.loose; this.barEl.classList.toggle("off", !x); this.nowEl.classList.toggle("going", p); this.pp.classList.toggle("wait", music.waiting);
     if (this.whoFor !== x?.id || !x) { this.whoFor = x?.id; this.who.replaceChildren(...(x ? [pic(x), h("span", {}, h("b", {}, title(x)), h("span", { class: "dim" }, artist(x)))] : [h("div", { class: "cv" }, icon("music-4")), h("span", {}, h("b", {}, "Nothing playing"), h("span", { class: "dim" }, "Double-click a song"))])); }
     this.time(); this.miniDraw();
   }

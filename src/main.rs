@@ -15,6 +15,7 @@ mod menu;
 mod quality;
 mod server;
 mod canvas;
+mod stream;
 mod studio;
 mod tagapi;
 mod tags;

@@ -26,6 +26,7 @@ export const THEMES = [
   L("mint", "Mint", { h: 165, c: .022, room: [.96, .905], th: 175, span: .5, far: 210, tone: [.45, .095], act: [.5, .42, .095], ah: 172, note: "Cool and clean" }),
 ];
 
+const GLOW = ["--glow1", "--glow2", "--glow3"];              // the still background, when a theme brings its own colours
 const ok = (l, c, h, a) => `oklch(${+l.toFixed(4)} ${+c.toFixed(4)} ${+(((h % 360) + 360) % 360).toFixed(1)}${a == null ? "" : ` / ${a}`})`;
 const cv = document.createElement("canvas"); cv.width = cv.height = 1;
 const cx = cv.getContext("2d", { willReadFrequently: true });
@@ -40,16 +41,29 @@ export function toLch(colour) {
   return [.2104542553 * l + .793617785 * m - .0040720468 * s, Math.hypot(A, B), (Math.atan2(B, A) * 180 / Math.PI + 360) % 360];
 }
 
-/** A theme made from two colours the person picked. */
+/** A theme made from the colours the person picked: walls, light, and up to three for the moving background. */
 export function own(o) {
   const [bl, bc, bh] = toLch(o.wall), [al, ac, ah] = toLch(o.light), dark = bl < .62, l = dark ? Math.min(.3, Math.max(.02, bl)) : Math.max(.88, bl);
   const grey = ac < .03, bright = dark && (al > .76 || (ah > 85 && ah < 135 && al > .62)), t = { id: o.id, name: o.name, mine: true, h: bc < .004 ? ah : bh, c: Math.min(dark ? .06 : .035, bc), th: ah, span: grey ? 0 : o.span ?? .4, far: ah + 45, ah };
+  if (o.back?.length === 3) Object.assign(t, { back: o.back, art: !!o.art });
   return dark ? D(o.id, o.name, { ...t, room: [l + .06, l], tone: [Math.max(.8, Math.min(.93, al)), Math.min(.18, ac)], act: bright || grey ? [Math.max(.84, al), Math.max(.84, al) - .1, ac] : [Math.min(.6, Math.max(.5, al)), Math.min(.6, Math.max(.5, al)) - .1, ac], ink: bright || grey ? 1 : 0 })
     : L(o.id, o.name, { ...t, room: [Math.min(.985, l + .03), l], tone: [Math.min(.5, al), ac], act: [Math.min(.55, al), Math.min(.55, al) - .08, ac] });
 }
 export const mine = () => S.settings.ui?.look?.mine || [];
-export const find = (id) => THEMES.find((t) => t.id === id) || (mine().find((t) => t.id === id) && own(mine().find((t) => t.id === id))) || THEMES[0];
+/** What a theme of the person's own was made from. The newest surprise is kept apart until they save it. */
+export const recipe = (id) => (id === LUCKY ? S.settings.ui?.look?.lucky : mine().find((t) => t.id === id));
+export const find = (id) => { const t = THEMES.find((x) => x.id === id), o = t || recipe(id); return t || (o ? own(o) : THEMES[0]); };
 export const current = () => find(S.settings.ui?.look?.theme || (S.settings.theme === "light" ? "daylight" : "graphite"));
+
+export const LUCKY = "surprise";
+/** Colours nobody chose: every hue is drawn on its own. Only lightness has limits, so the window stays readable. */
+export function lucky(mode, last) {
+  const any = (a, b) => a + Math.random() * (b - a), apart = (a, b) => Math.abs(((a - b + 540) % 360) - 180), dark = mode === "dark", hues = [], was = last && toLch(last.light)[2];
+  while (hues.length < 3) { const x = any(0, 360); if (hues.every((y) => apart(x, y) > 35)) hues.push(x); }        // three that can be told apart
+  let th; do th = any(0, 360); while (was != null && apart(th, was) < 50);                                         // and never the same light twice running
+  return { id: LUCKY, name: "Surprise", span: +any(0, 1.5).toFixed(2), wall: hex(dark ? ok(any(.13, .27), any(.01, .06), any(0, 360)) : ok(any(.89, .94), any(.008, .035), any(0, 360))),
+    light: hex(dark ? ok(any(.55, .9), any(.09, .2), th) : ok(any(.42, .56), any(.09, .19), th)), back: hues.map((x) => hex(dark ? ok(any(.4, .75), any(.09, .22), x) : ok(any(.68, .88), any(.07, .16), x))) };
+}
 
 /** Every colour of a theme, as CSS variables. */
 export function paint(t) {
@@ -67,6 +81,7 @@ export function paint(t) {
     "--text": ok(.225, tc * 1.2, h), "--dim": ok(.435, tc * 1.4, h), "--ink": "#fff",
   });
   for (const [k, d] of Object.entries(STEP)) { o[`--${k}`] = ok(...t.tone, t.th + d * t.span); o[`--h-${k}`] = (t.ah ?? t.th) + d * t.span * (t.ah == null ? 1 : .35); }
+  t.back?.forEach((x, i) => { const [l, k, a] = toLch(x); o[GLOW[i]] = dark ? ok(Math.min(.4, l), Math.min(.14, k), a, .75) : ok(Math.max(.86, l), Math.min(.09, k), a, .8); });
   const [a1, a2, ac] = t.act;
   Object.assign(o, { "--act1": `oklch(${a1} ${ac} var(--hue))`, "--act2": `oklch(${a2} ${ac} var(--hue))`, "--onact": t.ink ? ok(.17, .01, h) : "#fff", "--knob": t.ink ? ok(.2, .01, h) : "linear-gradient(180deg,#fff,#e9ebf0)" });
   return o;
@@ -74,14 +89,27 @@ export function paint(t) {
 /** Four colours for the moving background: the wall, a lifted wall, the light and the second light. */
 export function washes(t) {
   const dark = t.mode === "dark", [r1, r2] = t.room, [, tc] = t.tone, k = Math.max(tc, .002);
+  if (t.back) return [ok(Math.max(0, r2 - .05), dark ? t.c : t.c * 1.8, t.h), ...t.back].map(rgb);
   return dark ? [ok(Math.max(0, r2 - .05), t.c, t.h), ok(r1 + .1, t.c * 1.6, t.h), ok(r1 + .24, Math.min(.16, k * 1.15), t.th), ok(r1 + .15, Math.min(.15, k), t.far)].map(rgb)
     : [ok(r2 - .05, t.c * 1.8, t.h), ok(.985, t.c * .4, t.h), ok(.87, Math.min(.09, k * .7), t.th), ok(.9, Math.min(.08, k * .6), t.far)].map(rgb);
 }
 
+let on = null;
+/** The theme on the window now, which while making one is not the saved one yet. */
+export const worn = () => on || current();
+/** May artwork colour the background? A theme with its own background colours answers for itself. */
+export const artOn = () => (worn().back ? worn().art : look("art", true) !== false);
+export function setArt(v) {
+  const t = worn(), o = t.back && recipe(t.id);
+  if (!o) return keep({ art: v });
+  keep(t.id === LUCKY ? { lucky: { ...o, art: v } } : { mine: mine().map((x) => (x === o ? { ...o, art: v } : x)) });
+  on = own(recipe(t.id));
+}
 /** Put a theme on the window. */
 export function wear(t, save = true) {
-  const root = document.documentElement, st = root.style, v = paint(t);
+  const root = document.documentElement, st = root.style, v = paint(t); on = t;
   for (const [k, x] of Object.entries(v)) st.setProperty(k === "--dim" ? "--dim0" : k, x);
+  for (const k of GLOW) if (!v[k]) st.removeProperty(k);
   root.dataset.theme = t.mode; root.dataset.skin = t.id;
   const bar = hex(ok(t.room[0] - (t.mode === "dark" ? .055 : .03), t.c, t.h));
   document.querySelector("meta[name=theme-color]").content = bar;
