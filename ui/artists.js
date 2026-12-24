@@ -31,8 +31,8 @@ function face(a, n = 480) {
 export class Artists {
   constructor(page) {
     this.page = page; this.trail = [{ k: "home" }]; this.people = new Map(); this.albums = new Map(); this.tops = new Map(); this.asked = new Map(); this.jobs = new Map(); this.byJob = new Map(); this.zips = new Map(); this.picked = new Map(); this.q = ""; this.hits = null;
-    this.back0 = icb("Back", "arrow-left", () => this.back(), "round1"); this.barN = h("b", {}); this.starB = icb("", "star", () => this.star(this.who), "round1 hb"); this.moreB = icb("More", "ellipsis", (e) => this.artistMenu(e, this.who), "round1");
-    this.bar = h("div", { class: "abar", hidden: true }, this.back0, this.barN, h("div", { class: "spc" }), this.starB, this.moreB);
+    this.back0 = icb("Back", "arrow-left", () => this.back(), "round1"); this.barN = h("b", {}); this.starB = icb("", "star", () => this.star(this.who), "round1 hb"); this.allB = icb("Save everything", "download", () => this.everything(this.who), "round1"); this.moreB = icb("More", "ellipsis", (e) => this.artistMenu(e, this.who), "round1");
+    this.bar = h("div", { class: "abar", hidden: true }, this.back0, this.barN, h("div", { class: "spc" }), this.starB, this.allB, this.moreB);
     this.aph = h("div", { class: "aph" }); this.main = h("div", { class: "tmain" });
     this.pickN = h("b", {}); this.pickB = h("div", { class: "pickbar glass", role: "toolbar", "aria-label": "Picked albums", inert: true }, this.pickN, btn("Save songs", "download", attempt(() => this.takePicked(false)), "main"), btn("Save as zip", "archive", attempt(() => this.takePicked(true))), icb("Stop picking", "x", () => this.unpick()));
     this.el = h("div", { class: "trk arts", hidden: true }, this.aph, this.main, this.bar, this.pickB);
@@ -95,7 +95,7 @@ export class Artists {
   drawBar() {
     const a = this.at, p = this.who, on = p && this.liked(p.id);
     this.barN.textContent = a.k === "album" ? a.card.t : a.k === "list" ? `${p?.name || ""}, ${LISTS[a.what]}` : p?.name || "";
-    this.starB.hidden = this.moreB.hidden = !p; if (!p) return;
+    this.starB.hidden = this.moreB.hidden = !p; this.allB.hidden = a.k === "album" || !this.people.get(p?.id)?.out.length; if (!p) return;
     this.starB.classList.toggle("liked", on); this.starB.dataset.tip = on ? `Take ${p.name} off your artists` : `Add ${p.name} to your artists`; this.starB.setAttribute("aria-label", this.starB.dataset.tip); this.starB.setAttribute("aria-pressed", !!on);
   }
 
@@ -175,7 +175,7 @@ export class Artists {
     if (!p) { this.need(this.person(a.id), my, () => { this.draw(true); this.fresh(); }); }
     const own = p ? this.ownBy(p.name) : [];
     const hero = h("div", { class: "ahero" + (p && !p.hero ? " plain" : "") }, h("div", { class: "aname" }, p && !p.hero && face(c), h("h2", {}, c.name), h("p", { class: "dim" }, c.aud || c.sub || ""),
-      h("div", { class: "around" }, p?.about && icb(`About ${c.name}`, "info", () => this.about(p), "round1"), own.length > 0 && h("button", { type: "button", class: "aplay", "aria-label": `Play ${c.name}`, title: `Play the ${count(own.length, "song")} you have`, onclick: () => music.start(own.map((x) => x.id), 0, false) }, icon("play")), this.starBtn(c, "round1"), p?.out.length > 0 && icb("Save everything", "download", () => this.everything(p), "round1"))));
+      h("div", { class: "around" }, p?.about && icb(`About ${c.name}`, "info", () => this.about(p), "round1"), own.length > 0 && h("button", { type: "button", class: "aplay", "aria-label": `Play ${c.name}`, title: `Play the ${count(own.length, "song")} you have`, onclick: () => music.start(own.map((x) => x.id), 0, false) }, icon("play")), this.starBtn(c, "round1"))));
     if (!p) { this.main.replaceChildren(h("div", { class: "ascr" }, hero, h("div", { class: "ain" }, this.ghosts(5), this.ghosts(6)))); return; }
     const shelf = (what, l, one, cls = "") => l.length > 0 && this.shelf(LISTS[what], l, one, cls, () => this.go({ k: "list", id: p.id, what, card: a.card }));
     const top = this.tops.get(p.id) || p.top, last = p.out[0], slots = h("div", { class: "tops" }, this.topRows(top));
@@ -201,7 +201,7 @@ export class Artists {
     return h("section", { "data-in": "" }, h("div", { class: "ahd" }, this.title(name, all), h("div", { class: "aarr" }, L, R)), row);
   }
   release(x, p) {
-    return h("div", { class: "card rel" + (this.picked.has(x.id) ? " picked" : ""), "data-id": x.id }, h("button", { type: "button", class: "cb", "aria-label": `Open ${x.t}`, onclick: (e) => (this.picked.size || e.ctrlKey || e.metaKey ? this.pick([x]) : this.openAlbum(x, p, e.currentTarget)), onpointerenter: () => this.soon(() => this.record(x.id)), onpointerleave: () => clearTimeout(this.stm), oncontextmenu: (e) => { e.preventDefault(); menu(e.clientX, e.clientY, [{ label: "Open", icon: "disc-3", run: () => this.openAlbum(x, p) }, { label: "Save it all", icon: "download", run: attempt(async () => { const d = await this.record(x.id); await this.save(d.songs.filter((s) => s.v && !this.own(s)).map((s) => ({ ...s, alid: x.id }))); }) }, busy(this.zips.get(x.id)) ? { label: "Stop the zip", icon: "x", run: attempt(() => api("cancel", { job: this.zips.get(x.id).id })) } : { label: "Save all as zip", icon: "archive", run: attempt(async () => this.zip(await this.record(x.id))) }, { label: this.picked.has(x.id) ? "Unpick" : "Pick several", icon: "list-checks", run: () => this.pick([x]) }]); } }, cover(x.pic)), h("button", { type: "button", class: "tick", "aria-label": `Pick ${x.t}`, "aria-pressed": this.picked.has(x.id), "data-tip": "Pick", onclick: () => this.pick([x]) }, icon("check")), h("b", {}, x.t, x.ex && this.ex()), h("span", { class: "dim" }, x.y || x.sub));
+    return h("div", { class: "card rel" + (this.picked.has(x.id) ? " picked" : ""), "data-id": x.id }, h("button", { type: "button", class: "cb", "aria-label": `Open ${x.t}`, onclick: (e) => (this.picked.size || e.ctrlKey || e.metaKey ? this.pick([x]) : this.openAlbum(x, p, e.currentTarget)), onpointerenter: () => this.soon(() => this.record(x.id)), onpointerleave: () => clearTimeout(this.stm), oncontextmenu: (e) => { e.preventDefault(); menu(e.clientX, e.clientY, [{ label: "Open", icon: "disc-3", run: () => this.openAlbum(x, p) }, { label: "Save it all", icon: "download", run: attempt(async () => { const d = await this.record(x.id); await this.save(d.songs.filter((s) => s.v && !this.own(s)).map((s) => ({ ...s, alid: x.id }))); }) }, busy(this.zips.get(x.id)) ? { label: "Stop the zip", icon: "x", run: attempt(() => api("cancel", { job: this.zips.get(x.id).id })) } : { label: "Save all as zip", icon: "archive", run: attempt(async () => this.zip(await this.record(x.id))) }, { label: this.picked.has(x.id) ? "Unpick" : "Pick several", icon: "list-checks", run: () => this.pick([x]) }]); } }, cover(x.pic)), h("button", { type: "button", class: "pickt", "aria-label": `Pick ${x.t}`, "aria-pressed": this.picked.has(x.id), "data-tip": "Pick", onclick: () => this.pick([x]) }, icon("check")), h("b", {}, x.t, x.ex && this.ex()), h("span", { class: "dim" }, x.y || x.sub));
   }
   openAlbum(x, p, el) { this.go({ k: "album", id: x.id, card: x, from: p?.id }, el?.querySelector(".cv")); }
   video(x) {
@@ -340,7 +340,7 @@ export class Artists {
   unpick() { if (this.picked.size) { this.picked.clear(); this.picks(); } }
   picks() {
     const n = this.picked.size; this.el.classList.toggle("picking", n > 0); this.pickB.inert = !n; if (n) this.pickN.textContent = `${n} picked`;
-    for (const c of this.main.querySelectorAll(".card.rel")) { const on = this.picked.has(c.dataset.id); c.classList.toggle("picked", on); c.querySelector(".tick").setAttribute("aria-pressed", on); }
+    for (const c of this.main.querySelectorAll(".card.rel")) { const on = this.picked.has(c.dataset.id); c.classList.toggle("picked", on); c.querySelector(".pickt").setAttribute("aria-pressed", on); }
   }
   async takePicked(zip) {
     const l = [...this.picked.values()], who = this.who?.name || "", bs = this.pickB.querySelectorAll("button"); bs.forEach((b) => (b.disabled = true));

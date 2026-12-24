@@ -1,5 +1,9 @@
 # What's new in Patchbay
 
+## 2.4.3
+- **Artists:** "Save everything" moved to the top corner, so the buttons under the artist's name are symmetrical again.
+- **Artists:** the checkmark on picked albums is centered.
+
 ## 2.4.2
 - **Artists:** "Save all as zip" puts a whole album into one zip file, with the songs numbered and tagged. It's on the album's page and in its right-click menu.
 - **Artists:** pick several albums and singles with the tick on their covers, then save them together as songs or as one zip with a folder for each.
