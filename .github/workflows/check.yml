@@ -5,7 +5,7 @@ jobs:
   check:
     runs-on: windows-latest
     timeout-minutes: 5
-    strategy: { fail-fast: false, matrix: { mode: [win, full, max], edge: [top, left, right, bottom] } }
+    strategy: { fail-fast: false, matrix: { scale: [100, 125, 150], how: [f, dbl, button] } }
     steps:
       - uses: actions/checkout@v4
       - shell: bash
@@ -14,5 +14,5 @@ jobs:
           curl -sSL -o Patchbay.exe https://raw.githubusercontent.com/luhskele-sudo/patchbay/download/Patchbay-2.4.4.exe; sha256sum Patchbay.exe
           pip install -q websockets & python port.py; wait
           export PATCHBAY_DATA="$(cygpath -w "$PWD")\\data" PYTHONIOENCODING=utf-8
-          ./Patchbay.exe &
-          python probe.py ${{ matrix.mode }} ${{ matrix.edge }}; cat data/problems.log; exit 0
+          python probe2.py ${{ matrix.scale }} x setup; ./Patchbay.exe &
+          python probe2.py ${{ matrix.scale }} ${{ matrix.how }}; cat data/problems.log; exit 0
