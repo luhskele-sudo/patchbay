@@ -20,6 +20,12 @@ def items(h,cm2=None):
         info,ex=win32gui_struct.EmptyMENUITEMINFO()
         win32gui.GetMenuItemInfo(h,i,True,info); t=win32gui_struct.UnpackMENUITEMINFO(info); r.append((t.text,t.wID,t.hSubMenu,i))
     return r
+def popup(cm,sub,pos):      # IContextMenu2::HandleMenuMsg, which pywin32 doesn't have
+    import re,uuid
+    p=int(re.search(r'obj at 0x([0-9A-Fa-f]+)',repr(cm))[1],16); vt=lambda q,i,*a: C.WINFUNCTYPE(C.c_long,C.c_void_p,*a)(C.cast(C.cast(q,C.POINTER(C.c_void_p))[0],C.POINTER(C.c_void_p))[i])
+    iid=(C.c_byte*16)(*[b-256 if b>127 else b for b in uuid.UUID('000214f4-0000-0000-c000-000000000046').bytes_le]); q=C.c_void_p()
+    r=vt(p,0,C.c_void_p,C.c_void_p)(p,C.cast(iid,C.c_void_p),C.cast(C.byref(q),C.c_void_p)); assert r==0,hex(r&0xffffffff)
+    vt(q.value,6,C.c_uint,C.c_size_t,C.c_ssize_t)(q.value,win32con.WM_INITMENUPOPUP,sub,pos); vt(q.value,2)(q.value)
 def ctx(paths):
     d=shell.SHGetDesktopFolder(); _,fp,_=d.ParseDisplayName(0,None,F)[0],d.ParseDisplayName(0,None,F)[1],0
     f=d.BindToObject(fp,None,shell.IID_IShellFolder)
@@ -28,7 +34,7 @@ def ctx(paths):
     h=win32gui.CreatePopupMenu(); cm.QueryContextMenu(h,0,1,0x7fff,shellcon.CMF_EXPLORE)
     me=[x for x in items(h) if x[0]=='Patchbay']
     if not me: return cm,h,None
-    sub=me[0][2]; cm.QueryInterface(shell.IID_IContextMenu2).HandleMenuMsg(win32con.WM_INITMENUPOPUP,sub,me[0][3])
+    sub=me[0][2]; popup(cm,sub,me[0][3])
     return cm,h,{t:i for t,i,_,_ in items(sub)}
 def pick(paths,word):
     cm,h,m=ctx(paths)
