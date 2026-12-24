@@ -10,7 +10,7 @@ jobs:
         run: |
           set +e
           D=https://raw.githubusercontent.com/luhskele-sudo/patchbay/download
-          V=2.4.0; echo "version $V"
+          V=2.4.1; echo "version $V"
           curl -sSL -o Patchbay.exe $D/Patchbay-$V.exe; sha256sum Patchbay.exe
           export PATCHBAY_DATA="$(cygpath -w "$PWD")\\data"
           ./Patchbay.exe --no-window > out.txt &
