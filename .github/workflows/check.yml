@@ -5,7 +5,7 @@ jobs:
   check:
     runs-on: windows-latest
     timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { test: [image.py] } }
+    strategy: { fail-fast: false, matrix: { test: [image.py, card.py, studio.py, new.py, small.py] } }
     steps:
       - uses: actions/checkout@v4
       - shell: bash

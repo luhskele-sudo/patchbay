@@ -49,7 +49,7 @@ async def main():
     await p.js('const E=S.pages.image,d=E.doc;d.active=d.layers.find(l=>l.type==="text").id;d.picked.clear();E.panels();return 1'); win32gui.ShowWindow(win(),win32con.SW_MAXIMIZE); win32gui.SetForegroundWindow(win()); time.sleep(1)
     await p.js('document.querySelector('+B+').scrollIntoView({block:"center"});return 1'); time.sleep(.5)
     await p.js('window._m=null;addEventListener("pointermove",e=>{window._m=[e.clientX,e.clientY]},true);return 1'); o=win32gui.ClientToScreen(win(),(0,0)); u.SetCursorPos(o[0]+390,o[1]+300); time.sleep(.2); u.SetCursorPos(o[0]+400,o[1]+300); time.sleep(.4); d=json.loads(await p.js('return JSON.stringify(window._m)')); o=[o[0]+400-d[0],o[1]+300-d[1]]
-    r=json.loads(await p.js('const r=document.querySelector('+B+').getBoundingClientRect();return JSON.stringify([r.left+r.width/2,r.top+r.height/2])')); u.SetCursorPos(int(o[0]+r[0]),int(o[1]+r[1])); time.sleep(.3); u.mouse_event(2,0,0,0,0); time.sleep(.05); u.mouse_event(4,0,0,0,0); time.sleep(3); print('fonts',await p.js('return S.pages.image.fonts.length')); shot('6.png'); quit()
+    r=json.loads(await p.js('const r=document.querySelector('+B+').getBoundingClientRect();return JSON.stringify([r.left+r.width/2,r.top+r.height/2])')); u.SetCursorPos(int(o[0]+r[0]),int(o[1]+r[1])); time.sleep(.3); u.mouse_event(2,0,0,0,0); time.sleep(.05); u.mouse_event(4,0,0,0,0); time.sleep(3); fn=await p.js('return S.pages.image.fonts.length'); ok('fonts listed without asking',fn>20,fn); shot('6.png'); quit()
 try: asyncio.run(asyncio.wait_for(main(),240))
 except Exception: traceback.print_exc(); bad+=1; shot('err.png')
 print('BAD',bad); sys.exit(bad>0)
