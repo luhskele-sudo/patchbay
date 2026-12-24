@@ -50,7 +50,9 @@ export class Trackers {
   blank() { return { q: "", tab: "", era: "", av: "", ql: "", ty: "", have: "", sort: "sheet" }; }
   get mine() { return U().mine || []; }
   get d() { return this.data.get(this.id); }
-  open() { this.draw(true); }
+  open() { this.draw(true); this.tidy(); }
+  /** Saved copies of sheets that were taken off this page are cleared away. */
+  tidy() { clearTimeout(this.ttm); this.ttm = setTimeout(() => { const keep = this.mine.map((a) => a.id); if (this.at === "artist" && this.id) keep.push(this.id); api("tracktidy", { keep }).catch(() => {}); for (const k of this.data.keys()) if (!keep.includes(k)) this.data.delete(k); }, 9000); }
   key(e) {
     if (e.key === "Escape") { if (this.sel) { this.detail(null); return true; } if (this.at !== "home") { this.back(); return true; } return false; }
     if (e.key === "/" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f")) { const i = this.main.querySelector(".seekbox input"); if (i) { i.focus(); i.select(); return true; } }
@@ -80,7 +82,7 @@ export class Trackers {
   }
   artistMenu(e, a) {
     const r = e.clientX ? null : e.target.closest("button").getBoundingClientRect();
-    menu(e.clientX || r.left, e.clientY || r.bottom + 4, [{ label: "Open", icon: "disc-3", run: attempt(() => this.show(a)) }, { label: "Update from the sheet", icon: "refresh-cw", run: attempt(() => this.show(a, true)) }, { label: "Open the spreadsheet", icon: "external-link", run: attempt(() => api("trackweb", { id: a.id })) }, null, { label: "Take off this page", icon: "x", run: attempt(async () => { const was = this.mine; put({ mine: was.filter((x) => x.id !== a.id) }); this.home(); toast(`Removed ${a.name}`, false, { label: "Undo", run: () => { put({ mine: was }); this.home(); } }); }) }]);
+    menu(e.clientX || r.left, e.clientY || r.bottom + 4, [{ label: "Open", icon: "disc-3", run: attempt(() => this.show(a)) }, { label: "Update from the sheet", icon: "refresh-cw", run: attempt(() => this.show(a, true)) }, { label: "Open the spreadsheet", icon: "external-link", run: attempt(() => api("trackweb", { id: a.id })) }, null, { label: "Take off this page", icon: "x", run: attempt(async () => { const was = this.mine; put({ mine: was.filter((x) => x.id !== a.id) }); this.home(); this.tidy(); toast(`Removed ${a.name}`, false, { label: "Undo", run: () => { put({ mine: was }); this.home(); } }); }) }]);
   }
   async hub(refresh) {
     this.at = "hub"; this.detail(null);

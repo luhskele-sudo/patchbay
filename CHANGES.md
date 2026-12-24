@@ -1,5 +1,18 @@
 # What's new in Patchbay
 
+## 2.6.0
+- **Player:** a Folders tab in the Library. Open any folder you've added to see and play just the songs in it, with the folders inside it one click away.
+- **Player:** sort a folder by file name, subfolder, title, artist, album, newest, most played, length or size, and turn the order around. Each folder remembers its own order.
+- **Player:** choose "Keep on the Folders page" to put a folder from deep inside your music right on the first page, or "Go to its folder" on any song to jump there.
+- **Player:** drag songs to reorder a playlist, open M3U, M3U8 and PLS playlist files, and take songs out of the library without deleting them.
+- **Player:** songs you add, move or delete in Windows show up by themselves, and a moved song keeps its likes and playlists.
+- **Appearance:** a new Player page where you can hide any button on the playback bar, any Library tab and any column you don't use.
+- **Fixed:** renaming a song on the Tags page no longer takes it out of your playlists, and undoing a save there reaches the Player too.
+- **Fixed:** Patchbay remembers your place in very long queues, and turning shuffle off after a restart brings the original order back.
+- **Fixed:** opening Patchbay a second time brings the open window forward, so two copies can't overwrite each other's likes.
+- **Fixed:** in full screen with the tucked away sidebar, moving along the left edge brings the cursor back. The playback bar fits in small windows.
+- **Privacy:** Hide folder path also covers the Tags page, and saved copies of trackers you've removed are cleared away.
+
 ## 2.5.0
 - **Right-click menu:** right-click a song, video or picture in Windows and point at Patchbay to play it, edit it, edit its tags, see its spectrum, convert it or read its details. On Windows 11 it's under "Show more options", or hold Shift while you right-click. You can turn it off in Settings.
 - It works with several files at once, and opens them in the Patchbay window you already have.

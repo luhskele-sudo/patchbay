@@ -174,7 +174,7 @@ pub fn dialog(what: &str, title: &str, kinds: &[&str], folder: Option<PathBuf>) 
         let mut d = rfd::FileDialog::new().set_title(title);
         if let Some(w) = crate::window::owner() { d = d.set_parent(&w) }
         let got = if what == "folder" { if let Some(f) = folder { d = d.set_directory(f) } d.pick_folder().map(|p| vec![p]) } else {
-            let set = |k: &str| -> (&str, Vec<&str>) { match k { "audio" => ("Audio", media::AUDIO_EXT.to_vec()), "video" => ("Video", [media::VIDEO_EXT, &["gif"]].concat()), "image" => ("Pictures", media::IMAGE_EXT.to_vec()), _ => ("Songs", tags::EXTS.to_vec()) } };
+            let set = |k: &str| -> (&str, Vec<&str>) { match k { "audio" => ("Audio", media::AUDIO_EXT.to_vec()), "video" => ("Video", [media::VIDEO_EXT, &["gif"]].concat()), "image" => ("Pictures", media::IMAGE_EXT.to_vec()), "playlist" => ("Playlists", vec!["m3u8", "m3u", "pls"]), _ => ("Songs", tags::EXTS.to_vec()) } };
             let t: Vec<_> = kinds.iter().map(|k| set(k)).collect();
             if t.len() > 1 { let mut a: Vec<&str> = t.iter().flat_map(|x| x.1.clone()).collect(); a.sort(); a.dedup(); d = d.add_filter("Media", &a) }
             for (n, e) in &t { d = d.add_filter(*n, e) }

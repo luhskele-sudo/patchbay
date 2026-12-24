@@ -117,6 +117,8 @@ fn shuffle(plan: Vec<(String, String)>) -> Res<(Vec<(String, String)>, HashMap<S
     }
     Ok((done, errs))
 }
+/// The Player's library follows files to their new names.
+fn in_library(done: &[(String, String)]) { crate::library::renamed(&done.iter().filter_map(|(id, old)| Some((old.clone(), sv::raw(id).ok()?.get().path))).collect::<Vec<_>>()) }
 fn rename(b: &Value) -> Res<Value> {
     let (mut plan, mut errs) = (vec![], HashMap::new());
     let rows = at(b, "rows").as_array().cloned().unwrap_or_default();
@@ -127,7 +129,7 @@ fn rename(b: &Value) -> Res<Value> {
         else { plan.push((s(text(r, "id")), parent(&p).join(format!("{stem}{}", dot(&p))).to_string_lossy().into_owned())) }
     }
     let (done, more) = shuffle(plan)?;
-    crate::library::renamed(&done.iter().filter_map(|(id, old)| Some((old.clone(), sv::raw(id).ok()?.get().path))).collect::<Vec<_>>());
+    in_library(&done);
     errs.extend(more);
     { let mut u = UNDO.lock().unwrap(); let b = s(text(b, "batch")); if u.as_ref().map_or(true, |u| u.batch != b) { *u = Some(Undo { batch: b, ..Default::default() }) } u.as_mut().unwrap().names.extend(done) }
     let mut out = vec![];
@@ -137,8 +139,9 @@ fn rename(b: &Value) -> Res<Value> {
 fn undo(b: &Value) -> Res<Value> {
     let u = { let mut g = UNDO.lock().unwrap(); if g.as_ref().map_or(true, |u| u.batch != text(b, "batch")) { say!("There is no save to take back") } g.take().unwrap() };
     let (mut ids, mut bad): (Vec<String>, usize) = (vec![], 0);
-    if !u.names.is_empty() { ids.extend(u.names.iter().map(|x| x.0.clone())); bad += shuffle(u.names)?.1.len() }
+    if !u.names.is_empty() { ids.extend(u.names.iter().map(|x| x.0.clone())); let (done, errs) = shuffle(u.names)?; bad += errs.len(); in_library(&done) }
     for (id, t) in u.tags { if sv::get(&id).and_then(|f| tags::save(&t, &f.get().path)).is_err() { bad += 1 } if !ids.contains(&id) { ids.push(id) } }
+    crate::library::changed(&ids.iter().filter_map(|i| Some(sv::raw(i).ok()?.get().path)).collect::<Vec<_>>());
     Ok(json!({"rows": ids.iter().filter_map(|i| view(i).ok()).map(Value::Object).collect::<Vec<_>>(), "bad": bad}))
 }
 fn write_list(b: &Value) -> Res<Value> {

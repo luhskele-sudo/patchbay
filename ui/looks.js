@@ -2,6 +2,7 @@
 import { S, attempt, btn, check, field, h, icon, iconBtn, segmented, slider, toast } from "./core.js";
 import { BACKDROPS } from "./backdrop.js";
 import { drawNav, fits, GROUPS, NAVS, tabs } from "./nav.js";
+import { PARTS, hiddenParts, hidePart } from "./listen.js";
 import { level, move, relight, still } from "./motion.js";
 import { current, find, hex, keep, look, mine, own, paint, THEMES, wear } from "./themes.js";
 
@@ -31,7 +32,7 @@ S.openLooks = (p) => {
   show(part);
 };
 let seg;
-const el0 = () => (seg = segmented(part, [["theme", "Theme"], ["back", "Background"], ["nav", "Sidebar"]], show, "What to change"));
+const el0 = () => (seg = segmented(part, [["theme", "Theme"], ["back", "Background"], ["nav", "Sidebar"], ["bits", "Player"]], show, "What to change"));
 function close() {
   const e = el; el = null;
   document.querySelector(".looksb")?.setAttribute("aria-pressed", "false");
@@ -42,7 +43,7 @@ addEventListener("keydown", (e) => { if (e.key === "Escape" && el && !document.q
 
 function show(p) {
   part = p; seg.set(p);
-  body.replaceChildren(...{ theme, back, nav }[p]().filter(Boolean)); body.scrollTop = 0;
+  body.replaceChildren(...{ theme, back, nav, bits }[p]().filter(Boolean)); body.scrollTop = 0;
 }
 const part2 = (t, ...k) => h("section", { class: "ls" }, t && h("h3", {}, t), ...k);
 
@@ -114,4 +115,12 @@ function nav() {
   return [part2("Style", tiles),
     part2("Logo", check("Show the Patchbay logo", look("logo", true), (v) => { keep({ logo: v }); fits(); }, "The icon and name at the start of the sidebar or top bar. Islands and Dock never show it")),
     part2("Pages", h("p", { class: "dim small" }, "Drag to reorder. Switch off the ones you don't use."), list, h("div", { class: "row" }, btn("Put it back", "undo-2", () => { keep({ order: [], off: [] }); drawNav(); rows(); }, "ghost")))];
+}
+
+// ---- the parts of the Player
+function bits() {
+  const off = new Set(hiddenParts());
+  return [h("p", { class: "dim small" }, "Switch off anything you don't use. Keyboard shortcuts keep working."),
+    ...Object.entries(PARTS).map(([g, [name, list]]) => part2(name, list.map(([k, l]) => check(l, !off.has(`${g}.${k}`), (v) => hidePart(`${g}.${k}`, !v))))),
+    h("div", { class: "row" }, btn("Show everything", "undo-2", () => { for (const k of hiddenParts()) hidePart(k, false); show("bits"); }, "ghost"))];
 }

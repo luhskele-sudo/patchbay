@@ -40,7 +40,9 @@ fn main() {
     let files: Vec<String> = args.iter().filter(|a| std::path::Path::new(a).exists()).map(|a| std::path::absolute(a).map_or(a.clone(), |p| p.to_string_lossy().into_owned())).collect();
     // --open=tags, from the right-click menu, uses the window that is already there
     let tab = args.iter().find_map(|a| a.strip_prefix("--open="));
-    if let Some(t) = tab { if desk::pass_on(t, &files) { return } }
+    // and so does a plain second start: two at once would write over each other's likes and playlists
+    let own = args.iter().any(|a| a == "--no-window" || a == "--browser");
+    if !own && desk::pass_on(tab.unwrap_or("convert"), &files) { return }
     desk::put(tab.unwrap_or("convert"), files, tab.is_some());
     update::tidy();
     #[cfg(windows)]

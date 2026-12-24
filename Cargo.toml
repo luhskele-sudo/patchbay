@@ -1,6 +1,6 @@
 [package]
 name = "patchbay"
-version = "2.5.0"
+version = "2.6.0"
 edition = "2021"
 description = "Convert, edit, tag and inspect music, video and pictures"
 
@@ -33,6 +33,7 @@ sha2 = "0.10"
 getrandom = "0.3"
 html-escape = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+notify = "8"
 
 [target.'cfg(windows)'.dependencies]
 wry = { version = "0.58", default-features = false, features = ["os-webview"] }

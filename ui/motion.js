@@ -88,6 +88,8 @@ export function aimLens(b, jump) {
   }
   lens.hidden = !b || !b.offsetWidth;
   if (lens.hidden) { lensAt = null; return; }
+  const seen = b.closest(".tabs")?.getBoundingClientRect(), v = b.getBoundingClientRect(), mx = v.left + v.width / 2, my = v.top + v.height / 2;
+  lens.style.opacity = !seen || (mx >= seen.left && mx <= seen.right && my >= seen.top && my <= seen.bottom) ? "" : 0;   // scrolled out of sight
   const a = rail.getBoundingClientRect(), r = b.getBoundingClientRect(), x = r.left - a.left + rail.scrollLeft - rail.clientLeft, y = r.top - a.top + rail.scrollTop - rail.clientTop, from = lensAt;
   lensAt = [x, y];
   const at = (p, s = "") => `translate(${p[0]}px,${p[1]}px)${s}`;

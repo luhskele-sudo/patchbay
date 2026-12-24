@@ -16,6 +16,8 @@ const LABEL = {
 };
 const name = (k) => LABEL[k] || k.toUpperCase();
 const INFO = { cover: "Cover", stem: "File name", ext: "Type", dir: "Folder", length: "Length", codec: "Codec", bitrate: "Bitrate", rate: "Sample rate", size: "Size", mtime: "Modified", tagtype: "Tag type" };
+/** A folder as it may be shown: Details has a switch that hides it. */
+const place = (r) => (S.settings.ui?.details?.hideFolder && r.dir ? "Hidden" : r.dir);
 const COLS = { cover: 62, stem: 230, title: 200, artist: 170, album: 170, albumartist: 150, track: 66, disc: 62, date: 66, genre: 110, advisory: 92, length: 70, codec: 80, bitrate: 84, dir: 220 };
 const DEFAULT = ["cover", "stem", "title", "artist", "album", "track", "date", "genre", "advisory", "length", "codec"];
 const GENRES = "Alternative,Ambient,Blues,Children's Music,Christian,Classical,Comedy,Country,Dance,Drum & Bass,Dubstep,Electronic,Folk,Funk,Gospel,Hip-Hop/Rap,Holiday,House,Indie,J-Pop,Jazz,K-Pop,Latin,Lo-Fi,Metal,New Age,Opera,Pop,Punk,R&B/Soul,Reggae,Rock,Singer/Songwriter,Soundtrack,Techno,Trance,Trap,Vocal,World".split(",");
@@ -177,7 +179,7 @@ export class Tags {
     if (k === "rate") return r.rate ? `${r.rate / 1000} kHz` : "";
     if (k === "size") return bytes(r.size);
     if (k === "mtime") return new Date(r.mtime * 1000).toLocaleDateString();
-    if (k === "dir") return r.copy ? "Dragged in (copy)" : r.dir;
+    if (k === "dir") return r.copy ? "Dragged in (copy)" : place(r);
     if (k in INFO && k !== "stem") return String(r[k] ?? "");
     if (k === "compilation") return this.get(r, k) ? "Yes" : "";
     return this.get(r, k).split(SEP).join("; ").replace(/\n/g, " ");
@@ -331,7 +333,7 @@ export class Tags {
       panel("More", open[1] ?? false, h("div", { class: "two" }, mk("bpm"), mk("initialkey"), mk("grouping"), pickOne("compilation", [["", "No"], ["1", "Yes"]], "Compilation"), mk("isrc"), mk("publisher")), mk("copyright"), mk("lyrics", "textarea")),
       panel("Sort order", open[2] ?? false, mk("titlesort"), mk("artistsort"), mk("albumsort"), mk("albumartistsort")),
       panel("Every other tag", open[3] ?? false, this.oth, btn("Add a tag", "plus", () => this.addField())),
-      panel("File", open[4] ?? false, one && mk("stem"), h("div", { class: "small dim", style: { "user-select": "text", "overflow-wrap": "anywhere" } }, one ? [`${one.ext.toUpperCase()}, ${one.codec}, ${one.bitrate} kbps, ${one.rate / 1000} kHz, ${clock(one.length, 0)}, ${bytes(one.size)}, ${one.tagtype} tags`, h("br"), one.dir] : `${p.length} songs, ${clock(len, 0)}, ${bytes(p.reduce((a, r) => a + r.size, 0))}`),
+      panel("File", open[4] ?? false, one && mk("stem"), h("div", { class: "small dim", style: { "user-select": "text", "overflow-wrap": "anywhere" } }, one ? [`${one.ext.toUpperCase()}, ${one.codec}, ${one.bitrate} kbps, ${one.rate / 1000} kHz, ${clock(one.length, 0)}, ${bytes(one.size)}, ${one.tagtype} tags`, h("br"), place(one)] : `${p.length} songs, ${clock(len, 0)}, ${bytes(p.reduce((a, r) => a + r.size, 0))}`),
         h("div", { class: "row wrap" }, one && btn("Play", "play", attempt(() => this.play(one))), one && btn("Edit the sound", "audio-lines", attempt(async () => { if (this.dirty().includes(one)) throw new Error("Save this song's tags first, so the edited version gets them"); const f = await api("tagplay", { id: one.id }); go("audio"); await S.pages.audio.load(f); })), p.length < 3 && btn(p.length === 2 ? "Compare in Spectrum" : "Spectrum", "chart-spline", attempt(async () => { const f = []; for (const r of p) f.push(await api("tagplay", { id: r.id })); go("spectrum"); await S.pages.spectrum.accept(f); })), btn("Details", "scan-search", attempt(async () => { const f = []; for (const r of p.slice(0, 20)) f.push(await api("tagplay", { id: r.id })); go("details"); await S.pages.details.accept(f); })), btn("Convert", "arrow-left-right", attempt(async () => { const f = []; for (const r of p) f.push(await api("tagplay", { id: r.id })); go("convert"); await S.pages.convert.accept(f); })))),
     ];
     this.binds.forEach((b) => b());

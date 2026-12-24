@@ -28,7 +28,7 @@ export function drawNav() {
   for (const t of list) { if (runs.at(-1)?.g === t.g) runs.at(-1).list.push(t); else runs.push({ g: t.g, list: [t] }); }
   rail.replaceChildren(
     h("div", { class: "brand" }, h("img", { src: "/ui/icon.svg", alt: "" }), h("span", {}, "Patchbay"), h("button", { type: "button", class: "fold", title: "Show or hide the names (Ctrl+B)", "aria-label": "Show or hide the names", onclick: () => fold() }, icon("panel-left"))),
-    h("div", { class: "tabs" }, runs.map((r) => h("div", { class: "ng" }, h("b", { class: "gl" }, GROUPS[r.g]), r.list.map(one)))),
+    h("div", { class: "tabs", onscroll: () => aimLens(rail.querySelector("[aria-current=page]"), true) }, runs.map((r) => h("div", { class: "ng" }, h("b", { class: "gl" }, GROUPS[r.g]), r.list.map(one)))),
     h("div", { class: "gap" }), mini,
     h("div", { class: "ends" },
       S.update && h("button", { type: "button", title: S.update.ready ? "Restart to finish updating" : `Update to Patchbay ${S.update.newest}`, class: "updb", style: { "--t": "var(--good)" }, onclick: () => S.openUpdate() }, icon("arrow-down-to-line"), h("span", {}, "Update")),
@@ -37,8 +37,15 @@ export function drawNav() {
     ...(lens ? [lens] : []));
   const cur = rail.querySelector(`button[data-tab="${S.tab}"]`);
   cur?.setAttribute("aria-current", "page");
+  room.disconnect(); room.observe(rail.querySelector(".tabs"));
   fits();
 }
+/** The mini player coming or going changes how many buttons fit, so keep the open page's button in view. */
+const room = new ResizeObserver(() => {
+  const b = document.querySelector(".rail [aria-current=page]");
+  b?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  aimLens(b, true);
+});
 /** The top bar gives up space in steps, only when something would be covered: first the mini player keeps just its cover, then names go. */
 function squeeze() {
   const b = document.body, rail = document.querySelector(".rail"), row = rail.querySelector(".tabs");

@@ -408,6 +408,7 @@ export function go(tab) {
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.dataset.tab === tab));
   let now = null;
   document.querySelectorAll(".rail button[data-tab]").forEach((b) => (b.dataset.tab === tab ? (now = b).setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  now?.scrollIntoView({ block: "nearest", inline: "nearest" });   // a short window can't show every page's button
   aimLens(now);
   showLight(tab);
   S.pages[tab]?.enter?.();

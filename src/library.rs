@@ -1,11 +1,11 @@
 //! The Player's library: which folders to look in, what was found there, and the marks people leave on songs.
-use crate::{env::*, finder, images, jobs::hub, say, server as sv, tags, util::*};
+use crate::{env::*, finder, images, jobs::hub, media::re, say, server as sv, tags, util::*};
 use serde_json::{json, Map, Value};
 use sha1::Digest;
-use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Mutex, OnceLock, RwLock}, time::UNIX_EPOCH};
+use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Mutex, OnceLock, RwLock}, time::{Duration, Instant, UNIX_EPOCH}};
 
 #[derive(Default)]
-struct Lib { folders: Vec<String>, extra: Vec<String>, songs: HashMap<String, Song>, marks: Value }
+struct Lib { folders: Vec<String>, extra: Vec<String>, skip: Vec<String>, songs: HashMap<String, Song>, marks: Value }
 #[derive(Clone, Default)]
 struct Song { path: String, mt: f64, size: u64, added: f64, row: Value, loose: bool }
 
@@ -17,7 +17,7 @@ fn lib() -> &'static RwLock<Lib> {
         let list = |k: &str| at(&v, k).as_array().map_or(vec![], |a| a.iter().map(plain).collect());
         let mut songs = HashMap::new();
         for x in at(&v, "songs").as_array().map_or(&[][..], |a| a) { songs.insert(key(text(x, "path")), Song { path: s(text(x, "path")), mt: num(x, "mt", 0.0), size: num(x, "size", 0.0) as u64, added: num(x, "added", 0.0), row: at(x, "row").clone(), loose: false }); }
-        RwLock::new(Lib { folders: list("folders"), extra: list("extra"), songs, marks: if marks.is_object() { marks } else { json!({}) } })
+        RwLock::new(Lib { folders: list("folders"), extra: list("extra"), skip: list("skip"), songs, marks: if marks.is_object() { marks } else { json!({}) } })
     })
 }
 fn same(p: &str) -> String { if cfg!(windows) { p.replace('/', "\\").to_lowercase() } else { s(p) } }
@@ -26,7 +26,7 @@ fn put(f: &str, v: &Value) { let (a, b) = (data().join(f), data().join(format!("
 fn save() {
     let l = lib().read().unwrap();
     let songs: Vec<Value> = l.songs.values().filter(|x| !x.loose).map(|x| json!({"path": x.path, "mt": x.mt, "size": x.size, "added": x.added, "row": x.row})).collect();
-    put("library.json", &json!({"folders": l.folders, "extra": l.extra, "songs": songs}));
+    put("library.json", &json!({"folders": l.folders, "extra": l.extra, "skip": l.skip, "songs": songs}));
 }
 fn stamp(p: &str) -> Option<(f64, u64)> { let m = fs::metadata(p).ok()?; m.is_file().then(|| (m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64()), m.len())) }
 /// Songs only: videos that happen to carry tags stay out.
@@ -56,6 +56,7 @@ fn view(id: &str, x: &Song, marks: &Value) -> Value {
     o.insert(s("dir"), json!(p.parent().map_or(s(""), |d| d.to_string_lossy().into_owned())));
     o.insert(s("ad"), json!(x.added as u64));
     o.insert(s("sz"), json!(x.size));
+    o.insert(s("mt"), json!(x.mt as u64));
     if x.loose { o.insert(s("loose"), json!(true)); }
     if on(at(marks, "likes"), id) { o.insert(s("k"), json!(true)); }
     for (a, b) in [("plays", "p"), ("last", "lp"), ("nudge", "nu")] { if let Some(v) = float(at(at(marks, a), id)) { o.insert(s(b), json!(v)); } }
@@ -70,25 +71,63 @@ fn walk(d: &Path, o: &mut Vec<String>, deep: usize) {
 }
 static RUN: AtomicBool = AtomicBool::new(false);
 static MORE: AtomicBool = AtomicBool::new(false);
+static LOUD: AtomicBool = AtomicBool::new(false);
 /// Look through the folders for anything new, changed or gone. Unchanged files are not opened again.
-pub fn scan() {
+pub fn scan() { LOUD.store(true, SeqCst); quiet_scan() }
+/// The same, but the window only hears about it when something was different.
+fn quiet_scan() {
     if RUN.swap(true, SeqCst) { MORE.store(true, SeqCst); return }
     std::thread::spawn(|| {
+        let mut news = false;
         loop {
             MORE.store(false, SeqCst);
-            let _ = std::panic::catch_unwind(look);
+            news |= std::panic::catch_unwind(look).unwrap_or(true);
             if !MORE.load(SeqCst) { break }
         }
         RUN.store(false, SeqCst);
-        hub().send(json!({"type": "library", "ready": true}));
+        if LOUD.swap(false, SeqCst) || news { hub().send(json!({"type": "library", "ready": true})) }
     });
 }
-fn look() {
-    let (folders, extra) = { let l = lib().read().unwrap(); (l.folders.clone(), l.extra.clone()) };
+/// Notice files that come, go or change in the library's folders while Patchbay is open.
+fn watch() {
+    use notify::{EventKind, RecursiveMode, Watcher};
+    static EYES: Mutex<Option<notify::RecommendedWatcher>> = Mutex::new(None);
+    let folders = lib().read().unwrap().folders.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let Ok(mut w) = notify::recommended_watcher(move |e: notify::Result<notify::Event>| { if e.map_or(true, |e| !matches!(e.kind, EventKind::Access(_))) { let _ = tx.send(()); } }) else { return };
+    for f in folders { let _ = w.watch(Path::new(&f), RecursiveMode::Recursive); }
+    *EYES.lock().unwrap() = Some(w);                 // the one before stops here, and its thread with it
+    std::thread::spawn(move || while rx.recv().is_ok() {
+        // files usually arrive in bunches, and a big one takes a while to copy
+        let from = Instant::now();
+        while from.elapsed() < Duration::from_secs(12) && rx.recv_timeout(Duration::from_millis(1500)).is_ok() {}
+        while rx.try_recv().is_ok() {}
+        quiet_scan();
+    });
+}
+/// Songs that go by another id now, because their file was renamed or moved: their marks and playlists come along.
+fn rename_ids(l: &mut Lib, moved: &HashMap<String, String>) {
+    for k in ["likes", "plays", "last", "nudge"] {
+        let Some(m) = l.marks.get_mut(k).and_then(|m| m.as_object_mut()) else { continue };
+        let held: Vec<_> = moved.iter().filter_map(|(a, b)| m.remove(a).map(|v| (b.clone(), v))).collect();
+        for (b, v) in held { m.insert(b, v); }
+    }
+    for p in l.marks.get_mut("lists").and_then(|x| x.as_array_mut()).into_iter().flatten() {
+        let Some(ids) = p.get_mut("songs").and_then(|x| x.as_array_mut()) else { continue };
+        let mut seen = HashSet::new();
+        *ids = std::mem::take(ids).into_iter().map(|i| moved.get(i.as_str().unwrap_or("")).map_or(i, |n| json!(n))).filter(|i| seen.insert(plain(i))).collect();
+    }
+    put("library-marks.json", &l.marks);
+}
+fn tell_moved(moved: &HashMap<String, String>) { if !moved.is_empty() { hub().send(json!({"type": "moved", "ids": moved})) } }
+/// True when something was different.
+fn look() -> bool {
+    let (folders, extra, skip) = { let l = lib().read().unwrap(); (l.folders.clone(), l.extra.clone(), l.skip.iter().map(|p| same(p)).collect::<HashSet<_>>()) };
     let mut found = vec![];
     let there: Vec<String> = folders.iter().filter(|f| Path::new(f).is_dir()).cloned().collect();
     for f in &there { walk(Path::new(f), &mut found, 0) }
     found.extend(extra.iter().filter(|p| Path::new(p).is_file()).cloned());
+    found.retain(|p| !skip.contains(&same(p)));
     let mut seen = HashSet::new();
     let mut todo = vec![];
     {
@@ -112,10 +151,27 @@ fn look() {
     let away: Vec<String> = folders.iter().filter(|f| !there.contains(f)).map(|f| same(f)).collect();
     let mut l = lib().write().unwrap();
     let n = l.songs.len();
-    l.songs.retain(|id, x| x.loose || seen.contains(id) || away.iter().any(|a| same(&x.path).starts_with(a.as_str())));
+    let gone: Vec<String> = l.songs.iter().filter(|(id, x)| !(x.loose || seen.contains(*id) || away.iter().any(|a| Path::new(&same(&x.path)).starts_with(a)))).map(|(id, _)| id.clone()).collect();
+    // a file with the same size and time somewhere else is the same song, moved
+    let mut moved = HashMap::new();
+    if !gone.is_empty() {
+        let mut spot: HashMap<(u64, i64), Vec<(String, String)>> = HashMap::new();
+        for (id, x) in l.songs.iter().filter(|(id, x)| seen.contains(*id) && !x.loose) { spot.entry((x.size, x.mt as i64)).or_default().push((id.clone(), name_of(&x.path).to_lowercase())) }
+        for g in &gone {
+            let x = l.songs[g].clone();
+            let Some(near) = spot.get(&(x.size, x.mt as i64)) else { continue };
+            let name = name_of(&x.path).to_lowercase();
+            let to = near.iter().find(|n| n.1 == name).or(if near.len() == 1 { near.first() } else { None });
+            if let Some(t) = to { if let Some(y) = l.songs.get_mut(&t.0) { y.added = y.added.min(x.added) } moved.insert(g.clone(), t.0.clone()); }
+        }
+        for g in &gone { l.songs.remove(g); }
+        if !moved.is_empty() { rename_ids(&mut l, &moved) }
+    }
     let changed = total > 0 || l.songs.len() != n;
     drop(l);
+    tell_moved(&moved);
     if changed { save() }
+    changed
 }
 /// Songs changed by the Tags page are read again straight away.
 pub fn changed(paths: &[String]) {
@@ -128,18 +184,19 @@ pub fn changed(paths: &[String]) {
     if hit { save(); hub().send(json!({"type": "library", "ready": true})) }
 }
 pub fn renamed(pairs: &[(String, String)]) {
-    let mut hit = false;
-    {
+    let mut moved = HashMap::new();
+    let hit = {
         let mut l = lib().write().unwrap();
-        for (a, b) in pairs {
-            let (x, y) = (key(a), key(b));
-            let Some(mut g) = l.songs.remove(&x) else { continue };
-            g.path = b.clone(); l.songs.insert(y.clone(), g); hit = true;
+        // all are taken out first, because two songs may be trading names
+        let held: Vec<_> = pairs.iter().filter_map(|(a, b)| l.songs.remove(&key(a)).map(|g| (a, b, g))).collect();
+        for (a, b, mut g) in held {
+            g.path = b.clone(); l.songs.insert(key(b), g); moved.insert(key(a), key(b));
             if let Some(e) = l.extra.iter_mut().find(|e| same(e) == same(a)) { *e = b.clone() }
-            for k in ["likes", "plays", "last", "nudge"] { if let Some(m) = l.marks.get_mut(k).and_then(|m| m.as_object_mut()) { if let Some(v) = m.remove(&x) { m.insert(y.clone(), v); } } }
         }
-        if hit { put("library-marks.json", &l.marks) }
-    }
+        if !moved.is_empty() { rename_ids(&mut l, &moved) }
+        !moved.is_empty()
+    };
+    tell_moved(&moved);
     if hit { save(); hub().send(json!({"type": "library", "ready": true})) }
 }
 /// Add one finished file, such as a grabbed song.
@@ -149,6 +206,7 @@ pub fn add_file(p: &str) -> Option<String> {
     {
         let mut l = lib().write().unwrap();
         let inside = l.folders.iter().any(|f| Path::new(&same(p)).starts_with(same(f)));
+        l.skip.retain(|e| same(e) != same(p));
         if !inside && !l.extra.iter().any(|e| same(e) == same(p)) { l.extra.push(s(p)) }
         l.songs.insert(id.clone(), Song { path: s(p), mt, size, added: now(), row: read(p), loose: false });
     }
@@ -162,21 +220,57 @@ fn everything() -> Value {
     let l = lib().read().unwrap();
     let mut v: Vec<(&String, &Song)> = l.songs.iter().collect();
     v.sort_by(|a, b| a.1.path.cmp(&b.1.path));
-    json!({"folders": l.folders.iter().map(|f| json!({"path": f, "ok": Path::new(f).is_dir()})).collect::<Vec<_>>(), "songs": v.into_iter().map(|(k, x)| view(k, x, &l.marks)).collect::<Vec<_>>(), "lists": at(&l.marks, "lists"), "busy": RUN.load(SeqCst)})
+    json!({"folders": l.folders.iter().map(|f| json!({"path": f, "ok": Path::new(f).is_dir()})).collect::<Vec<_>>(), "songs": v.into_iter().map(|(k, x)| view(k, x, &l.marks)).collect::<Vec<_>>(), "lists": at(&l.marks, "lists"), "skipped": l.skip.len(), "busy": RUN.load(SeqCst)})
 }
 pub fn handle(name: &str, b: &Value) -> Res<Value> {
     let id = text(b, "id");
+    let ids: Vec<String> = at(b, "ids").as_array().map_or(vec![], |a| a.iter().map(plain).collect());
     let mark = |k: &str, id: &str, v: Value| { let mut l = lib().write().unwrap(); if !at(&l.marks, k).is_object() { l.marks[k] = json!({}) } if v.is_null() { l.marks[k].as_object_mut().unwrap().remove(id); } else { l.marks[k][id] = v } put("library-marks.json", &l.marks) };
     Ok(match name {
-        "library" => { static ONCE: AtomicBool = AtomicBool::new(false); if !ONCE.swap(true, SeqCst) && !(lib().read().unwrap().folders.is_empty() && lib().read().unwrap().extra.is_empty()) { scan() } everything() }
+        "library" => { static ONCE: AtomicBool = AtomicBool::new(false); if !ONCE.swap(true, SeqCst) && !(lib().read().unwrap().folders.is_empty() && lib().read().unwrap().extra.is_empty()) { scan(); std::thread::spawn(watch); } everything() }
         "libadd" => {
             let got = if on(b, "path") { vec![s(text(b, "path"))] } else { sv::dialog("folder", "Add a folder to your library", &[], None)? };
             { let mut l = lib().write().unwrap(); for p in got { if Path::new(&p).is_dir() && !l.folders.iter().any(|f| Path::new(&same(&p)).starts_with(same(f))) { l.folders.retain(|f| !Path::new(&same(f)).starts_with(same(&p))); l.folders.push(p) } } }
-            save(); scan(); everything()
+            save(); scan(); std::thread::spawn(watch); everything()
         }
-        "libdrop" => { { let mut l = lib().write().unwrap(); let p = text(b, "path"); l.folders.retain(|f| f != p); let keep = l.folders.clone(); let extra: Vec<String> = l.extra.iter().map(|e| same(e)).collect(); l.songs.retain(|_, x| x.loose || extra.contains(&same(&x.path)) || keep.iter().any(|f| Path::new(&same(&x.path)).starts_with(same(f)))); } save(); everything() }
+        "libdrop" => { { let mut l = lib().write().unwrap(); let p = text(b, "path"); l.folders.retain(|f| f != p); let keep = l.folders.clone(); let extra: Vec<String> = l.extra.iter().map(|e| same(e)).collect(); l.songs.retain(|_, x| x.loose || extra.contains(&same(&x.path)) || keep.iter().any(|f| Path::new(&same(&x.path)).starts_with(same(f)))); } save(); std::thread::spawn(watch); everything() }
         "libscan" => { scan(); json!({}) }
-        "libforget" => { let p = lib().read().unwrap().songs.get(id).map(|x| x.path.clone()).unwrap_or_default(); { let mut l = lib().write().unwrap(); l.extra.retain(|e| same(e) != same(&p)); l.songs.remove(id); } save(); json!({}) }
+        // taken off the list and left out of later scans; likes and playlists wait in case it comes back
+        "libforget" => { { let mut l = lib().write().unwrap(); for i in ids { if let Some(x) = l.songs.remove(&i) { l.extra.retain(|e| same(e) != same(&x.path)); if !x.loose { l.skip.push(x.path) } } } } save(); hub().send(json!({"type": "library", "ready": true})); json!({}) }
+        "libreturn" => {                               // some songs by where they were, or all of them
+            let back: Vec<String> = { let mut l = lib().write().unwrap(); let want: HashSet<String> = ids.into_iter().collect(); let (b, k): (Vec<_>, Vec<_>) = std::mem::take(&mut l.skip).into_iter().partition(|p| want.is_empty() || want.contains(&key(p))); l.skip = k;
+                for p in &b { if !l.folders.iter().any(|f| Path::new(&same(p)).starts_with(same(f))) { l.extra.push(p.clone()) } } b };
+            save(); scan(); json!({"count": back.len()})
+        }
+        "libimport" => {
+            let got = if on(b, "path") { vec![s(text(b, "path"))] } else { sv::dialog("files", "Open a playlist file", &["playlist"], None)? };
+            let Some(f) = got.first() else { return Ok(json!({"name": ""})) };
+            let (d, home) = (fs::read(f)?, Path::new(f).parent().map_or(PathBuf::new(), |p| p.to_path_buf()));
+            let (mut out, mut lost, mut fresh, mut seen) = (vec![], vec![], false, HashSet::new());
+            let names: HashMap<String, Vec<String>> = { let l = lib().read().unwrap(); let mut m: HashMap<String, Vec<String>> = HashMap::new(); for (i, x) in l.songs.iter().filter(|x| !x.1.loose) { m.entry(name_of(&x.path).to_lowercase()).or_default().push(i.clone()) } m };
+            for line in words_of(&d).lines() {
+                let t = line.trim();
+                let t = if ext_of(f) == "pls" { match t.split_once('=') { Some((k, v)) if k.to_lowercase().starts_with("file") => v.trim(), _ => continue } } else { t };
+                if t.is_empty() || t.starts_with('#') || re!(r"(?i)^(https?|rtsp|mms):").is_match(t) { continue }
+                let t = match t.strip_prefix("file:///") { Some(u) => { let u = finder::unquote(u); if cfg!(windows) { u } else { format!("/{u}") } } None => s(t) };
+                let t = if cfg!(windows) { t.replace('/', "\\") } else { t.replace('\\', "/") };
+                let p = std::path::absolute(home.join(&t)).unwrap_or_default().components().fold(PathBuf::new(), |mut p, c| { if c == std::path::Component::ParentDir { p.pop(); } else { p.push(c) } p }).to_string_lossy().into_owned();
+                let id = key(&p);
+                let has = lib().read().unwrap().songs.get(&id).map_or(false, |x| !x.loose);
+                let id = if has { Some(id) } else if plays(&p) && Path::new(&p).is_file() {
+                    let (mt, size) = stamp(&p).unwrap_or_default();
+                    let row = read(&p);
+                    let mut l = lib().write().unwrap();
+                    l.skip.retain(|e| same(e) != same(&p));
+                    if !l.folders.iter().any(|f| Path::new(&same(&p)).starts_with(same(f))) { l.extra.push(p.clone()) }
+                    l.songs.insert(id.clone(), Song { path: p.clone(), mt, size, added: now(), row, loose: false }); fresh = true;
+                    Some(id)
+                } else { names.get(&name_of(&p).to_lowercase()).filter(|v| v.len() == 1).map(|v| v[0].clone()) };      // moved since the list was made
+                match id { Some(i) => if seen.insert(i.clone()) { out.push(i) }, None => lost.push(name_of(&p)) }
+            }
+            if fresh { save(); hub().send(json!({"type": "library", "ready": true})) }
+            json!({"name": stem_of(f), "ids": out, "lost": lost})
+        }
         "liblike" => { mark("likes", id, if on(b, "on") { json!(true) } else { Value::Null }); json!({}) }
         "libplayed" => { let n = float(at(at(&lib().read().unwrap().marks, "plays"), id)).unwrap_or(0.0); mark("plays", id, json!(n as u64 + 1)); mark("last", id, json!(now() as u64)); json!({}) }
         "libnudge" => { let v = num(b, "by", 0.0); mark("nudge", id, if v == 0.0 { Value::Null } else { json!(v) }); json!({}) }

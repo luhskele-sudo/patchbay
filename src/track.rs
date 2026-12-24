@@ -410,7 +410,19 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
                 _ => shown(load(id)?),
             }
         }
-        "trackdrop" => { let id = text(b, "id"); valid(id)?; let _ = fs::remove_file(dir().join(format!("{id}.json"))); json!({}) }
+        "tracktidy" => {                               // forget the sheets and pictures of artists no longer followed
+            let keep: Vec<String> = at(b, "keep").as_array().map_or(vec![], |a| a.iter().map(plain).collect());
+            let (mut gone, mut kept) = (0, s(""));
+            for f in fs::read_dir(dir()).map_or(vec![], |r| r.flatten().collect()) {
+                let n = f.file_name().to_string_lossy().into_owned();
+                let Some(id) = n.strip_suffix(".json").filter(|n| !["hub", "faces"].contains(n)) else { continue };
+                if keep.iter().any(|k| k == id) { kept += &fs::read_to_string(f.path()).unwrap_or_default() } else if fs::remove_file(f.path()).is_ok() { gone += 1 }
+            }
+            // faces belong to artist names, so they are kept
+            for v in read("faces.json").iter().flat_map(|v| v.as_object().into_iter().flatten()) { if let Some(i) = hold(&plain(v.1)) { kept += &i } }
+            if gone > 0 { for f in fs::read_dir(dir().join("pics")).map_or(vec![], |r| r.flatten().collect()) { let n = f.file_name().to_string_lossy().into_owned(); if n.strip_suffix(".jpg").map_or(false, |i| !kept.contains(i)) { let _ = fs::remove_file(f.path()); } } }
+            json!({"count": gone})
+        }
         "trackface" => {
             let n = text(b, "name");
             static ONE: Mutex<()> = Mutex::new(()); let _g = ONE.lock().unwrap_or_else(|e| e.into_inner());

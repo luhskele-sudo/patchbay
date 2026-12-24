@@ -13,13 +13,23 @@ const tell = (what) => ears.forEach((f) => f(what));
 export async function loadLibrary() {
   const r = await api("library"), loose = [...lib.songs.values()].filter((x) => x.loose);
   lib.songs = new Map(r.songs.map((x) => [x.id, x])); for (const x of loose) if (!lib.songs.has(x.id)) lib.songs.set(x.id, x);
-  Object.assign(lib, { folders: r.folders, lists: Array.isArray(r.lists) ? r.lists : [], busy: r.busy, loaded: true });
+  Object.assign(lib, { folders: r.folders, skipped: r.skipped || 0, lists: Array.isArray(r.lists) ? r.lists : [], busy: r.busy, loaded: true });
   if (!r.busy) lib.scan = null;
   tell("library");
 }
 let again;
 onNews("library", (m) => {
   if (m.ready) { lib.scan = null; clearTimeout(again); again = setTimeout(() => loadLibrary().catch(() => {}), 120); } else { lib.scan = m; tell("scan"); }
+});
+// files that were renamed or moved have new ids; whatever pointed at the old ones follows
+onNews("moved", ({ ids }) => {
+  const to = (l) => l && [...new Set(l.map((i) => ids[i] || i))];
+  for (const [a, b] of Object.entries(ids)) { const x = lib.songs.get(a); if (x) { lib.songs.delete(a); lib.songs.set(b, { ...x, id: b }); } }
+  for (const p of lib.lists) p.songs = to(p.songs);
+  music.queue = music.queue.map((i) => ids[i] || i); music.plain = to(music.plain) || null;
+  if (ids[music.loadedId]) music.loadedId = ids[music.loadedId];
+  music.decks?.forEach((d) => { if (ids[d.id]) d.id = ids[d.id]; });
+  tell("library"); tell("queue"); music.keep();
 });
 export const saveLists = () => { api("liblists", { lists: lib.lists }).catch(() => {}); tell("library"); };
 export async function like(x) { x.k = !x.k; tell("like"); await api("liblike", { id: x.id, on: x.k }); }
@@ -86,6 +96,16 @@ class Music {
   remove(k) {
     if (k === this.at) { if (this.queue.length === 1) return this.clear(); const was = this.playing; this.queue.splice(k, 1); if (this.at >= this.queue.length) this.at = 0; this.resume = 0; this.load(was); } else { this.queue.splice(k, 1); if (k < this.at) this.at--; }
     this.ready = null; this.keep(); tell("queue");
+  }
+  /** Take songs out wherever they are, such as when they leave the library. */
+  drop(ids) {
+    const s = new Set(ids), cur = this.queue[this.at], hit = s.has(cur), next = hit && this.queue.slice(this.at + 1).find((i) => !s.has(i));
+    if (!this.queue.some((i) => s.has(i))) return;
+    const was = this.playing, q = this.queue.filter((i) => !s.has(i)); this.plain = this.plain?.filter((i) => !s.has(i)) || null;
+    if (!q.length) return this.clear();
+    this.queue = q; this.at = Math.max(0, q.indexOf(hit ? next : cur)); this.ready = null;
+    if (hit) { this.resume = 0; this.load(was); }
+    this.keep(); tell("queue");
   }
   move(a, b) { const [x] = this.queue.splice(a, 1); this.queue.splice(b, 0, x); if (a === this.at) this.at = b; else if (a < this.at && b >= this.at) this.at--; else if (a > this.at && b <= this.at) this.at++; this.ready = null; this.keep(); tell("queue"); }
   clear() { this.pause(); this.queue = []; this.at = -1; this.plain = null; this.loadedId = null; this.decks?.forEach((d) => { d.el.removeAttribute("src"); d.id = null; }); this.keep(); tell("queue"); tell("song"); tell("state"); }
@@ -183,8 +203,8 @@ class Music {
   keep() {
     clearTimeout(this.tm);
     this.tm = setTimeout(() => {
-      const q = this.queue.filter((i) => !lib.songs.get(i)?.loose).slice(0, 2000);
-      S.settings.ui = { ...S.settings.ui, music: { ...S.settings.ui?.music, queue: q, id: this.song && !this.song.loose ? this.song.id : null, t: Math.round(this.t), vol: this.vol, repeat: this.repeat, shuffled: !!this.shuffled, fade: this.fade } };
+      const cap = 10000, song = (i) => !lib.songs.get(i)?.loose, from = Math.max(0, Math.min(this.at - 100, this.queue.length - cap)), q = this.queue.slice(from, from + cap).filter(song), plain = this.shuffled && this.plain && this.plain.length <= cap ? this.plain.filter(song) : null;
+      S.settings.ui = { ...S.settings.ui, music: { ...S.settings.ui?.music, queue: q, plain, id: this.song && !this.song.loose ? this.song.id : null, t: Math.round(this.t), vol: this.vol, repeat: this.repeat, shuffled: !!this.shuffled, fade: this.fade } };
       api("settings", { ui: S.settings.ui }).catch(() => {});
     }, 600);
   }
@@ -192,7 +212,7 @@ class Music {
     const m = S.settings.ui?.music; if (!m) return;
     Object.assign(this, { vol: m.vol ?? this.vol, repeat: m.repeat || "off", shuffled: !!m.shuffled, fade: m.fade || 0 });
     const q = (m.queue || []).filter((i) => lib.songs.has(i));
-    if (q.length && !this.queue.length) { this.queue = q; this.at = Math.max(0, q.indexOf(m.id)); this.resume = m.id && q.includes(m.id) ? m.t || 0 : 0; }
+    if (q.length && !this.queue.length) { this.queue = q; this.plain = m.plain?.filter((i) => lib.songs.has(i)) || null; this.at = Math.max(0, q.indexOf(m.id)); this.resume = m.id && q.includes(m.id) ? m.t || 0 : 0; }
     tell("queue"); tell("song"); tell("state"); tell("volume");
   }
 }
