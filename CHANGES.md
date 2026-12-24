@@ -8,6 +8,10 @@
 - **Image:** moving, scaling and turning a layer never wears it out. Undo goes back 80 steps, and the picture is kept when you close Patchbay.
 - **Image:** save projects with every layer, and export to PSD as well as every format from before.
 
+## 3.2.0
+- **Player:** lyric cards. Click the speech bubble above the lyrics, pick the lines you like and get a picture to share, with no watermark.
+- **Lyric cards** use the album cover or your own photo, which you can also drop or paste in. Choose square, story or wide, boxes or plain words, and any colour, then save or copy the picture.
+
 ## 3.1.1
 - **Player:** the playing symbol on artist pages and tracker lists moves along when you skip songs in the big view, in full screen or from another page.
 

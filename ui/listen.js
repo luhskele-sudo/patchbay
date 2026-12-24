@@ -5,6 +5,7 @@ import { backdrop } from "./looks.js";
 import { level, menu, move, setLight, still } from "./motion.js";
 import { art, artist, lib, like, loadLibrary, music, onMusic, saveLists, title } from "./music.js";
 import { Recap, Twins, pick, renew, smartEditor } from "./smart.js";
+import { openLyricCard } from "./lyriccard.js";
 import { small } from "./small.js";
 import { soundPanel } from "./sound.js";
 import { keep as keepLook, look, toLch } from "./themes.js";
@@ -475,7 +476,7 @@ export class PlayerPage {
   drawTools(r) {
     const x = music.song, timed = this.words?.timed, nudge = (d) => { x.nu = +(((x.nu || 0) + d).toFixed(2)); api("libnudge", { id: x.id, by: x.nu }).catch(() => {}); this.lineAt = -1; this.sing(true); say.textContent = off(); }, off = () => (x.nu ? `${x.nu > 0 ? "+" : "−"}${Math.abs(x.nu).toFixed(2)} s` : "On time"), say = h("span", { class: "nu", title: "Lyrics timing for this song" }, x ? off() : "");
     this.lyTools.replaceChildren(...[r.from === "found" && btn("Keep these lyrics", "save", (e) => { const b = e.currentTarget.getBoundingClientRect(); const save = (how, what) => attempt(async () => { await api("libkeeplyrics", { id: x.id, how, text: r.text }); this.found.delete(x.id); x.ly = true; toast(what); this.drawTools({}); }); menu(b.left, b.bottom + 6, [{ label: "In the song's tags", icon: "tag", run: save("tag", "Lyrics saved in the song") }, { label: "In a file beside it (.lrc)", icon: "file-down", run: save("file", "Lyrics saved beside the song") }]); }, "sm"),
-      this.words?.lines.length > 0 && icb("Find other lyrics", "search", attempt(() => this.findLyrics(true))), timed && h("div", { class: "row nud" }, icb("Lyrics earlier", "minus", () => nudge(.1)), say, icb("Lyrics later", "plus", () => nudge(-.1)))].filter(Boolean));
+      this.words?.lines.some((l) => l.text) && icb("Make a lyric card", "message-square-quote", () => openLyricCard(x, this.words.lines, this.lineAt)), this.words?.lines.length > 0 && icb("Find other lyrics", "search", attempt(() => this.findLyrics(true))), timed && h("div", { class: "row nud" }, icb("Lyrics earlier", "minus", () => nudge(.1)), say, icb("Lyrics later", "plus", () => nudge(-.1)))].filter(Boolean));
   }
   async findLyrics(choose) {
     const x = music.song; if (!x) return;
