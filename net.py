@@ -17,10 +17,10 @@ async def main():
     await go('idle',3)
     print('play',await p.js('const m=await import("/ui/music.js");window.K=Object.keys(m);return JSON.stringify(K)'))
     await p.js('window.AU=new Audio(c.url("/song/"+(await c.api("library")).songs[0].id));AU.volume=.1;AU.play();return 1'); time.sleep(1); print('t',await p.js('return AU.currentTime'))
-    await go('playing',4); await go('playing, two files',2,True)
+    await go('playing',8); await go('playing, two files',6,True)
     b=[subprocess.Popen([sys.executable,'-c',BURN]) for _ in range(os.cpu_count()*2)]
     await go('playing, busy',2); [x.kill() for x in b]
-    await p.js('await c.api("convert",{items:F.map(f=>({id:f.id,format:"flac"})),options:{}}).catch(e=>e.message);return 1'); await go('playing, converting',3); shot('n.png'); quit()
+    await p.js('await c.api("convert",{items:F.map(f=>({id:f.id,format:"flac"})),options:{}}).catch(e=>e.message);return 1'); await go('playing, converting',6); shot('n.png'); quit()
 try: asyncio.run(main())
 except Exception: traceback.print_exc(); bad+=1
 print('BAD',bad); sys.exit(0)
