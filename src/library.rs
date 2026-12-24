@@ -107,7 +107,7 @@ fn watch() {
 }
 /// Songs that go by another id now, because their file was renamed or moved: their marks and playlists come along.
 fn rename_ids(l: &mut Lib, moved: &HashMap<String, String>) {
-    for k in ["likes", "plays", "last", "nudge", "loud"] {
+    for k in ["likes", "plays", "last", "nudge", "loud", "judged"] {
         let Some(m) = l.marks.get_mut(k).and_then(|m| m.as_object_mut()) else { continue };
         let held: Vec<_> = moved.iter().filter_map(|(a, b)| m.remove(a).map(|v| (b.clone(), v))).collect();
         for (b, v) in held { m.insert(b, v); }
@@ -222,6 +222,36 @@ fn everything() -> Value {
     v.sort_by(|a, b| a.1.path.cmp(&b.1.path));
     json!({"folders": l.folders.iter().map(|f| json!({"path": f, "ok": Path::new(f).is_dir()})).collect::<Vec<_>>(), "songs": v.into_iter().map(|(k, x)| view(k, x, &l.marks)).collect::<Vec<_>>(), "lists": at(&l.marks, "lists"), "skipped": l.skip.len(), "busy": RUN.load(SeqCst)})
 }
+/// Listening between two moments: per song, per day and per hour of the day. `zone` is seconds east of UTC.
+fn recap(from: f64, to: f64, zone: f64) -> Value {
+    let kept = fs::read_to_string(data().join("listened.jsonl")).unwrap_or_default();
+    let (mut songs, mut days, mut hours, mut first): (HashMap<String, Value>, HashMap<i64, u64>, [u64; 24], f64) = (HashMap::new(), HashMap::new(), [0; 24], 0.0);
+    for l in kept.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+        let (t, n) = (l[0].as_f64().unwrap_or(0.0), |k: usize| l[k].as_u64().unwrap_or(0));
+        if first == 0.0 { first = t }
+        if t < from || t >= to { continue }
+        let (id, a) = (l[1].as_str().unwrap_or(""), l[3].as_str().unwrap_or(""));
+        let name = l[2].as_str().filter(|t| !t.is_empty()).or(l[6].as_str()).unwrap_or("");
+        // by name, since a file that was moved goes by another id
+        let e = songs.entry(format!("{}|{}", name.to_lowercase(), a.to_lowercase())).or_insert_with(|| json!({"t": name, "a": a, "plays": 0, "secs": 0}));
+        e["id"] = json!(id); e["plays"] = json!(num(e, "plays", 0.0) as u64 + n(5)); e["secs"] = json!(num(e, "secs", 0.0) as u64 + n(4));
+        let here = t + zone;
+        *days.entry((here / 86400.0).floor() as i64).or_default() += n(4);
+        hours[((here / 3600.0).floor() as i64).rem_euclid(24) as usize] += n(4);
+    }
+    json!({"songs": songs.into_values().collect::<Vec<_>>(), "days": days.into_iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<Map<_, _>>(), "hours": hours, "first": first})
+}
+/// Move a file to the Recycle Bin.
+#[cfg(windows)]
+fn bin(p: &str) -> Res<()> {
+    use windows::{core::PCWSTR, Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW}};
+    let from: Vec<u16> = p.replace('/', "\\").encode_utf16().chain([0, 0]).collect();
+    // on drives without a bin Windows asks before it deletes for good
+    let mut o = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(from.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | FOF_WANTNUKEWARNING).0 as u16, ..Default::default() };
+    match unsafe { SHFileOperationW(&mut o) } { 0 => Ok(()), n => say!("Windows said {n} for {p}") }
+}
+#[cfg(not(windows))]
+fn bin(p: &str) -> Res<()> { let d = data().join("bin"); fs::create_dir_all(&d)?; fs::rename(p, d.join(name_of(p)))?; Ok(()) }
 pub fn handle(name: &str, b: &Value) -> Res<Value> {
     let id = text(b, "id");
     let ids: Vec<String> = at(b, "ids").as_array().map_or(vec![], |a| a.iter().map(plain).collect());
@@ -282,6 +312,44 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
             let (lufs, peak) = (last(re!(r"I:\s*(-?[\d.]+) LUFS")).filter(|v| *v > -70.0), last(re!(r"Peak:\s*(-?[\d.]+) dBFS")));
             mark("loud", id, json!([lufs, peak]));
             json!({"lufs": lufs, "peak": peak})
+        }
+        "libheard" => {                                // one line for each time a song was listened to, for the recap
+            let x = song(id)?;
+            let line = json!([now() as u64, id, text(&x.row, "t").to_string().chars().take(200).collect::<String>(), text(&x.row, "a"), num(b, "s", 0.0).clamp(0.0, 86400.0) as u64, num(b, "p", 0.0) as u64, stem_of(&x.path)]);
+            let mut f = fs::OpenOptions::new().create(true).append(true).open(data().join("listened.jsonl"))?;
+            std::io::Write::write_all(&mut f, format!("{line}\n").as_bytes())?;
+            json!({})
+        }
+        "librecap" => recap(num(b, "from", 0.0), num(b, "to", f64::MAX), num(b, "zone", 0.0) * 60.0),
+        "libtwins" => {                                // files that are the same to the last byte, whatever they are called
+            let mut by: HashMap<u64, Vec<(String, String)>> = HashMap::new();
+            for (i, x) in &lib().read().unwrap().songs { if !x.loose && x.size > 0 { by.entry(x.size).or_default().push((i.clone(), x.path.clone())) } }
+            let hash = |p: &str| -> Res<String> { let mut h = sha1::Sha1::new(); std::io::copy(&mut fs::File::open(p)?, &mut h)?; Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect()) };
+            let done = sv::spread(by.into_values().filter(|g| g.len() > 1).collect(), |g| {
+                let mut same: HashMap<String, Vec<String>> = HashMap::new();
+                for (i, p) in g { if let Ok(h) = hash(&p) { same.entry(h).or_default().push(i) } }
+                same.into_values().filter(|g| g.len() > 1).collect::<Vec<_>>()
+            });
+            json!({"groups": done.into_iter().flatten().collect::<Vec<_>>()})
+        }
+        "libjudge" => {                                // how good a file really is, for choosing between copies
+            let x = song(id)?;
+            let mark_of = json!([x.mt as u64, x.size]);
+            let had = at(at(&lib().read().unwrap().marks, "judged"), id).clone();
+            if at(&had, "of") == &mark_of { return Ok(had) }
+            let i = crate::media::probe(&x.path)?;
+            let mut r = crate::quality::rate(&i)?;
+            r["of"] = mark_of;
+            mark("judged", id, r.clone());
+            r
+        }
+        "libbin" => {
+            let list: Vec<String> = { let l = lib().read().unwrap(); ids.iter().filter_map(|i| l.songs.get(i).map(|x| x.path.clone())).collect() };
+            for p in &list { if let Err(e) = bin(p) { crate::note(&format!("recycle bin: {e}")) } }
+            let kept = list.iter().filter(|p| Path::new(p).exists()).count();
+            { let mut l = lib().write().unwrap(); l.songs.retain(|_, x| !list.contains(&x.path) || Path::new(&x.path).exists()); l.extra.retain(|e| !list.contains(e) || Path::new(e).exists()); }
+            save();
+            json!({"kept": kept})
         }
         "libnudge" => { let v = num(b, "by", 0.0); mark("nudge", id, if v == 0.0 { Value::Null } else { json!(v) }); json!({}) }
         "liblists" => { let mut l = lib().write().unwrap(); l.marks["lists"] = at(b, "lists").clone(); put("library-marks.json", &l.marks); json!({}) }

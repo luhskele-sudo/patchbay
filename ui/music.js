@@ -147,7 +147,7 @@ class Music {
   async load(play) {
     const x = this.song;
     if (!x) return;
-    this.wire();
+    this.wire(); this.note();
     const d = this.decks[this.deck], o = this.decks[1 - this.deck];
     o.el.pause(); clearTimeout(this.over);
     if (o.id === x.id && !o.el.error && d.id !== x.id) { d.el.pause(); this.deck = 1 - this.deck; } else this.put(d, x);
@@ -167,7 +167,12 @@ class Music {
     await this.el.play().then(() => { this.fails = 0; }).catch(() => {});
     this.pump();
   }
-  pause() { this.decks?.forEach((d) => d.el.pause()); this.keep(); }
+  pause() { this.decks?.forEach((d) => d.el.pause()); this.note(); this.keep(); }
+  /** Write down what was listened to, for the recap. A second or two of skipping through doesn't count. */
+  note() {
+    const s = Math.round(this.heard), id = this.heardOf, done = this.finished; this.heard = 0; this.finished = 0;
+    if (id && (s >= 5 || done) && !lib.songs.get(id)?.loose) return api("libheard", { id, s, p: done || 0 }).catch(() => {});
+  }
   toggle() { if (this.playing) this.pause(); else return this.play(); }
   seek(t) { if (this.loadedId !== this.song?.id) { this.resume = t; } else this.el.currentTime = clamp(t, 0, Math.max(0, this.dur - .05)); tell("state"); }
   state() { this.rack?.run(this.playing); if ("mediaSession" in navigator) { navigator.mediaSession.playbackState = this.playing ? "playing" : "paused"; try { navigator.mediaSession.setPositionState({ duration: this.dur || 0, position: Math.min(this.t, this.dur || 0), playbackRate: this.speed }); } catch { /* not known yet */ } } tell("state"); }
@@ -179,9 +184,12 @@ class Music {
   }
   ended() { const k = this.stopAfter ? -1 : this.nextAt(true); if (this.stopAfter) { this.stopAfter = false; tell("slept"); this.at = Math.max(0, this.at); this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } if (k < 0) { this.resume = 0; this.at = 0; this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } this.at = k; if (this.repeat === "one") { this.counted = false; this.el.currentTime = 0; this.el.play(); return; } this.load(true); }
   watch() {
+    const at = performance.now(), gone = Math.min(2, (at - (this.last || at)) / 1000); this.last = at;
     if (!this.playing) return;
+    if (this.heardOf !== this.loadedId) { this.note(); this.heardOf = this.loadedId; }
+    this.heard += gone;
     const left = (this.dur - this.t) / this.speed, x = this.song;
-    if (!this.counted && this.t > Math.min(240, this.dur * .5)) { this.counted = true; x.p = (x.p || 0) + 1; x.lp = Date.now() / 1000; api("libplayed", { id: x.id }).catch(() => {}); }
+    if (!this.counted && this.t > Math.min(240, this.dur * .5)) { this.counted = true; this.finished = (this.finished || 0) + 1; x.p = (x.p || 0) + 1; x.lp = Date.now() / 1000; api("libplayed", { id: x.id }).catch(() => {}); }
     if (this.stopAfter) return;
     const k = this.nextAt(true), n = lib.songs.get(this.queue[k]);
     if (!n || n.id === x.id) return;

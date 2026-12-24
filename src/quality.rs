@@ -134,6 +134,15 @@ fn inflated(i: &Info, j: &Judged) -> bool {
     equal > limit * if limit <= 160.0 && (src == "mp3" || j.trace.is_some()) { 1.15 } else { 1.45 }
 }
 
+/// One number for choosing between copies of a song, higher is better, and what was heard.
+pub fn rate(i: &Info) -> Res<Value> {
+    let j = measure(i, &Mutex::new(None))?;
+    let (hz, fooled) = (j.cutoff(), inflated(i, &j));
+    let real = cap(hz) as f64;
+    let score = if is_lossless(i) { if fooled { real } else { 1000.0 + (i.rate as f64 / 1000.0).min(192.0) } } else { (source_rate(i) / need(i.acodec.as_deref().unwrap_or(""))).min(if i.acodec.as_deref() == Some("opus") { 400.0 } else { real * 1.3 }) };
+    Ok(json!({"score": round(score), "cut": hz, "fooled": fooled}))
+}
+
 pub struct Plan { pub kbps: i64, pub cutoff: Option<f64>, pub copy: bool, pub fooled: bool }
 /// What 'Match original' means for this file and format.
 pub fn plan(i: &Info, kept: &Mutex<Option<Judged>>, fmt: &str) -> Res<Option<Plan>> {

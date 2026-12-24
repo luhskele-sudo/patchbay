@@ -4,6 +4,7 @@ import { BACKDROPS } from "./backdrop.js";
 import { backdrop } from "./looks.js";
 import { level, menu, move, setLight, still } from "./motion.js";
 import { art, artist, lib, like, loadLibrary, music, onMusic, saveLists, title } from "./music.js";
+import { Recap, Twins, pick, renew, smartEditor } from "./smart.js";
 import { small } from "./small.js";
 import { soundPanel } from "./sound.js";
 import { keep as keepLook, look, toLch } from "./themes.js";
@@ -67,7 +68,7 @@ export function parseLyrics(text) {
 /** What can be hidden from Appearance: [name, what it's called, how to find it]. */
 export const PARTS = {
   bar: ["Playback bar", [["shuffle", "Shuffle"], ["repeat", "Repeat"], ["time", "Position and times"], ["like", "Like"], ["volume", "Volume"], ["search", "Search"], ["sound", "Sound"], ["backs", "Background"], ["lyrics", "Lyrics"], ["queue", "Queue"], ["options", "What to show"], ["small", "Small player"], ["full", "Full screen"]]],
-  tabs: ["Library tabs", [["folders", "Folders"], ["albums", "Albums"], ["artists", "Artists"], ["liked", "Liked"], ["lists", "Playlists"]]],
+  tabs: ["Library tabs", [["folders", "Folders"], ["albums", "Albums"], ["artists", "Artists"], ["liked", "Liked"], ["lists", "Playlists"], ["recap", "Recap"]]],
   modes: ["Beside the Library", [["artists", "Artists"], ["trackers", "Trackers"]]],
   row: ["Song lists", [["album", "Album"], ["year", "Year"], ["heart", "Like"], ["length", "Length"]]],
 };
@@ -79,11 +80,11 @@ export class PlayerPage {
     this.now = false; this.view = { k: "songs" }; this.sort = S.settings.ui?.stage?.sort || "title"; this.q = ""; this.sel = new Set(); this.found = new Map(); this.words = null; this.lineAt = -1;
     this.rows = new Rows((x, i) => this.row(x, i), 54);
     this.search = h("input", { type: "text", placeholder: "Search your music", "aria-label": "Search your music", oninput: () => { this.q = this.search.value; this.fill(); }, onkeydown: (e) => { if (e.key === "Escape") { if (this.q) { this.search.value = this.q = ""; this.fill(); } else this.search.blur(); e.stopPropagation(); } if (e.key === "Enter" && this.list?.length) { this.play(0); this.search.blur(); } } });
-    this.kinds = segmented("songs", [["songs", "Songs"], ["folders", "Folders"], ["albums", "Albums"], ["artists", "Artists"], ["liked", "Liked"], ["lists", "Playlists"]], (k) => { this.view = { k }; this.fill(); }, "What to show");
+    this.kinds = segmented("songs", [["songs", "Songs"], ["folders", "Folders"], ["albums", "Albums"], ["artists", "Artists"], ["liked", "Liked"], ["lists", "Playlists"], ["recap", "Recap"]], (k) => { this.view = { k }; this.fill(); }, "What to show");
     this.sorter = select(this.sort, [["title", "By title"], ["artist", "By artist"], ["album", "By album"], ["added", "Recently added"], ["last", "Recently played"], ["plays", "Most played"], ["l", "Longest"]], (v) => { this.sort = v; put({ sort: v }); this.fill(); }, { "aria-label": "Order" });
     this.fsort = h("div", { class: "fsort", hidden: true });
     this.scan = h("span", { class: "scan dim small", hidden: true });
-    this.tr = new Trackers(this); this.ar = new Artists(this); this.body = h("div", { class: "lbody" });
+    this.tr = new Trackers(this); this.ar = new Artists(this); this.twins = new Twins(this); this.recap = new Recap(this); this.body = h("div", { class: "lbody" });
     this.libEl = h("div", { class: "library" }, h("div", { class: "head" }, this.scan, this.modes = segmented("library", [["library", "Library"], ["artists", "Artists"], ["trackers", "Trackers"]], (m) => this.mode(m), "Library, artists or trackers"), h("div", { class: "hend" }, h("label", { class: "seekbox" }, icon("search"), this.search), this.foldB = btn("Edit folders", "folder-plus", () => this.folders(), "", { "aria-label": "Edit folders" }))),
       this.tools = h("div", { class: "ltools" }, this.kinds, h("div", { class: "spc" }), this.fsort, this.sorter), this.body, this.ar.el, this.tr.el);
     this.stage();
@@ -224,6 +225,9 @@ export class PlayerPage {
     for (const n of all.values()) { n.subs.sort((a, b) => order(a.name, b.name)); n.ad = n.songs.reduce((m, x) => Math.max(m, x.ad || 0), 0); n.pics = []; const seen = new Set(); for (const x of n.songs) if (x.cv && !seen.has(x.cv)) { seen.add(x.cv); if (n.pics.push(x) === 4) break; } }
     return { folders: [...all.values()] };
   }
+  /** Go to a page of the library from anywhere. */
+  show(v) { go("player"); this.open(false); if (this.apart) this.mode("library"); this.search.value = this.q = ""; this.view = v; this.fill(); }
+  leaveTwins() { this.show({ k: "songs" }); }
   back() { this.view = this.view.via || { k: this.view.k }; this.fill(); }
   // ---- folders
   get pins() { return S.settings.ui?.stage?.pins || []; }
@@ -262,13 +266,16 @@ export class PlayerPage {
       this.body.replaceChildren(emptyState({ title: lib.folders.length ? "No songs in there yet" : "Play the music on this computer", text: lib.folders.length ? "Your folder has no songs Patchbay can read. Add another, or drop files here to play them." : "Add the folder you keep your songs in. Patchbay reads their tags and covers, and leaves the files where they are.", tone: "player", left: ["FLAC", "MP3", "M4A", "OPUS"], right: ["Albums", "Lyrics", "Queue"], buttons: [btn("Add a folder", "folder-plus", attempt(() => this.addFolder()), "main"), lib.folders.length > 0 && btn("Edit folders", "folder", () => this.folders())].filter(Boolean) }));
       this.list = []; return;
     }
-    this.kinds.set(v.k); this.list = null; this.where = null; this.fsort.hidden = v.k !== "folders";
+    if (v.k !== "twins") this.twins.close();
+    this.kinds.set(v.k === "twins" ? "songs" : v.k); this.list = null; this.where = null; this.fsort.hidden = v.k !== "folders";
     const inside = v.id != null, songs = (l, head = [], fixed) => { this.list = fixed ? this.match(l) : this.sorted(this.match(l)); this.fixed = fixed; this.numbered = v.k === "albums" && inside; this.body.classList.toggle("inalbum", this.numbered); if (this.rows.el.parentNode !== this.body) this.body.replaceChildren(this.rows.el); this.rows.set(this.list, this.list.length || head.length ? [...head, ...(!this.list.length ? [this.none()] : [])] : [this.none()], keep); };
-    this.sorter.hidden = (inside && v.k !== "liked") || v.k === "lists" || v.k === "artists" || v.k === "folders";
+    this.sorter.hidden = (inside && v.k !== "liked") || v.k === "lists" || ["artists", "folders", "recap", "twins"].includes(v.k);
+    this.search.parentNode.classList.toggle("gone", v.k === "recap" || v.k === "twins");
+    if (v.k === "recap" || v.k === "twins") { this.list = []; const p = v.k === "recap" ? this.recap : this.twins; if (this.body.firstChild !== p.el) { this.body.replaceChildren(p.el); p.open(); } else if (!keep) p.open(); return; }
     if (v.k === "songs") return songs(all);
     if (v.k === "liked") return songs(all.filter((x) => x.k));
     if (inside && v.k !== "folders") {
-      if (v.k === "lists") { const p = lib.lists.find((x) => x.id === v.id); if (!p) return this.back(); const l = p.songs.map((i) => lib.songs.get(i)).filter(Boolean); return songs(l, [this.cover(p.name, "", l, l.filter((x) => x.cv).slice(0, 4), p)], true); }
+      if (v.k === "lists") { const p = lib.lists.find((x) => x.id === v.id); if (!p) return this.back(); if (p.rule) p.songs = pick(p.rule).map((x) => x.id); const l = p.songs.map((i) => lib.songs.get(i)).filter(Boolean); return songs(l, [this.cover(p.name, "", l, l.filter((x) => x.cv).slice(0, 4), p)], true); }
       const o = g[v.k].find((x) => x.id === v.id); if (!o) return this.back();
       return songs(o.songs, [this.cover(o.name, v.k === "albums" ? o.by : "", o.songs, [o.pic], null, v.k === "artists", o.y)], true);
     }
@@ -283,8 +290,8 @@ export class PlayerPage {
       cards = l.map((o) => card(o, o.by || "Unknown artist"));
     } else if (v.k === "artists") cards = g.artists.filter((o) => !q || o.name.toLowerCase().includes(q)).sort((a, b) => order(a.name, b.name)).map((o) => card(o, count(o.songs.length, "song"), true));
     else {
-      cards = lib.lists.filter((o) => !q || o.name.toLowerCase().includes(q)).map((p) => { const l = p.songs.map((i) => lib.songs.get(i)).filter(Boolean); return card({ id: p.id, name: p.name, songs: l, list: p }, count(l.length, "song"), false, [...new Map(l.filter((x) => x.cv).map((x) => [x.cv, x])).values()].slice(0, 4)); });
-      cards.unshift(h("div", { class: "card" }, h("button", { type: "button", class: "cb newc", onclick: () => this.nameList([]) }, h("div", { class: "cv" }, icon("plus"))), h("b", {}, "New playlist")), h("div", { class: "card" }, h("button", { type: "button", class: "cb newc", "aria-label": "Open a playlist file", onclick: attempt(() => this.importList()) }, h("div", { class: "cv" }, icon("file-input"))), h("b", {}, "Open a playlist file"), h("span", { class: "dim" }, "M3U, M3U8 or PLS")));
+      renew(); cards = lib.lists.filter((o) => !q || o.name.toLowerCase().includes(q)).map((p) => { const l = p.songs.map((i) => lib.songs.get(i)).filter(Boolean); return card({ id: p.id, name: p.name, songs: l, list: p }, p.rule ? `${count(l.length, "song")}, smart` : count(l.length, "song"), false, [...new Map(l.filter((x) => x.cv).map((x) => [x.cv, x])).values()].slice(0, 4)); });
+      cards.unshift(h("div", { class: "card" }, h("button", { type: "button", class: "cb newc", onclick: () => this.nameList([]) }, h("div", { class: "cv" }, icon("plus"))), h("b", {}, "New playlist")), h("div", { class: "card" }, h("button", { type: "button", class: "cb newc", "aria-label": "New smart playlist", onclick: () => smartEditor(null, (p) => this.show({ k: "lists", id: p.id })) }, h("div", { class: "cv" }, icon("list-filter"))), h("b", {}, "New smart playlist"), h("span", { class: "dim" }, "Fills itself")), h("div", { class: "card" }, h("button", { type: "button", class: "cb newc", "aria-label": "Open a playlist file", onclick: attempt(() => this.importList()) }, h("div", { class: "cv" }, icon("file-input"))), h("b", {}, "Open a playlist file"), h("span", { class: "dim" }, "M3U, M3U8 or PLS")));
     }
     const box = h("div", { class: "cards" }, cards.length ? cards : this.none());
     this.body.replaceChildren(box); if (st) box.scrollTop = st;
@@ -305,7 +312,7 @@ export class PlayerPage {
     return r;
   }
   // ---- putting a playlist in order
-  arranging() { return !!this.listNow() && !this.q.trim(); }
+  arranging() { return !!this.listNow() && !this.listNow().rule && !this.q.trim(); }
   arrange(ids, by, after) {
     const p = this.listNow(), s = new Set(ids); if (!p || s.has(by)) return;
     const held = p.songs.filter((i) => s.has(i)); p.songs = p.songs.filter((i) => !s.has(i)); p.songs.splice(p.songs.indexOf(by) + (after ? 1 : 0), 0, ...held); saveLists(); this.fill(true);
@@ -319,6 +326,7 @@ export class PlayerPage {
   /** The Delete key: out of the playlist when one is open, otherwise out of the library. */
   takeOut(ids) {
     const p = this.listNow(); if (!p) return this.forget(ids);
+    if (p.rule) return toast("This playlist fills itself. Change its rules to leave songs out");
     const was = p.songs, s = new Set(ids), n = was.filter((i) => s.has(i)).length; if (!n) return; p.songs = was.filter((i) => !s.has(i)); this.sel.clear(); saveLists();
     toast(`Took ${count(n, "song")} out of ${p.name}`, false, { label: "Undo", run: () => { p.songs = was; saveLists(); } });
   }
@@ -349,15 +357,15 @@ export class PlayerPage {
     const send = (page, fn) => attempt(async () => { if (l.length > many) throw new Error(`Choose ${many} songs or fewer`); const f = []; for (const x of l) { const g = await api("libopen", { id: x.id }); if (g.error) throw new Error(g.error); f.push(g); } go(page); await fn(f); });
     menu(e.clientX || r.left, e.clientY || r.bottom + 4, [
       { label: `Play${n}`, icon: "play", run: () => music.start(ids, 0, false) }, { label: "Play next", icon: "list-music", run: () => { music.add(ids, true); toast(`${one ? title(one) : count(l.length, "song")} will play next`); } }, { label: "Add to the queue", icon: "list-plus", run: () => { music.add(ids); toast(`Added ${one ? title(one) : count(l.length, "song")} to the queue`); } }, null,
-      one && { label: one.k ? "Unlike" : "Like", icon: "heart", run: () => like(one) }, { label: "Add to a playlist", icon: "library-big", run: () => this.toList(ids) }, list && this.view.id != null && { label: "Take out of this playlist", icon: "minus", run: () => { const s = new Set(ids); list.songs = list.songs.filter((i) => !s.has(i)); saveLists(); } },
-      list && { label: "Rename playlist", icon: "pencil", run: () => this.nameList(null, list) }, list && { label: "Export playlist file", icon: "file-down", run: attempt(async () => { const f = await api("libplaylist", { name: list.name, ids: list.songs }); toast(`Saved ${f.name}`, false, { label: "Open folder", run: () => api("reveal") }); }) }, list && { label: "Delete playlist", icon: "trash-2", run: () => { const at = lib.lists.indexOf(list); lib.lists.splice(at, 1); saveLists(); toast(`Deleted ${list.name}`, false, { label: "Undo", run: () => { lib.lists.splice(at, 0, list); saveLists(); } }); } }, ...extra, null,
+      one && { label: one.k ? "Unlike" : "Like", icon: "heart", run: () => like(one) }, { label: "Add to a playlist", icon: "library-big", run: () => this.toList(ids) }, list && !list.rule && this.view.id != null && { label: "Take out of this playlist", icon: "minus", run: () => { const s = new Set(ids); list.songs = list.songs.filter((i) => !s.has(i)); saveLists(); } },
+      list && { label: list.rule ? "Edit smart playlist" : "Rename playlist", icon: "pencil", run: () => (list.rule ? smartEditor(list) : this.nameList(null, list)) }, list && { label: "Export playlist file", icon: "file-down", run: attempt(async () => { const f = await api("libplaylist", { name: list.name, ids: list.songs }); toast(`Saved ${f.name}`, false, { label: "Open folder", run: () => api("reveal") }); }) }, list && { label: "Delete playlist", icon: "trash-2", run: () => { const at = lib.lists.indexOf(list); lib.lists.splice(at, 1); saveLists(); toast(`Deleted ${list.name}`, false, { label: "Undo", run: () => { lib.lists.splice(at, 0, list); saveLists(); } }); } }, ...extra, null,
       { label: `Edit tags${n}`, icon: "tag", run: attempt(async () => { const f = []; if (l.length > 2000) throw new Error("Choose 2,000 songs or fewer"); for (const x of l) f.push((await api("libopen", { id: x.id })).id); await S.pages.tags.use(f); }) },
       { label: `Convert${n}`, icon: "arrow-left-right", run: send("convert", (f) => S.pages.convert.accept(f)) }, one && { label: "Edit the sound", icon: "audio-lines", run: send("audio", (f) => S.pages.audio.accept(f)) },
       l.length <= 2 && { label: one ? "Check quality" : "Compare quality", icon: "chart-spline", run: send("spectrum", (f) => S.pages.spectrum.accept(f)) }, one && { label: "All details", icon: "scan-search", run: send("details", (f) => S.pages.details.accept(f)) }, one && !one.loose && this.view.k !== "folders" && { label: "Go to its folder", icon: "folder-open", run: () => { const o = this.gather().folders.find((f) => f.own.includes(one)); if (!o) return; go("player"); this.open(false); if (this.apart) this.mode("library"); this.search.value = this.q = ""; this.view = { k: "folders", id: o.id }; this.fill(); } }, one && { label: "Show in folder", icon: "folder", run: attempt(() => api("libreveal", { id: one.id })) }, !list && l.some((x) => !x.loose) && null, !list && l.some((x) => !x.loose) && { label: `Remove from the library${n}`, icon: "circle-off", run: () => this.forget(ids) }].filter((x) => x !== false && x !== undefined && x !== ""));
   }
   toList(ids) {
     const add = (p) => { const have = new Set(p.songs), more = ids.filter((i) => !have.has(i) && !lib.songs.get(i)?.loose); p.songs.push(...more); saveLists(); d.close(); toast(more.length ? `Added ${count(more.length, "song")} to ${p.name}` : `Already in ${p.name}`); };
-    const d = modal("Add to a playlist", h("div", { class: "pickl" }, lib.lists.map((p) => h("button", { type: "button", class: "pl", onclick: () => add(p) }, icon("list-music"), h("span", {}, p.name), h("span", { class: "dim small" }, count(p.songs.length, "song"))))), btn("New playlist", "plus", () => { d.close(); this.nameList(ids); }, lib.lists.length ? "" : "main"));
+    const d = modal("Add to a playlist", h("div", { class: "pickl" }, lib.lists.filter((p) => !p.rule).map((p) => h("button", { type: "button", class: "pl", onclick: () => add(p) }, icon("list-music"), h("span", {}, p.name), h("span", { class: "dim small" }, count(p.songs.length, "song"))))), btn("New playlist", "plus", () => { d.close(); this.nameList(ids); }, lib.lists.length ? "" : "main"));
   }
   nameList(ids, p) {
     const i = h("input", { type: "text", value: p?.name || "", placeholder: "Late drives", "aria-label": "Playlist name", onkeydown: (e) => { if (e.key === "Enter") ok(); } });
@@ -370,7 +378,7 @@ export class PlayerPage {
     const box = h("div", { class: "pickl" }), draw = () => box.replaceChildren(...(lib.folders.length ? lib.folders.map((f) => h("div", { class: "pl" }, icon("folder"), h("span", { title: f.path }, f.path), !f.ok && h("span", { class: "dim small" }, "Not connected"), icb("Remove from the library", "x", attempt(async () => { await api("libdrop", { path: f.path }); await loadLibrary(); draw(); })))) : [h("p", { class: "dim" }, "No folders yet.")]));
     draw();
     const back = h("div", { class: "row", hidden: !lib.skipped }, h("span", { class: "dim small" }, `${count(lib.skipped || 0, "song")} taken out by hand`), btn("Bring them back", "undo-2", attempt(async () => { const r = await api("libreturn"); back.hidden = true; toast(`Bringing back ${count(r.count, "song")}`); }), "sm"));
-    modal("Library folders", h("p", { class: "dim" }, "Patchbay looks through these folders and anything inside them. Removing one leaves its files alone. New songs show up by themselves."), box, back, h("div", { class: "row wrap" }, btn("Add a folder", "folder-plus", attempt(async () => { await this.addFolder(); draw(); }), "main"), btn("Look again", "refresh-cw", attempt(async () => { await api("libscan"); toast("Looking for new and changed songs"); }))));
+    const d = modal("Library folders", h("p", { class: "dim" }, "Patchbay looks through these folders and anything inside them. Removing one leaves its files alone. New songs show up by themselves."), box, back, h("div", { class: "row wrap" }, btn("Add a folder", "folder-plus", attempt(async () => { await this.addFolder(); draw(); }), "main"), btn("Look again", "refresh-cw", attempt(async () => { await api("libscan"); toast("Looking for new and changed songs"); })), btn("Find duplicates", "copy-check", () => { d.close(); this.show({ k: "twins" }); }, "", { disabled: !lib.songs.size })));
   }
 
   // ---------------------------------------------------------------- find anything
@@ -385,6 +393,7 @@ export class PlayerPage {
       this.q = was;
       const open = (k, id) => () => { this.open(false); this.search.value = this.q = ""; this.view = { k, id }; this.fill(); };
       items = [...songs.map((x) => ({ p: pic(x), a: title(x), b: artist(x), run: () => music.start([x.id, ...this.sorted(all.filter((y) => y.id !== x.id && !y.loose)).map((y) => y.id)], 0, false), g: q ? "Songs" : "Played lately" })), ...pickG(g.albums).map((o) => ({ p: pic(o.pic), a: o.name, b: o.by, run: open("albums", o.id), g: "Albums" })), ...pickG(g.artists).map((o) => ({ p: pic(o.pic, 160, "round"), a: o.name, b: count(o.songs.length, "song"), run: open("artists", o.id), g: "Artists" })), ...pickG(g.folders.filter((o) => o.songs.length)).map((o) => ({ p: o.pics[0] ? pic(o.pics[0]) : h("div", { class: "cv" }, icon("folder")), a: o.name, b: count(o.songs.length, "song"), run: open("folders", o.id), g: "Folders" })), ...pickG(lib.lists).map((o) => ({ p: h("div", { class: "cv" }, icon("list-music")), a: o.name, b: count(o.songs.length, "song"), run: open("lists", o.id), g: "Playlists" })),
+        ...(q ? [["Find duplicates", "Songs you have more than once", "copy-check", () => this.show({ k: "twins" })], ["Recap", "What you listened to", "chart-no-axes-column", () => this.show({ k: "recap" })], ["Sound", "Equaliser and effects", "sliders-vertical", () => this.sound()], ["New smart playlist", "Fills itself", "list-filter", () => smartEditor(null, (p) => this.show({ k: "lists", id: p.id }))]].filter((c) => `${c[0]} ${c[1]}`.toLowerCase().includes(q)).map(([a, b, ic, run]) => ({ p: h("div", { class: "cv" }, icon(ic)), a, b, run, g: "Do something" })) : []),
         ...(q ? [{ p: h("div", { class: "cv" }, icon("download")), a: `Look for “${input.value.trim()}” online`, b: "Opens Grab", run: () => { const t = input.value.trim(); go("grab"); S.pages.grab.ask(t); }, g: "" }] : [])];
       let head = null; at = 0;
       list.replaceChildren(...items.flatMap((o) => [o.g !== head && (head = o.g) && h("b", { class: "ph" }, o.g), h("button", { type: "button", role: "option", tabIndex: -1, onclick: () => { d.close(); o.run(); }, onpointermove: () => { const i = items.indexOf(o); if (i !== at) { at = i; mark(); } } }, o.p, h("span", {}, h("b", {}, o.a), h("span", { class: "dim" }, o.b)))]).filter(Boolean));
@@ -577,6 +586,8 @@ export class PlayerPage {
     document.body.append(p); p.addEventListener("toggle", (x) => { if (x.newState === "closed") setTimeout(() => p.remove(), 200); }); p.showPopover();
     p.style.left = `${Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, at.right - p.offsetWidth + 40))}px`; p.style.top = `${Math.max(8, at.top - p.offsetHeight - 14)}px`;
   }
+  /** Before closing. */
+  wrap() { return music.note(); }
   sleepNow() { this.sleepAt = 0; this.sleepSet = "off"; music.stopAfter = false; music.pause(); }
 
   // ---------------------------------------------------------------- the queue

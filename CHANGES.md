@@ -1,5 +1,14 @@
 # What's new in Patchbay
 
+## 2.7.0
+- **Player:** a Sound button (E) with twelve effects you can switch on with one click, such as Slowed + reverb, 8D, Lo-fi, Underwater and No vocals. Fine-tune them and save your own.
+- **Player:** a ten-band equaliser with presets, even volume between songs, and a night mode that brings loud and quiet parts closer together.
+- **Player:** a small player (W) that stays on top of other windows, as a strip or as a cover. Drag it anywhere, scroll on it for the volume, and double-click it to go back.
+- **Player:** smart playlists that fill themselves by rules, such as songs added this month that you haven't played yet.
+- **Player:** Find duplicates, under Edit folders, listens to every copy of a song and marks the best one. Extra copies go to the Recycle Bin or just out of the library, and your playlists and likes move to the copy you keep.
+- **Player:** Recap shows how much you listened, your top songs and top artists, for this month, this year and all time. It stays on this computer.
+- **Player:** the Background button moved into "What to show" to keep the bar short. You can bring it back in Appearance, Player.
+
 ## 2.6.0
 - **Player:** a Folders tab in the Library. Open any folder you've added to see and play just the songs in it, with the folders inside it one click away.
 - **Player:** sort a folder by file name, subfolder, title, artist, album, newest, most played, length or size, and turn the order around. Each folder remembers its own order.

@@ -130,7 +130,7 @@ addEventListener("paste", attempt(async (e) => {
 // Patchbay's own window asks before it closes
 globalThis.closing = (again = false) => {
   const n = S.pages.tags?.dirty().length;
-  if (!busy() && !n) return api("window", { op: "close", again });
+  if (!busy() && !n) return Promise.race([S.pages.player?.wrap(), new Promise((ok) => setTimeout(ok, 400))]).then(() => api("window", { op: "close", again }));
   S.small(false);
   api("window", { op: "asked" });
   if (document.querySelector("dialog.leaving")) return;
