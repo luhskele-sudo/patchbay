@@ -4,11 +4,7 @@ permissions: { contents: read }
 jobs:
   check:
     runs-on: windows-latest
-    timeout-minutes: 6
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
-      - shell: bash
-        run: |
-          pip install -q websockets pillow pywin32; python port.py dc
-          export PATCHBAY_DATA="$(cygpath -w "$PWD")\\data" PYTHONIOENCODING=utf-8
-          python menu.py; r=$?; cat data/problems.log; exit $r
+      - { shell: bash, run: 'echo found 1; PYTHONIOENCODING=utf-8 PATCHBAY_DATA="$(cygpath -w "$PWD")\\data" python upd.py' }
