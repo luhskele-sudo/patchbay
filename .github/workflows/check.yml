@@ -5,7 +5,7 @@ jobs:
   check:
     runs-on: windows-latest
     timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { test: [upd.py] } }
+    strategy: { fail-fast: false, matrix: { test: [slow.py, net.py] } }
     steps:
       - uses: actions/checkout@v4
       - shell: bash
