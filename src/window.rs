@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::{ffi::c_void, fs, num::NonZeroIsize, os::windows::process::CommandExt, path::{Path, PathBuf}, sync::{atomic::{AtomicIsize, Ordering::Relaxed}, Mutex, OnceLock}, time::{Duration, Instant}};
 use tao::{dpi::{LogicalSize, PhysicalPosition, PhysicalSize}, event::{Event, WindowEvent}, event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy}, platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows}, window::{Icon, ProgressBarState, ProgressState, UserAttentionType, WindowBuilder}};
 use webview2_com::{take_pwstr, Microsoft::Web::WebView2::Win32::*, ProcessFailedEventHandler, WebMessageReceivedEventHandler};
-use windows::{core::{Interface, HSTRING, PCWSTR, PWSTR, HRESULT}, Win32::{Foundation::{E_FAIL, HWND}, Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT, DWMWCP_ROUND}, UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON}, System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH}}};
+use windows::{core::{Interface, HSTRING, PCWSTR, PWSTR, HRESULT}, Win32::{Foundation::{E_FAIL, HWND}, Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT, DWMWCP_ROUND}, UI::{Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON}, WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER}}, System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH}}};
 use wry::{NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 // ---------------------------------------------------------------- Microsoft's small loader, kept inside the program
@@ -194,11 +194,12 @@ fn open(url: &str) -> Option<()> {
                         little = Some(win.is_maximized());
                         win.set_fullscreen(None); win.set_maximized(false);
                         win.set_min_inner_size(None::<LogicalSize<f64>>);
-                        win.set_decorations(false); win.set_resizable(false); win.set_always_on_top(true);
+                        win.set_decorations(false); win.set_undecorated_shadow(false); win.set_resizable(false); win.set_always_on_top(true);
                     }
                     let k = win.scale_factor();
                     let (w, h) = (w * k, h * k);
-                    win.set_inner_size(PhysicalSize::new(w as u32, h as u32));
+                    // without a frame the page fills the whole window, so the outer size is set directly
+                    unsafe { let _ = SetWindowPos(hwnd, None, 0, 0, w.round() as i32, h.round() as i32, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); }
                     // where it was last time, moved back in if that has left the screens or the new shape would hang over an edge
                     let rooms: Vec<_> = win.available_monitors().map(|m| (m.position().x as f64, m.position().y as f64, m.size().width as f64, m.size().height as f64)).collect();
                     let home = win.current_monitor().map_or((0.0, 0.0, 1280.0, 720.0), |m| (m.position().x as f64, m.position().y as f64, m.size().width as f64, m.size().height as f64));
