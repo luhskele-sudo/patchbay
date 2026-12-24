@@ -1,5 +1,13 @@
 # What's new in Patchbay
 
+## 3.3.0
+- **Image:** the page is now a full picture editor with layers. Open photos, PSD files or a blank picture, and put as many pictures, texts, shapes and groups on top of each other as you like.
+- **Image:** 18 tools, including brushes, eraser, clone, magic wand, lasso, gradient, text, shapes, a pen for curves, crop with straightening, and one that removes spots and objects by filling in what's around them.
+- **Image:** 15 adjustments, such as curves, levels and hue, sit in layers of their own, so you can change or remove them at any time. Masks hide parts of a layer without deleting them.
+- **Image:** 22 filters with a live preview, and layer effects such as shadow, glow, outline and bevel.
+- **Image:** moving, scaling and turning a layer never wears it out. Undo goes back 80 steps, and the picture is kept when you close Patchbay.
+- **Image:** save projects with every layer, and export to PSD as well as every format from before.
+
 ## 3.0.1
 - **Spectrum:** no more "network error" when you open a file while a song plays, a download runs or files are being converted.
 

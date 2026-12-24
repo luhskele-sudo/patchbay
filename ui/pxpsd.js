@@ -7,6 +7,8 @@ class In {
   constructor(b) { this.v = new DataView(b); this.b = new Uint8Array(b); this.p = 0; }
   u8() { return this.v.getUint8(this.p++); } u16() { this.p += 2; return this.v.getUint16(this.p - 2); } i16() { this.p += 2; return this.v.getInt16(this.p - 2); } u32() { this.p += 4; return this.v.getUint32(this.p - 4); } i32() { this.p += 4; return this.v.getInt32(this.p - 4); }
   len(big) { if (!big) return this.u32(); const h = this.u32(); return h * 4294967296 + this.u32(); }
+  /** Past a block that starts with its own length. */
+  skip() { const n = this.u32(); this.p += n; }
   s(n) { let t = ""; for (let i = 0; i < n; i++) t += String.fromCharCode(this.b[this.p + i]); this.p += n; return t; }
 }
 const inflate = async (b) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
@@ -34,16 +36,16 @@ function paint(w, h, ch, mode) {
 export async function readPSD(buf) {
   const r = new In(buf); if (r.s(4) !== "8BPS") throw new Error("This isn't a Photoshop file"); const big = r.u16() === 2; r.p += 6;
   const chans = r.u16(), H = r.u32(), W = r.u32(), deep = r.u16(), mode = r.u16(); if (![8, 16].includes(deep) || ![1, 3, 4].includes(mode)) throw new Error("This Photoshop file uses a colour type that can't be opened yet. Save it as 8-bit RGB first"); if (W * H > 1.2e8) throw new Error("This Photoshop file is too large to open here");
-  r.p += r.u32(); r.p += r.u32(); const total = r.len(big), end = r.p + total, notes = [], recs = []; let left = 0, words = 0;
+  r.skip(); r.skip(); const total = r.len(big), end = r.p + total, notes = [], recs = []; let left = 0, words = 0;
   if (total) {
     let n = r.len(big), stop = r.p + n;
-    if (!n) { r.p += r.u32(); while (r.p + 12 < end) { r.s(4); const k = r.s(4), wide = big && ["LMsk", "Lr16", "Lr32", "Layr", "Mt16", "Mt32", "Mtrn", "Alph", "FMsk", "lnk2", "FEid", "FXid", "PxSD"].includes(k), l = r.len(wide); if (k === "Lr16" || k === "Layr") { n = l; stop = r.p + l; break; } r.p += (l + 3) & ~3; } }
+    if (!n) { r.skip(); while (r.p + 12 < end) { r.s(4); const k = r.s(4), wide = big && ["LMsk", "Lr16", "Lr32", "Layr", "Mt16", "Mt32", "Mtrn", "Alph", "FMsk", "lnk2", "FEid", "FXid", "PxSD"].includes(k), l = r.len(wide); if (k === "Lr16" || k === "Layr") { n = l; stop = r.p + l; break; } r.p += (l + 3) & ~3; } }
     if (n) {
       const count = Math.abs(r.i16());
       for (let i = 0; i < count; i++) {
         const t = r.i32(), l = r.i32(), b = r.i32(), q = r.i32(), L = { x: l, y: t, w: Math.max(0, q - l), h: Math.max(0, b - t), ch: [], sect: 0 }, cn = r.u16(); for (let k = 0; k < cn; k++) L.ch.push([r.i16(), r.len(big)]);
         r.p += 4; L.blend = MODE[r.s(4)] || "source-over"; L.op = r.u8() / 255; L.clip = !!r.u8(); L.on = !(r.u8() & 2); r.p++; const ex = r.u32(), e = r.p + ex, m = r.u32(), mp = r.p;
-        if (m) { const a = r.i32(), c = r.i32(), f = r.i32(), g = r.i32(); L.mask = { x: c, y: a, w: g - c, h: f - a, out: r.u8(), off: !!(r.u8() & 2) }; } r.p = mp + m; r.p += r.u32(); const pl = r.u8(); L.name = r.s(pl); r.p += (4 - ((pl + 1) % 4)) % 4;
+        if (m) { const a = r.i32(), c = r.i32(), f = r.i32(), g = r.i32(); L.mask = { x: c, y: a, w: g - c, h: f - a, out: r.u8(), off: !!(r.u8() & 2) }; } r.p = mp + m; r.skip(); const pl = r.u8(); L.name = r.s(pl); r.p += (4 - ((pl + 1) % 4)) % 4;
         while (r.p + 12 <= e) { r.s(4); const k = r.s(4), wide = big && ["LMsk", "Lr16", "Lr32", "Layr", "Mt16", "Mt32", "Mtrn", "Alph", "FMsk", "lnk2", "FEid", "FXid", "PxSD"].includes(k), z = r.len(wide), s = r.p; if (k === "luni") { const u = r.u32(); let o = ""; for (let j = 0; j < u; j++) o += String.fromCharCode(r.u16()); L.name = o.replace(/\0+$/, ""); } else if (k === "lsct") { L.sect = r.u32(); if (z >= 12) { r.p += 4; const bm = r.s(4); if (bm !== "pass") L.blend = MODE[bm] || L.blend; } } else if (k === "nvrt") L.adj = "invert"; else if (ADJ.includes(k)) L.skip = true; else if (k === "TySh") words++; r.p = s + z + (z % 2); }
         r.p = e; recs.push(L);
       }

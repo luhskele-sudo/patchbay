@@ -78,19 +78,19 @@ export class Pixels {
   build() {
     this.vc = h("canvas", { "aria-label": "The picture" }); this.oc = h("canvas", { class: "pxo" }); this.view = h("div", { class: "pxv" }, this.vc, this.oc); this.vg = this.vc.getContext("2d"); this.og = this.oc.getContext("2d");
     this.undoB = iconBtn("Undo (Ctrl+Z)", "undo-2", () => this.act("undo")); this.redoB = iconBtn("Redo (Ctrl+Y)", "redo-2", () => this.act("redo"));
-    this.nameI = h("input", { type: "text", class: "sxname", value: this.doc.name, "aria-label": "Name", maxLength: 120, onchange: () => { this.doc.name = this.nameI.value.trim(); this.keep(); }, onkeydown: (e) => { if (e.key === "Enter" || e.key === "Escape") this.nameI.blur(); } });
+    this.nameI = h("input", { type: "text", class: "sxname", placeholder: "Untitled", value: this.doc.name, "aria-label": "Name", maxLength: 120, onchange: () => { this.doc.name = this.nameI.value.trim(); this.keep(); }, onkeydown: (e) => { if (e.key === "Enter" || e.key === "Escape") this.nameI.blur(); } });
     this.sub = h("div", { class: "dim small" });
     const M = (l, f) => h("button", { type: "button", class: "btn ghost pxmenu", "aria-haspopup": "menu", onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, f()).classList.add("pxlong"); } }, l);
     const head = h("div", { class: "head" }, h("div", { class: "t" }, this.nameI, this.sub), h("div", { class: "pxmenus" }, M("File", () => this.mFile()), M("Edit", () => this.mEdit()), M("Image", () => this.mImage()), M("Layer", () => this.mLayer()), M("Select", () => this.mSelect()), M("Filter", () => this.mFilter()), M("View", () => this.mView())), this.undoB, this.redoB);
     this.tools = h("div", { class: "pxt glass", role: "toolbar", "aria-label": "Tools" }); this.optB = h("div", { class: "pxbar" }); this.infoL = h("div", { class: "pxinfo dim small" });
     const zb = h("div", { class: "pxz" }, iconBtn("Zoom out (Ctrl+-)", "zoom-out", () => this.zoomBy(1 / 1.4)), this.zl = h("button", { type: "button", class: "btn ghost", title: "Fit the picture (Ctrl+0)", onclick: () => this.fit() }), iconBtn("Zoom in (Ctrl++)", "zoom-in", () => this.zoomBy(1.4)));
     this.panelBox = h("div", { class: "panels" }); this.foot = h("div", { class: "foot" });
-    this.pCol = panel("Colour", this.open.c ?? true, this.colorBox()); this.pProp = panel("Properties", true); this.pFx = panel("Effects", this.open.f ?? false); this.pLay = panel("Layers", true); this.pHist = panel("History", this.open.h ?? false); this.panelBox.append(this.pCol, this.pProp, this.pFx, this.pLay, this.pHist);
-    this.pLay.classList.add("pxlay"); this.pHist.addEventListener("toggle", () => this.history());
-    opened(this.el); this.el.replaceChildren(head, h("div", { class: "body pxbody" }, this.optB, this.tools, this.view, h("div", { class: "pxfoot" }, this.infoL, zb)), h("aside", { class: "side glass" }, this.panelBox, this.foot));
+    this.pCol = panel("Colour", this.open.c ?? true, this.colorBox()); this.pProp = panel("Properties", true); this.pFx = panel("Effects", this.open.f ?? false); this.pLay = h("div", { class: "pxlay" }, h("div", { class: "pin" })); this.pHist = panel("History", this.open.h ?? false); this.panelBox.append(this.pCol, this.pProp, this.pFx, this.pHist);
+    this.pHist.addEventListener("toggle", () => this.history());
+    opened(this.el); this.el.replaceChildren(head, h("div", { class: "body pxbody" }, this.optB, this.tools, this.view, h("div", { class: "pxfoot" }, this.infoL, zb)), h("aside", { class: "side glass" }, this.panelBox, h("div", { class: "pxlow" }, this.pLay, this.foot)));
     this.drawTools(); this.pointer(); this.ro?.disconnect(); this.ro = new ResizeObserver(() => this.sized()); this.ro.observe(this.view); this.sized(true);
   }
-  sized(first) { const r = this.view.getBoundingClientRect(); if (!r.width) return; const d = (this.dpr = devicePixelRatio || 1), w = Math.round(r.width * d), k = Math.round(r.height * d); if (this.oc.width === w && this.oc.height === k) return; const dx = (w - this.oc.width) / 2, dy = (k - this.oc.height) / 2; for (const c of [this.vc, this.oc]) { c.width = w; c.height = k; } if (first || this.fitted) this.fit(); else { this.vx = Math.round(this.vx + dx); this.vy = Math.round(this.vy + dy); } this.comp = null; this.dirty(null); }
+  sized(first) { if (!this.doc || !this.view?.isConnected) return; const r = this.view.getBoundingClientRect(); if (!r.width) return; const d = (this.dpr = devicePixelRatio || 1), w = Math.round(r.width * d), k = Math.round(r.height * d); if (this.oc.width === w && this.oc.height === k) return; const dx = (w - this.oc.width) / 2, dy = (k - this.oc.height) / 2; for (const c of [this.vc, this.oc]) { c.width = w; c.height = k; } if (first || this.fitted) this.fit(); else { this.vx = Math.round(this.vx + dx); this.vy = Math.round(this.vy + dy); } this.comp = null; this.dirty(null); }
   enter() { if (this.doc) { requestAnimationFrame(() => this.sized()); this.dirty(null); } }
   leave() { if (this.doc) { this.T.cancel?.(this); if (this.doc.dirtyFile) this.flush(); } }
   drawTools() { this.tools.replaceChildren(...GROUPS.flatMap((g, i) => [i && h("i"), ...g.map((k) => { const t = TOOLS[k]; return iconBtn(`${t.name} (${t.key.toUpperCase()})`, t.icon, (e) => { this.setTool(k); e.currentTarget.blur(); }, "ghost", { "aria-pressed": this.tool === k, "data-tool": k }); })]).filter(Boolean)); }
@@ -132,7 +132,7 @@ export class Pixels {
     if (!this.filter) this.T.draw?.(this, g);
   }
   show() {
-    const g = this.vg, W = this.vc.width, H = this.vc.height, d = this.doc, C = this.comp, z = this.z; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); const [x, y] = this.toView(0, 0), w = d.w * z, k = d.h * z;
+    const g = this.vg, W = this.vc.width, H = this.vc.height, d = this.doc, C = this.comp, z = this.z; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); const [x, y] = this.toView(0, 0), w = z < 1 ? Math.max(1, Math.floor(d.w * z)) : d.w * z, k = z < 1 ? Math.max(1, Math.floor(d.h * z)) : d.h * z;
     if (!this.chk) { const c = canvas(20, 20), q = c.getContext("2d"); q.fillStyle = "#d6d8dd"; q.fillRect(0, 0, 20, 20); q.fillStyle = "#b4b7bf"; q.fillRect(0, 0, 10, 10); q.fillRect(10, 10, 10, 10); this.chk = c; }
     g.save(); g.shadowColor = "rgb(0 0 0/.35)"; g.shadowBlur = 24 * this.dpr; g.fillStyle = "#b4b7bf"; g.fillRect(x, y, w, k); g.restore(); g.fillStyle = g.createPattern(this.chk, "repeat"); g.fillRect(x, y, w, k);
     g.save(); g.beginPath(); g.rect(x, y, w, k); g.clip(); g.imageSmoothingEnabled = z / C.s < 1.99; g.imageSmoothingQuality = "medium"; const e = z / C.s; g.drawImage(C.c, C.x * e + x, C.y * e + y, C.c.width * e, C.c.height * e); g.restore();
@@ -182,8 +182,9 @@ export class Pixels {
   }
   drawFoot() {
     const o = this.o, d = this.doc; if (!this.foot || !d) return; const q = ["jpg", "webp", "avif", "heic"].includes(o.format), W = h("input", { type: "number", min: 1, max: 16000, value: o.width || d.w, "aria-label": "Width of the exported picture", onchange: () => { const v = Math.round(+W.value); o.width = v > 0 && v !== d.w ? clamp(v, 1, 16000) : 0; W.value = o.width || d.w; hh.textContent = high(); } }), high = () => `× ${o.width ? Math.max(1, Math.round((d.h * o.width) / d.w)) : d.h}`, hh = h("span", { class: "dim small" }, high());
-    this.expB = btn(`Export ${o.format.toUpperCase()}`, null, attempt(() => this.export()), "main wide", { title: "Ctrl+E" });
-    this.foot.replaceChildren(h("div", { class: "two" }, field("Format", select(o.format, [...S.images.map((x) => [x, x.toUpperCase()]), ["psd", "PSD, with layers"]], (v) => { o.format = v; this.drawFoot(); })), q ? field("Quality", select(o.imgq, [[100, o.format === "webp" ? "Lossless" : "Best"], [90, "High"], [80, "Good"], [65, "Small file"], [40, "Tiny"]], (v) => { o.imgq = +v; })) : o.format !== "psd" ? h("div", { class: "field" }, h("span", {}, "Width, px"), h("div", { class: "row pxw" }, W, hh)) : h("span")), q && h("div", { class: "row pxw" }, h("span", { class: "dim small" }, "Width, px"), W, hh), this.expB);
+    this.expB = btn(`Export ${o.format.toUpperCase()}`, null, attempt(() => this.export()), "main", { title: "Ctrl+E" });
+    const psd = o.format === "psd";
+    this.foot.replaceChildren(h("div", { class: q ? "two" : "" }, select(o.format, [...S.images.map((x) => [x, x.toUpperCase()]), ["psd", "PSD, with layers"]], (v) => { o.format = v; this.drawFoot(); }, { "aria-label": "Format" }), q && select(o.imgq, [[100, o.format === "webp" ? "Lossless" : "Best quality"], [90, "High quality"], [80, "Good quality"], [65, "Small file"], [40, "Tiny file"]], (v) => { o.imgq = +v; }, { "aria-label": "Quality" })), h("div", { class: "row pxw" }, !psd && W, !psd && hh, this.expB));
   }
 
   // ---------------------------------------------------------------- panels
