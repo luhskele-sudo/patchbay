@@ -93,7 +93,7 @@ async def main():
     pick([PNG],'Edit image'); v,t=await p.until('S.tab+S.pages.image.f?.name','imagep.png'); ok('image',v=='imagep.png',(v,t))
     pick(W3[:1],'Play'); v,t=await p.until('S.tab+S.pages.player.now','playertrue'); ok('play',v=='playertrue',(v,t))
     await p.js('await S.pages.tags.clear?.()'); ok('closed',quit())
-    t0=time.time(); pick(W3[2:],'Edit audio'); p=await Page().on(); v,t=await p.until('S.tab+S.pages.audio.f?.name','audioc %1.wav'); ok('edit audio, was closed',v=='audioc %1.wav',(v,round(time.time()-t0,1)))
+    t0=time.time(); pick(W3[2:],'Edit audio'); p=await Page().on(); v,t=await p.until('S.tab+S.pages.audio.a.f?.name','audioc %1.wav'); ok('edit audio, was closed',v=='audioc %1.wav',(v,round(time.time()-t0,1)))
     ok('closed',quit()); pick(W3,'Edit tags'); p=await Page().on(); v,t=await p.until(TAGS,want); ok('tags, three, was closed',v==want,(v,t)); time.sleep(1); ok('one process',procs()==1,procs())
     many=[wav(f'm{i:02}.wav',300+i) for i in range(20)]; pick(many,'Convert'); v,t=await p.until('S.tab+S.pages.convert.items.length','convert20'); ok('twenty at once',v=='convert20',(v,t)); time.sleep(1); ok('one process',procs()==1,procs()); shot('4.png')
     # closing and picking at the same moment
