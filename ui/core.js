@@ -5,7 +5,7 @@ import { aimLens, move, rowMenu, settle, showLight, snap, still, thumb } from ".
 export const KEY = new URLSearchParams(location.search).get("k") || "";
 export const url = (p) => `${p}?k=${encodeURIComponent(KEY)}`;
 export const S = { settings: {}, images: [], av1: false, irScale: 1, tab: "convert", pages: {}, hush: [] };
-export const KIND_ICON = { audio: "audio-lines", video: "clapperboard", image: "image", gif: "film" };
+export const KIND_ICON = { zip: "archive", audio: "audio-lines", video: "clapperboard", image: "image", gif: "film" };
 
 export async function api(name, body = {}) {
   let r;
@@ -352,7 +352,7 @@ function drawTray(j) {
   let r = rows.get(j.id);
   if (!r) {
     r = { n: h("div", { class: "n" }), m: h("div", { class: "small dim" }), bar: h("div", { class: "bar" }, h("i")), acts: h("div", { class: "row" }) };
-    r.el = h("div", { class: "jb", style: { "--k": `var(--${j.kind})` } }, r.k = h("i", { class: "k" }, icon(KIND_ICON[j.kind] || "layers")), h("div", { style: { "min-width": 0 } }, r.n, r.m, r.bar), r.acts);
+    r.el = h("div", { class: "jb", style: { "--k": `var(--${j.kind === "zip" ? "grab" : j.kind})` } }, r.k = h("i", { class: "k" }, icon(KIND_ICON[j.kind] || "layers")), h("div", { style: { "min-width": 0 } }, r.n, r.m, r.bar), r.acts);
     r.el.dataset.id = j.id; r.el.oncontextmenu = rowMenu(r.el);
     rows.set(j.id, r);
     const was = trayOpen && snap(T.list);
@@ -383,7 +383,7 @@ function drawTray(j) {
         if (f.error) throw new Error(f.error);
         openTray(false); await S.pages.tags.use([f.id]);
       })),
-      j.fmt !== "pdf" && iconBtn("Edit this file", "pencil", attempt(async () => {
+      !["pdf", "zip"].includes(j.fmt) && iconBtn("Edit this file", "pencil", attempt(async () => {
         const f = await api("useresult", { job: j.id });
         if (f.error) throw new Error(f.error);
         editFile(f); openTray(false);

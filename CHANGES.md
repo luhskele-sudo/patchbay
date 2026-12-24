@@ -1,5 +1,11 @@
 # What's new in Patchbay
 
+## 2.4.2
+- **Artists:** "Save all as zip" puts a whole album into one zip file, with the songs numbered and tagged. It's on the album's page and in its right-click menu.
+- **Artists:** pick several albums and singles with the tick on their covers, then save them together as songs or as one zip with a folder for each.
+- **Artists:** "Save everything" saves all of an artist's albums, singles and EPs. A song that's on both an album and a single is saved once.
+- **Artists:** the photo at the top has more room, and wide windows show much more of it.
+
 ## 2.4.1
 - **Player:** the "Player" heading is gone, and Library, Artists and Trackers are the same size and sit in the middle.
 - **Player:** the moving background fades out while you're on an artist's page, and comes back when you leave.

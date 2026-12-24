@@ -1,5 +1,5 @@
 // Artists: the people you follow, with their songs, albums, singles and videos from YouTube Music, saved into your library when you ask.
-import { KEY, S, api, attempt, btn, clock, emptyState, field, h, icon, iconBtn, jobs, modal, onJob, onNews, select, toast } from "./core.js";
+import { KEY, S, api, attempt, btn, check, clock, emptyState, field, h, icon, iconBtn, jobs, modal, onJob, onNews, select, toast } from "./core.js";
 import { level, menu, move, still } from "./motion.js";
 import { lib, music, onMusic } from "./music.js";
 import { bare, flat, hue } from "./trackers.js";
@@ -30,25 +30,26 @@ function face(a, n = 480) {
 
 export class Artists {
   constructor(page) {
-    this.page = page; this.trail = [{ k: "home" }]; this.people = new Map(); this.albums = new Map(); this.tops = new Map(); this.asked = new Map(); this.jobs = new Map(); this.byJob = new Map(); this.q = ""; this.hits = null;
+    this.page = page; this.trail = [{ k: "home" }]; this.people = new Map(); this.albums = new Map(); this.tops = new Map(); this.asked = new Map(); this.jobs = new Map(); this.byJob = new Map(); this.zips = new Map(); this.picked = new Map(); this.q = ""; this.hits = null;
     this.back0 = icb("Back", "arrow-left", () => this.back(), "round1"); this.barN = h("b", {}); this.starB = icb("", "star", () => this.star(this.who), "round1 hb"); this.moreB = icb("More", "ellipsis", (e) => this.artistMenu(e, this.who), "round1");
     this.bar = h("div", { class: "abar", hidden: true }, this.back0, this.barN, h("div", { class: "spc" }), this.starB, this.moreB);
     this.aph = h("div", { class: "aph" }); this.main = h("div", { class: "tmain" });
-    this.el = h("div", { class: "trk arts", hidden: true }, this.aph, this.main, this.bar);
+    this.pickN = h("b", {}); this.pickB = h("div", { class: "pickbar glass", role: "toolbar", "aria-label": "Picked albums", inert: true }, this.pickN, btn("Save songs", "download", attempt(() => this.takePicked(false)), "main"), btn("Save as zip", "archive", attempt(() => this.takePicked(true))), icb("Stop picking", "x", () => this.unpick()));
+    this.el = h("div", { class: "trk arts", hidden: true }, this.aph, this.main, this.bar, this.pickB);
     onNews("artist", (m) => { if (this.people.has(m.id)) this.person(m.id, true).then(() => { if (this.at.k === "artist" && this.at.id === m.id) this.draw(true); }).catch(() => {}); });
     onNews("tool", (m) => { if (this.getB) this.getB.querySelector(".l").textContent = `Getting yt-dlp, ${Math.round(m.p * 100)}%`; });
     onMusic((w) => { if (w === "library") this.index = null; if (this.shown() && ["library", "song", "state"].includes(w)) this.marks(); });
-    onJob((j) => { const v = this.byJob.get(j.id); if (!v) return; const was = this.jobs.get(v); this.jobs.set(v, j); if (was?.state !== j.state) this.marks(v); else this.el.querySelectorAll(`[data-v="${v}"] .ring`).forEach((r) => r.style.setProperty("--p", j.progress)); });
+    onJob((j) => { if (j.kind === "zip") { const id = [...this.zips].find(([, x]) => x.id === j.id)?.[0]; if (id) { this.zips.set(id, j); this.albumActs(); } return; } const v = this.byJob.get(j.id); if (!v) return; const was = this.jobs.get(v); this.jobs.set(v, j); if (was?.state !== j.state) this.marks(v); else this.el.querySelectorAll(`[data-v="${v}"] .ring`).forEach((r) => r.style.setProperty("--p", j.progress)); });
   }
   get at() { return this.trail.at(-1); }
   get mine() { return U().mine || []; }
   get who() { return this.at.id && this.at.k !== "album" ? this.people.get(this.at.id) || this.at.card : this.people.get(this.at.from) || null; }
   shown() { return !this.el.hidden && S.tab === "player" && !this.page.now; }
   open() { this.draw(true); }
-  /** The picture that colours the room while an artist is open. */
   /** Past the favourites, the photos and covers have the wall to themselves. */
   get bare() { return this.at.k !== "home" && this.at.k !== "find"; }
   key(e) {
+    if (e.key === "Escape" && this.picked.size) { this.unpick(); return true; }
     if (e.key === "Escape" && this.trail.length > 1) { this.back(); return true; }
     if (e.key === "/" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f")) { this.find(); return true; }
     return false;
@@ -57,11 +58,11 @@ export class Artists {
   // ---------------------------------------------------------------- moving between pages
   go(to, from) {
     this.at.top = this.scr?.scrollTop || 0; const r = from?.getBoundingClientRect();
-    this.trail.push(to); this.draw(false, r);
+    this.trail.push(to); if (to.k !== "list") this.unpick(); this.draw(false, r);
   }
   back() {
     if (this.trail.length < 2) return;
-    const was = this.trail.pop(), big = this.main.querySelector(".cv.big"), r = was.k === "album" && big?.getBoundingClientRect();
+    if (this.at.k !== "list") this.unpick(); const was = this.trail.pop(), big = this.main.querySelector(".cv.big"), r = was.k === "album" && big?.getBoundingClientRect();
     this.draw(true, r, was.id);
   }
   draw(keep, from, id) {
@@ -82,7 +83,7 @@ export class Artists {
   backing(p) {
     const id = p?.hero || ""; if (this.aph.dataset.id === id) return; this.aph.dataset.id = id;
     const old = [...this.aph.children]; if (!id) return this.aph.replaceChildren();
-    const i = h("img", { alt: "", draggable: false, decoding: "async", onload: () => { i.classList.add("in"); setTimeout(() => old.forEach((o) => o.remove()), 600); }, onerror: () => { i.remove(); old.forEach((o) => o.remove()); } }); i.src = kept(id); this.aph.append(i);
+    const i = h("div", {}), m = h("img", { alt: "", draggable: false, decoding: "async", onload: () => { i.classList.add("in"); setTimeout(() => old.forEach((o) => o.remove()), 600); }, onerror: () => { i.remove(); old.forEach((o) => o.remove()); } }), far = h("img", { alt: "", class: "far", draggable: false, decoding: "async" }); m.src = far.src = kept(id); i.append(far, m); this.aph.append(i);
   }
   /** The photo drifts and fades as the page moves over it, and the name turns up in the bar. */
   slide() {
@@ -142,7 +143,7 @@ export class Artists {
   soon(f) { clearTimeout(this.stm); this.stm = setTimeout(() => f().catch(() => {}), 140); }
   artistMenu(e, a) {
     if (!a) return; const r = e.clientX && e.type === "contextmenu" ? null : e.target.closest("button").getBoundingClientRect(), mine = this.liked(a.id), here = this.at.k !== "home";
-    menu(r ? Math.max(8, r.right - 230) : e.clientX, r ? r.bottom + 4 : e.clientY, [!here && { label: "Open", icon: "disc-3", run: () => this.show(a) }, { label: "Look for new releases", icon: "refresh-cw", run: attempt(async () => { await this.person(a.id, true, true); this.tops.delete(a.id); if (this.at.k !== "home") this.draw(true); toast(`${a.name} is up to date`); }) }, { label: "Open in YouTube Music", icon: "external-link", run: () => open(`https://music.youtube.com/channel/${a.id}`, "_blank", "noopener") }, { label: "How songs are saved", icon: "sliders-horizontal", run: () => this.how() }, null, { label: mine ? "Take off your artists" : "Add to your artists", icon: mine ? "x" : "star", run: () => this.star(a) }].filter(Boolean));
+    menu(r ? Math.max(8, r.right - 230) : e.clientX, r ? r.bottom + 4 : e.clientY, [!here && { label: "Open", icon: "disc-3", run: () => this.show(a) }, { label: "Look for new releases", icon: "refresh-cw", run: attempt(async () => { await this.person(a.id, true, true); this.tops.delete(a.id); if (this.at.k !== "home") this.draw(true); toast(`${a.name} is up to date`); }) }, { label: "Open in YouTube Music", icon: "external-link", run: () => open(`https://music.youtube.com/channel/${a.id}`, "_blank", "noopener") }, { label: "How songs are saved", icon: "sliders-horizontal", run: () => this.how() }, busy(this.zips.get(a.id)) ? { label: "Stop the zip", icon: "x", run: attempt(() => api("cancel", { job: this.zips.get(a.id).id })) } : { label: "Save everything", icon: "download", run: () => this.everything(a) }, null, { label: mine ? "Take off your artists" : "Add to your artists", icon: mine ? "x" : "star", run: () => this.star(a) }].filter(Boolean));
   }
 
   // ---------------------------------------------------------------- finding someone
@@ -174,7 +175,7 @@ export class Artists {
     if (!p) { this.need(this.person(a.id), my, () => { this.draw(true); this.fresh(); }); }
     const own = p ? this.ownBy(p.name) : [];
     const hero = h("div", { class: "ahero" + (p && !p.hero ? " plain" : "") }, h("div", { class: "aname" }, p && !p.hero && face(c), h("h2", {}, c.name), h("p", { class: "dim" }, c.aud || c.sub || ""),
-      h("div", { class: "around" }, p?.about && icb(`About ${c.name}`, "info", () => this.about(p), "round1"), own.length > 0 && h("button", { type: "button", class: "aplay", "aria-label": `Play ${c.name}`, title: `Play the ${count(own.length, "song")} you have`, onclick: () => music.start(own.map((x) => x.id), 0, false) }, icon("play")), this.starBtn(c, "round1"))));
+      h("div", { class: "around" }, p?.about && icb(`About ${c.name}`, "info", () => this.about(p), "round1"), own.length > 0 && h("button", { type: "button", class: "aplay", "aria-label": `Play ${c.name}`, title: `Play the ${count(own.length, "song")} you have`, onclick: () => music.start(own.map((x) => x.id), 0, false) }, icon("play")), this.starBtn(c, "round1"), p?.out.length > 0 && icb("Save everything", "download", () => this.everything(p), "round1"))));
     if (!p) { this.main.replaceChildren(h("div", { class: "ascr" }, hero, h("div", { class: "ain" }, this.ghosts(5), this.ghosts(6)))); return; }
     const shelf = (what, l, one, cls = "") => l.length > 0 && this.shelf(LISTS[what], l, one, cls, () => this.go({ k: "list", id: p.id, what, card: a.card }));
     const top = this.tops.get(p.id) || p.top, last = p.out[0], slots = h("div", { class: "tops" }, this.topRows(top));
@@ -200,7 +201,7 @@ export class Artists {
     return h("section", { "data-in": "" }, h("div", { class: "ahd" }, this.title(name, all), h("div", { class: "aarr" }, L, R)), row);
   }
   release(x, p) {
-    return h("div", { class: "card", "data-id": x.id }, h("button", { type: "button", class: "cb", "aria-label": `Open ${x.t}`, onclick: (e) => this.openAlbum(x, p, e.currentTarget), onpointerenter: () => this.soon(() => this.record(x.id)), onpointerleave: () => clearTimeout(this.stm), oncontextmenu: (e) => { e.preventDefault(); menu(e.clientX, e.clientY, [{ label: "Open", icon: "disc-3", run: () => this.openAlbum(x, p) }, { label: "Save it all", icon: "download", run: attempt(async () => { const d = await this.record(x.id); await this.save(d.songs.filter((s) => s.v && !this.own(s)).map((s) => ({ ...s, alid: x.id }))); }) }]); } }, cover(x.pic)), h("b", {}, x.t, x.ex && this.ex()), h("span", { class: "dim" }, x.y || x.sub));
+    return h("div", { class: "card rel" + (this.picked.has(x.id) ? " picked" : ""), "data-id": x.id }, h("button", { type: "button", class: "cb", "aria-label": `Open ${x.t}`, onclick: (e) => (this.picked.size || e.ctrlKey || e.metaKey ? this.pick([x]) : this.openAlbum(x, p, e.currentTarget)), onpointerenter: () => this.soon(() => this.record(x.id)), onpointerleave: () => clearTimeout(this.stm), oncontextmenu: (e) => { e.preventDefault(); menu(e.clientX, e.clientY, [{ label: "Open", icon: "disc-3", run: () => this.openAlbum(x, p) }, { label: "Save it all", icon: "download", run: attempt(async () => { const d = await this.record(x.id); await this.save(d.songs.filter((s) => s.v && !this.own(s)).map((s) => ({ ...s, alid: x.id }))); }) }, busy(this.zips.get(x.id)) ? { label: "Stop the zip", icon: "x", run: attempt(() => api("cancel", { job: this.zips.get(x.id).id })) } : { label: "Save all as zip", icon: "archive", run: attempt(async () => this.zip(await this.record(x.id))) }, { label: this.picked.has(x.id) ? "Unpick" : "Pick several", icon: "list-checks", run: () => this.pick([x]) }]); } }, cover(x.pic)), h("button", { type: "button", class: "tick", "aria-label": `Pick ${x.t}`, "aria-pressed": this.picked.has(x.id), "data-tip": "Pick", onclick: () => this.pick([x]) }, icon("check")), h("b", {}, x.t, x.ex && this.ex()), h("span", { class: "dim" }, x.y || x.sub));
   }
   openAlbum(x, p, el) { this.go({ k: "album", id: x.id, card: x, from: p?.id }, el?.querySelector(".cv")); }
   video(x) {
@@ -215,7 +216,7 @@ export class Artists {
     const head = h("h2", { class: "alh" }, LISTS[w]);
     if (!p) return this.main.replaceChildren(h("div", { class: "ascr low" }, head));
     const l = w === "top" ? top || p.top : p[w];
-    this.main.replaceChildren(h("div", { class: "ascr low" }, h("div", { class: "ahd" }, head, h("span", { class: "dim" }, w === "top" && !top ? "" : count(l.length, { top: "song", videos: "video", live: "video", albums: "album" }[w] || "release"))), h("div", { class: "ain" }, w === "top" ? h("div", { class: "asongs" }, l.map((x, i) => this.row(x, l, i))) : h("div", { class: "agrid" + (w === "videos" || w === "live" ? " wide" : ""), "data-in": "" }, l.map((x) => (w === "videos" || w === "live" ? this.video(x, p) : this.release(x, p)))))));
+    this.main.replaceChildren(h("div", { class: "ascr low" }, h("div", { class: "ahd" }, head, h("span", { class: "dim" }, w === "top" && !top ? "" : count(l.length, { top: "song", videos: "video", live: "video", albums: "album" }[w] || "release")), (w === "albums" || w === "singles") && l.length > 1 && h("span", { class: "spc" }), (w === "albums" || w === "singles") && l.length > 1 && btn("Pick all", "list-checks", () => this.pick(l, true), "ghost")), h("div", { class: "ain" }, w === "top" ? h("div", { class: "asongs" }, l.map((x, i) => this.row(x, l, i))) : h("div", { class: "agrid" + (w === "videos" || w === "live" ? " wide" : ""), "data-in": "" }, l.map((x) => (w === "videos" || w === "live" ? this.video(x, p) : this.release(x, p)))))));
     this.marks();
   }
 
@@ -230,11 +231,14 @@ export class Artists {
   }
   albumActs() {
     const d = this.at.k === "album" && this.albums.get(this.at.id); if (!d || !this.acts) return;
-    const can = d.songs.filter((x) => x.v), have = can.filter((x) => this.own(x)), run = can.filter((x) => busy(this.jobs.get(x.v))), left = can.filter((x) => !this.own(x) && !busy(this.jobs.get(x.v)) && this.jobs.get(x.v)?.state !== "done"), k = [have.length, run.length, left.length, can.length].join();
+    const can = d.songs.filter((x) => x.v), have = can.filter((x) => this.own(x)), run = can.filter((x) => busy(this.jobs.get(x.v))), left = can.filter((x) => !this.own(x) && !busy(this.jobs.get(x.v)) && this.jobs.get(x.v)?.state !== "done"), z = this.zips.get(d.id), zip = busy(z), k = [have.length, run.length, left.length, can.length, zip].join();
+    if (zip && this.zipB?.isConnected) this.zipB.querySelector(".l").textContent = this.zipping(z);
     if (this.acts.dataset.k === k) return; this.acts.dataset.k = k;
     const what = (n) => (n === can.length ? (n === 1 ? "Save song" : `Save all ${n}`) : `Save the other ${n === 1 ? "one" : n}`);
-    this.acts.replaceChildren(...[have.length > 0 && btn(have.length === can.length ? "Play" : "Play what I have", "play", () => this.play(d.songs, 0), left.length ? "" : "main"), left.length > 0 && !run.length && btn(what(left.length), "download", attempt(() => this.save(left.map((x) => ({ ...x, alid: d.id })))), "main"), run.length > 0 && btn(`Saving ${run.length === 1 ? "1 song" : `${run.length} songs`}. Stop`, "x", attempt(() => Promise.all(run.map((x) => api("cancel", { job: this.jobs.get(x.v).id })))))].filter(Boolean));
+    this.acts.replaceChildren(...[have.length > 0 && btn(have.length === can.length ? "Play" : "Play what I have", "play", () => this.play(d.songs, 0), left.length ? "" : "main"), left.length > 0 && !run.length && btn(what(left.length), "download", attempt(() => this.save(left.map((x) => ({ ...x, alid: d.id })))), "main"), run.length > 0 && btn(`Saving ${run.length === 1 ? "1 song" : `${run.length} songs`}. Stop`, "x", attempt(() => Promise.all(run.map((x) => api("cancel", { job: this.jobs.get(x.v).id }))))), can.length > 0 && (this.zipB = zip ? btn(this.zipping(z), "x", attempt(() => api("cancel", { job: this.zips.get(d.id).id }))) : btn(can.length === 1 ? "Save as zip" : "Save all as zip", "archive", attempt(() => this.zip(d))))].filter(Boolean));
   }
+
+  zipping(z) { return `Zipping, ${Math.round(z.progress * 100)}%. Stop`; }
 
   // ---------------------------------------------------------------- songs
   topRows(l) { return l.slice(0, 9).map((x, i) => this.row(x, l, i, false, true)); }
@@ -293,10 +297,69 @@ export class Artists {
     const d = x.alid && await this.record(x.alid).catch(() => null), s = d && (d.songs.find((y) => y.v === x.v) || d.songs.find((y) => bare(y.t) === bare(x.t))); if (!s) return null;
     return { title: x.t, artist: s.by || x.by, album: d.t, albumartist: d.by, track: `${s.n}/${d.songs.length}`, date: d.y, advisory: s.ex ? "1" : "", art: d.pic };
   }
+  opts(fmt) { const o = S.pages.grab.o; return { format: fmt || (o.format === "mp4" ? "best" : o.format), abitrate: o.abitrate, height: o.height, proper: o.proper, trim: false, library: true, source: o.link, country: S.pages.tags?.u?.country || "US" }; }
+  /** Releases in one file. Songs that are already here in the right format are copied in instead of fetched again. */
+  async bundle(list, name, key) {
+    if (busy(this.zips.get(key))) return;
+    const options = this.opts(), items = [], many = list.length > 1, dirs = new Set();
+    for (const { d, songs } of list) {
+      let dir = ""; if (many) { const b = d.y ? `${d.t} (${d.y})` : d.t; for (let k = 1; !dir || dirs.has(flat(dir)); k++) dir = k > 1 ? `${b} ${k}` : b; dirs.add(flat(dir)); }
+      for (const x of songs) { const o = this.own(x); items.push({ dir, url: web(x.v), title: x.t, n: parseInt(x.n) || d.songs.indexOf(x) + 1, have: o && ["best", lib.songs.get(o)?.e].includes(options.format) ? o : "", tags: await this.tagsFor({ ...x, alid: d.id }) }); }
+    }
+    if (!items.length) throw new Error("None of these songs can be saved");
+    if (items.some((x) => !x.have) && !(await this.ready())) return;
+    const { job } = await api("grab", { items, options, zip: name, ref: key });
+    this.zips.set(key, jobs.get(job.id) || job); this.albumActs(); toast(`Saving ${count(items.length, "song")} into one zip`);
+  }
+  zip(d) { return this.bundle([{ d, songs: d.songs.filter((x) => x.v) }], [d.by, d.t].filter(Boolean).join(" - "), d.id); }
+  /** Look inside many releases, a few at a time. With `once`, a single that's also on an album counts once. */
+  async inside(l, once, say) {
+    const got = [], q = [...l.entries()]; let n = 0, lost = 0;
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let x; (x = q.shift()); ) { try { got[x[0]] = await this.record(x[1].id); } catch { lost++; } say?.(++n); } }));
+    if (lost === l.length) throw new Error("Couldn't reach YouTube Music. Check your internet connection");
+    if (lost) toast(`${count(lost, "release")} couldn't be read, so ${lost === 1 ? "it's" : "they're"} left out`, true);
+    const seen = new Map(), ids = new Set();
+    return got.filter(Boolean).map((d) => ({ d, songs: d.songs.filter((x) => {
+      if (!x.v || ids.has(x.v)) return false; ids.add(x.v); if (!once) return true;
+      const k = `${bare(x.t)} ${x.ex}`, a = seen.get(k) || []; if (a.some((s) => Math.abs(s - x.secs) < 4)) return false; seen.set(k, [...a, x.secs]); return true;
+    }) })).filter((x) => x.songs.length);
+  }
+  async many(l, zip, name, key, once, say) {
+    const list = await this.inside(l, once, say); if (zip) return this.bundle(list, name, key);
+    const left = list.flatMap(({ d, songs }) => songs.filter((x) => !this.own(x)).map((x) => ({ ...x, alid: d.id })));
+    if (!left.length) { toast("You already have all of these"); return; }
+    await this.save(left); toast(`Saving ${count(left.length, "song")}`);
+  }
+
+  // ---- several releases at once
+  pick(l, all) {
+    const every = all && l.every((x) => this.picked.has(x.id));
+    for (const x of l) (all ? every : this.picked.has(x.id)) ? this.picked.delete(x.id) : this.picked.set(x.id, x);
+    this.picks();
+  }
+  unpick() { if (this.picked.size) { this.picked.clear(); this.picks(); } }
+  picks() {
+    const n = this.picked.size; this.el.classList.toggle("picking", n > 0); this.pickB.inert = !n; if (n) this.pickN.textContent = `${n} picked`;
+    for (const c of this.main.querySelectorAll(".card.rel")) { const on = this.picked.has(c.dataset.id); c.classList.toggle("picked", on); c.querySelector(".tick").setAttribute("aria-pressed", on); }
+  }
+  async takePicked(zip) {
+    const l = [...this.picked.values()], who = this.who?.name || "", bs = this.pickB.querySelectorAll("button"); bs.forEach((b) => (b.disabled = true));
+    try { await this.many(l, zip, l.length === 1 ? [who, l[0].t].filter(Boolean).join(" - ") : `${who}, ${count(l.length, "release")}`.replace(/^, /, ""), l.length === 1 ? l[0].id : `pick ${l.map((x) => x.id).join()}`, false, (n) => { if (this.picked.size) this.pickN.textContent = `Reading ${n} of ${l.length}`; }); this.unpick(); }
+    finally { bs.forEach((b) => (b.disabled = false)); this.picks(); }
+  }
+  async everything(a) {
+    const p = await this.person(a.id).catch((e) => { toast(e.message, true); }); if (!p) return;
+    const want = { albums: p.albums.length > 0, singles: p.singles.length > 0 }, say = h("p", { class: "dim small" }), go = (zip) => attempt(async () => {
+      const l = [...(want.albums ? p.albums : []), ...(want.singles ? p.singles : [])]; bs.forEach((b) => (b.disabled = true));
+      try { await this.many(l, zip, p.name, p.id, true, (n) => { say.textContent = `Reading ${n} of ${count(l.length, "release")}`; }); d.close(); } finally { bs.forEach((b) => (b.disabled = false)); note(); }
+    }), bs = [btn("Save songs", "download", go(false), "main"), btn("Save as one zip", "archive", go(true))];
+    const note = () => { bs.forEach((b) => (b.disabled = !want.albums && !want.singles)); say.textContent = "A song that's on an album and a single is saved once. A big catalogue takes a while, and YouTube may ask you to pause."; };
+    note(); const d = modal(`Save everything by ${p.name}`, h("div", { class: "tchk" }, p.albums.length > 0 && check(count(p.albums.length, "album"), true, (v) => { want.albums = v; note(); }), p.singles.length > 0 && check(`${p.singles.length} ${p.singles.length === 1 ? "single or EP" : "singles and EPs"}`, true, (v) => { want.singles = v; note(); })), say, h("div", { class: "row wrap" }, bs));
+  }
   async save(l, fmt) {
     l = l.filter((x) => x.v && !busy(this.jobs.get(x.v))); if (!l.length || !(await this.ready())) return;
-    const o = S.pages.grab.o, items = await Promise.all(l.map(async (x) => ({ url: fmt ? `https://www.youtube.com/watch?v=${x.v}` : web(x.v), title: x.t || "", tags: fmt ? null : await this.tagsFor(x) })));
-    const { jobs: made } = await api("grab", { items, options: { format: fmt || (o.format === "mp4" ? "best" : o.format), abitrate: o.abitrate, height: o.height, proper: o.proper, trim: false, library: true, source: o.link, country: S.pages.tags?.u?.country || "US" } });
+    const items = await Promise.all(l.map(async (x) => ({ url: fmt ? `https://www.youtube.com/watch?v=${x.v}` : web(x.v), title: x.t || "", tags: fmt ? null : await this.tagsFor(x) })));
+    const { jobs: made } = await api("grab", { items, options: this.opts(fmt) });
     made.forEach((j, i) => { const id = j.id ?? j, v = l[i].v; this.byJob.set(id, v); this.jobs.set(v, jobs.get(id) || (j.id ? j : { id, state: "waiting", progress: 0 })); });
     this.marks();
   }

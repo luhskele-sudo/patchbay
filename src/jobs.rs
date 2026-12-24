@@ -30,7 +30,7 @@ pub fn hub() -> &'static Hub { static H: OnceLock<Hub> = OnceLock::new(); H.get_
 pub enum St { Waiting, Running, Done, Failed, Cancelled }
 struct Now { state: St, progress: f64, step: String, error: String, out: String, size: u64, note: String, started: f64, finished: f64, sent: f64 }
 type Work = Box<dyn Fn(&Job, &str) -> Res<()> + Send + Sync>;
-pub struct Job { pub id: u64, pub title: String, pub kind: &'static str, pub fmt: String, pub src: Option<File>, from: u64, suffix: String, pub preview: bool, base: String, pub refer: Mutex<Option<String>>, work: Work, now: Mutex<Now>, stop: AtomicBool, proc: Mutex<Option<Arc<Mutex<Child>>>>, named: Mutex<Option<(String, String)>>, pub said: Option<String>, pub after: Option<Box<dyn Fn(&str) + Send + Sync>> }
+pub struct Job { part: Mutex<(String, f64, f64)>, pub id: u64, pub title: String, pub kind: &'static str, pub fmt: String, pub src: Option<File>, from: u64, suffix: String, pub preview: bool, base: String, pub refer: Mutex<Option<String>>, work: Work, now: Mutex<Now>, stop: AtomicBool, proc: Mutex<Option<Arc<Mutex<Child>>>>, named: Mutex<Option<(String, String)>>, pub said: Option<String>, pub after: Option<Box<dyn Fn(&str) + Send + Sync>> }
 impl Job {
     fn new(src: &File, kind: &'static str, fmt: &str, suffix: &str, preview: bool, work: impl Fn(&Job, &str) -> Res<()> + Send + Sync + 'static) -> Job {
         let i = src.get();
@@ -39,12 +39,16 @@ impl Job {
     /// A job that doesn't start from an open file.
     pub fn fresh(title: String, kind: &'static str, fmt: &str, work: impl Fn(&Job, &str) -> Res<()> + Send + Sync + 'static) -> Job {
         static IDS: AtomicU64 = AtomicU64::new(1);
-        Job { id: IDS.fetch_add(1, SeqCst), base: title.clone(), title, kind, fmt: s(fmt), src: None, from: 0, suffix: s(""), preview: false, refer: Mutex::new(None), work: Box::new(work),
+        Job { part: Mutex::new((s(""), 0.0, 1.0)), id: IDS.fetch_add(1, SeqCst), base: title.clone(), title, kind, fmt: s(fmt), src: None, from: 0, suffix: s(""), preview: false, refer: Mutex::new(None), work: Box::new(work),
               now: Mutex::new(Now { state: St::Waiting, progress: 0.0, step: s(""), error: s(""), out: s(""), size: 0, note: s(""), started: 0.0, finished: 0.0, sent: 0.0 }), stop: AtomicBool::new(false), proc: Mutex::new(None), named: Mutex::new(None), said: None, after: None }
     }
     pub fn stopped(&self) -> bool { self.stop.load(SeqCst) }
     /// What the job is doing right now, in a word or two.
-    pub fn busy(&self, t: &str) { let mut n = self.now.lock().unwrap(); if n.step != t { n.step = s(t); drop(n); self.push() } }
+    pub fn busy(&self, t: &str) { let lead = self.part.lock().unwrap().0.clone(); let t = if lead.is_empty() { t } else { &lead }; let mut n = self.now.lock().unwrap(); if n.step != t { n.step = s(t); drop(n); self.push() } }
+    /// For a job made of several: what this piece is called, and which stretch of the progress is its own.
+    pub fn part(&self, t: &str, lo: f64, hi: f64) { *self.part.lock().unwrap() = (s(t), lo, hi); self.busy(t); self.advance(0.0) }
+    /// The name a piece settled on, leaving the job's own name alone.
+    pub fn unname(&self) -> Option<(String, String)> { self.named.lock().unwrap().take() }
     /// Settle on a better name and type once they are known.
     pub fn name(&self, base: &str, ext: &str) { *self.named.lock().unwrap() = Some((s(base), s(ext))) }
     pub fn noted(&self) -> Option<String> { Some(self.now.lock().unwrap().note.clone()).filter(|n| !n.is_empty()) }
@@ -56,7 +60,8 @@ impl Job {
     }
     fn push(&self) { hub().send(json!({"type": "job", "job": self.view()})) }
     pub fn advance(&self, p: f64) {
-        { let mut n = self.now.lock().unwrap(); n.progress = p.clamp(0.0, 1.0); let t = now(); if t - n.sent < 0.1 { return } n.sent = t }
+        let (lo, hi) = { let x = self.part.lock().unwrap(); (x.1, x.2) };
+        { let mut n = self.now.lock().unwrap(); n.progress = lo + (hi - lo) * p.clamp(0.0, 1.0); let t = now(); if t - n.sent < 0.1 { return } n.sent = t }
         self.push()
     }
     pub fn note(&self, t: impl Into<String>) { self.now.lock().unwrap().note = t.into() }

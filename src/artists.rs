@@ -11,7 +11,7 @@ const SHAPE: f64 = 1.0;
 
 // ---------------------------------------------------------------- asking
 /// Today as YYYYMMDD, which YouTube Music uses for its own version number.
-fn today(secs: f64) -> String {
+pub fn today(secs: f64) -> String {
     let z = (secs / 86400.0) as i64 + 719468;
     let (era, doe) = (z / 146097, z % 146097);
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
@@ -139,7 +139,7 @@ fn load(id: &str) -> Res<Value> {
     if fs::write(&b, v.to_string()).is_ok() && fs::rename(&b, a).is_err() { let _ = fs::remove_file(b); }
     Ok(v)
 }
-fn shown(mut v: Value) -> Value { let p = s(text(&v, "photo")); v["hero"] = json!(hold(&sized(&p, "w1920"))); v["face"] = json!(hold(&sized(&p, "w480-h480-p"))); v }
+fn shown(mut v: Value) -> Value { let p = s(text(&v, "photo")); v["hero"] = json!(hold(&sized(&p, "w2560"))); v["face"] = json!(hold(&sized(&p, "w480-h480-p"))); v }
 
 pub fn handle(name: &str, b: &Value) -> Res<Value> {
     let id = text(b, "id");

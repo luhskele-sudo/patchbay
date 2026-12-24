@@ -1,5 +1,5 @@
 //! The Player's library: which folders to look in, what was found there, and the marks people leave on songs.
-use crate::{env::*, finder, images, jobs::hub, server as sv, tags, util::*};
+use crate::{env::*, finder, images, jobs::hub, say, server as sv, tags, util::*};
 use serde_json::{json, Map, Value};
 use sha1::Digest;
 use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Mutex, OnceLock, RwLock}, time::UNIX_EPOCH};
@@ -247,6 +247,8 @@ pub fn art(cv: &str, size: u32) -> Res<PathBuf> {
     Ok(f)
 }
 /// The song itself where the window can play it, or a playable copy where it can't.
+/// Where a song's file is, as long as it's still there.
+pub fn file(id: &str) -> Res<String> { let p = song(id)?.path; if !Path::new(&p).is_file() { say!("That file has moved or been deleted") } Ok(p) }
 pub fn playable(id: &str) -> Res<PathBuf> {
     let x = song(id)?;
     let (e, c) = (ext_of(&x.path), text(&x.row, "c").to_uppercase());

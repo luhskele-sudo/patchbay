@@ -50,6 +50,43 @@ pub fn unpack(d: &[u8], want: &dyn Fn(&str) -> bool, each: &mut dyn FnMut(&str, 
     }
     Ok(())
 }
+/// Writes a zip one file at a time. Music is already packed as small as it gets, so it goes in as it is.
+struct Zip { f: fs::File, at: u64, list: Vec<u8>, n: u64, day: u16 }
+impl Zip {
+    fn new(p: &str) -> Res<Zip> {
+        let d: u32 = artists::today(now()).parse().unwrap_or(19800101);
+        Ok(Zip { f: fs::File::create(p)?, at: 0, list: vec![], n: 0, day: (((d / 10000).saturating_sub(1980)) << 9 | (d / 100 % 100) << 5 | d % 100) as u16 })
+    }
+    fn add(&mut self, name: &str, from: &Path) -> Res<()> {
+        let (mut r, mut crc, mut b) = (fs::File::open(from)?, flate2::Crc::new(), vec![0; 1 << 18]);
+        loop { let n = r.read(&mut b)?; if n == 0 { break } crc.update(&b[..n]) }
+        let size = fs::metadata(from)?.len();
+        if size > 0xFFFF_0000 { say!("That song is too big for a zip") }
+        let mut h = vec![20, 0, 0, 8, 0, 0, 0, 0];                                        // names are UTF-8, nothing is squeezed
+        h.extend(self.day.to_le_bytes());
+        for x in [crc.sum(), size as u32, size as u32] { h.extend(x.to_le_bytes()) }
+        h.extend((name.len() as u16).to_le_bytes()); h.extend([0, 0]);
+        self.f.write_all(b"PK\x03\x04")?; self.f.write_all(&h)?; self.f.write_all(name.as_bytes())?;
+        std::io::copy(&mut fs::File::open(from)?, &mut self.f)?;
+        let far = self.at >= 0xFFFF_FFFF;                                                   // past 4 GB the place is written in a field of its own
+        if far { let k = h.len() - 2; h[k] = 12; }
+        self.list.extend(b"PK\x01\x02\x2d\0"); self.list.extend(&h); self.list.extend([0; 10]); self.list.extend((if far { u32::MAX } else { self.at as u32 }).to_le_bytes()); self.list.extend(name.as_bytes());
+        if far { self.list.extend([1, 0, 8, 0]); self.list.extend(self.at.to_le_bytes()) }
+        self.at += 30 + name.len() as u64 + size; self.n += 1;
+        Ok(())
+    }
+    fn end(mut self) -> Res<()> {
+        self.f.write_all(&self.list)?;
+        let (mut e, len, far) = (vec![], self.list.len() as u64, self.at >= 0xFFFF_FFFF);
+        if far {
+            e.extend(b"PK\x06\x06"); e.extend(44u64.to_le_bytes()); e.extend([45, 0, 45, 0]); e.extend([0; 8]);
+            for x in [self.n, self.n, len, self.at] { e.extend(x.to_le_bytes()) }
+            e.extend(b"PK\x06\x07"); e.extend([0; 4]); e.extend((self.at + len).to_le_bytes()); e.extend(1u32.to_le_bytes());
+        }
+        e.extend(b"PK\x05\x06\0\0\0\0"); e.extend((self.n as u16).to_le_bytes()); e.extend((self.n as u16).to_le_bytes()); e.extend((len as u32).to_le_bytes()); e.extend((if far { u32::MAX } else { self.at as u32 }).to_le_bytes()); e.extend([0, 0]);
+        self.f.write_all(&e)?; Ok(self.f.flush()?)
+    }
+}
 /// Unpack a zip that has already been checked against its published checksum.
 fn unzip(d: &[u8], to: &Path) -> Res<()> { unpack(d, &|_| true, &mut |n, b| { let out = to.join(n); fs::create_dir_all(out.parent().unwrap_or(to))?; Ok(fs::write(out, b)?) }) }
 fn newest() -> Option<String> { latest(FROM, EXE) }
@@ -276,9 +313,13 @@ fn kept(cut: &[(f64, f64)], d: f64) -> Vec<(f64, f64)> {
 
 // ---------------------------------------------------------------- one song or video
 fn work(j: &Job, out: &str, url: &str, o: &Value) -> Res<()> {
+    // once YouTube turns us away, a long list shouldn't keep knocking
+    static SHUT: Mutex<(f64, String)> = Mutex::new((0.0, String::new()));
+    { let x = SHUT.lock().unwrap(); if now() - x.0 < 20.0 { return Err(Fail::Msg(x.1.clone())) } }
     let tmp = tmpdir().join(format!("grab{}", hex(5)));
     fs::create_dir_all(&tmp)?;
     let r = work_in(j, out, url, o, &tmp);
+    if let Err(Fail::Msg(e)) = &r { if e.contains("sign-in") { *SHUT.lock().unwrap() = (now(), e.clone()) } }
     let _ = fs::remove_dir_all(&tmp);
     r
 }
@@ -371,6 +412,45 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
     Ok(())
 }
 
+/// Many songs in one zip, one after another. Songs already in the library go in from there.
+fn bundle(j: &Job, out: &str, items: &[Value], o: &Value) -> Res<()> {
+    let tmp = tmpdir().join(format!("zip{}", hex(5)));
+    fs::create_dir_all(&tmp)?;
+    let r = bundle_in(j, out, items, o, &tmp);
+    let _ = fs::remove_dir_all(&tmp);
+    r
+}
+fn bundle_in(j: &Job, out: &str, items: &[Value], o: &Value, tmp: &Path) -> Res<()> {
+    let (mut z, all, mut missed, mut why) = (Zip::new(out)?, items.len(), vec![], s(""));
+    for (i, it) in items.iter().enumerate() {
+        j.part(&format!("Song {} of {all}", i + 1), i as f64 / all as f64, (i + 1) as f64 / all as f64);
+        let (t, one) = (at(it, "tags"), tmp.join("song"));
+        let title = if on(t, "title") { text(t, "title") } else { text(it, "title") };
+        let got = match library::file(text(it, "have")) {
+            Ok(p) if on(it, "have") => { let e = ext_of(&p); Ok((PathBuf::from(p), e)) }
+            _ => work(j, &one.to_string_lossy(), text(it, "url"), &with(o, &[("title", it["title"].clone()), ("tags", t.clone())])).map(|_| (one.clone(), j.unname().map_or(s("m4a"), |n| n.1))),
+        };
+        j.unname(); j.note("");
+        if j.stopped() { return Err(Fail::Cancelled) }
+        match got {
+            Ok((p, e)) => {
+                let n = [text(t, "artist"), title].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" - ");
+                let dir = safe_name(text(it, "dir")); let dir = cut(dir.trim_matches(|c| c == ' ' || c == '.'), 120);
+                z.add(&format!("{}{:0w$} {}.{e}", if dir.is_empty() { s("") } else { format!("{dir}/") }, int_or(it, "n", i as i64 + 1), cut(&safe_name(&n), 150), w = 2), &p)?;
+                let _ = fs::remove_file(&one);
+            }
+            Err(Fail::Cancelled) => return Err(Fail::Cancelled),
+            Err(e) => {
+                why = e.to_string(); missed.push(s(title));
+                if why.contains("sign-in") { missed.extend(items[i + 1..].iter().map(|x| s(text(x, "title")))); break }      // it would say the same to all the rest
+            }
+        }
+    }
+    if z.n == 0 { return Err(Fail::Msg(why)) }
+    if !missed.is_empty() { j.note(format!("{} of {all} songs. Missing {}: {why}", z.n, if missed.len() > 3 { format!("{} and {} more", missed[..2].join(", "), missed.len() - 2) } else { missed.join(", ") })) }
+    z.end()
+}
+
 pub fn handle(name: &str, b: &Value) -> Res<Value> {
     Ok(match name {
         "grabtool" => match text(b, "op") {
@@ -380,12 +460,20 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
         },
         "grabfind" => find(b)?,
         "grab" => {
-            if tool().is_none() { say!("Patchbay needs yt-dlp first. Press Get yt-dlp on the Grab page") }
+            if tool().is_none() && at(b, "items").as_array().map_or(true, |a| a.iter().any(|x| !on(x, "have"))) { say!("Patchbay needs yt-dlp first. Press Get yt-dlp on the Grab page") }
             let o = at(b, "options").clone();
             let fmt = text(&o, "format");
             if !["best", "mp4"].contains(&fmt) && !media::AUDIO_OUT.contains(&fmt) { say!("Patchbay can't save as {fmt}") }
+            if on(b, "zip") {
+                let items: Vec<Value> = at(b, "items").as_array().map_or(vec![], |a| a.iter().take(3000).cloned().collect());
+                if items.is_empty() { say!("There are no songs to save") }
+                if items.iter().any(|it| !on(it, "have") && !link(text(it, "url"))) { say!("That isn't a web link") }
+                let j = Job::fresh(s(text(b, "zip")), "zip", "zip", move |j, out| bundle(j, out, &items, &o));
+                *j.refer.lock().unwrap() = Some(s(text(b, "ref")));
+                return Ok(json!({"job": queue().add(j)}));
+            }
             let mut made = vec![];
-            for it in at(b, "items").as_array().map_or(&[][..], |a| a).iter().take(300) {
+            for it in at(b, "items").as_array().map_or(&[][..], |a| a).iter().take(3000) {
                 let (url, title) = (s(text(it, "url")), s(text(it, "title")));
                 if !link(&url) { say!("That isn't a web link") }
                 let o = with(&o, &[("title", json!(title)), ("tags", at(it, "tags").clone())]);
@@ -412,6 +500,23 @@ mod tests {
         super::unzip(&std::fs::read(&z).unwrap(), &to).unwrap();
         let mut d = std::fs::read(&z).unwrap(); d.truncate(9_000_000);
         assert!(super::unzip(&d, &to.join("x")).is_err());
+    }
+    #[test]
+    fn zips() {
+        let d = std::env::temp_dir().join(format!("pbz{}", super::hex(4))); std::fs::create_dir_all(&d).unwrap();
+        let (a, z) = (d.join("a"), d.join("z.zip").to_string_lossy().into_owned()); std::fs::write(&a, b"some sound").unwrap();
+        let mut w = super::Zip::new(&z).unwrap(); w.add("01 Yeat - Monëy.m4a", &a).unwrap(); w.add("02 B.m4a", &a).unwrap(); w.end().unwrap();
+        let mut got = vec![]; super::unpack(&std::fs::read(&z).unwrap(), &|_| true, &mut |n, b| { got.push((n.to_string(), b)); Ok(()) }).unwrap();
+        assert_eq!(got, [("01 Yeat - Monëy.m4a".to_string(), b"some sound".to_vec()), ("02 B.m4a".to_string(), b"some sound".to_vec())]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    /// Past 4 GB a zip needs its longer form. Slow, so it only runs when BIGZIP names a place for the file.
+    #[test]
+    fn big_zip() {
+        let Ok(z) = std::env::var("BIGZIP") else { return };
+        let a = std::path::PathBuf::from(format!("{z}.part")); std::fs::File::create(&a).unwrap().set_len(1_500_000_000).unwrap();
+        let mut w = super::Zip::new(&z).unwrap(); for n in ["1", "2", "3", "4 é"] { w.add(n, &a).unwrap() } w.end().unwrap();
+        let _ = std::fs::remove_file(&a);
     }
     #[test]
     fn titles() {
