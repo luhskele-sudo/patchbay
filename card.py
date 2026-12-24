@@ -2,7 +2,7 @@ A=open('menu.py',encoding='utf-8').read(); exec(A[:A.index('async def main')])
 u=C.windll.user32; O=os.path.join(HERE,'Ut å'); os.makedirs(O,exist_ok=True)
 def win(): return win32gui.FindWindow(None,'Patchbay')
 async def main():
-    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.2.0',v); time.sleep(1)
+    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.3.0',v); time.sleep(1)
     await p.js(f'await c.api("settings",{{outMode:"folder",outDir:{json.dumps(O)}}});await c.api("libadd",{{path:{json.dumps(os.path.join(HERE,"song"))}}})'); await p.until('(await c.api("library")).songs.length',1)
     await p.js('const m=await import("/ui/music.js");await m.loadLibrary();c.go("player");await m.music.start([[...m.lib.songs.keys()][0]],0,false);S.pages.player.open(true);return 1'); time.sleep(2)
     win32gui.SetForegroundWindow(win()); s=await p.js('return devicePixelRatio'); o=list(win32gui.ClientToScreen(win(),(0,0)))
