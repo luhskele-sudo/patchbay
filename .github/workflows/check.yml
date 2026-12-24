@@ -5,14 +5,14 @@ jobs:
   check:
     runs-on: windows-latest
     timeout-minutes: 5
-    strategy: { fail-fast: false, matrix: { scale: [100, 125, 150], how: [f, dbl, button] } }
+    strategy: { fail-fast: false, matrix: { scale: [100, 150], how: [f, button], draw: [dc, nodc] } }
     steps:
       - uses: actions/checkout@v4
       - shell: bash
         run: |
           set +e
           curl -sSL -o Patchbay.exe https://raw.githubusercontent.com/luhskele-sudo/patchbay/download/Patchbay-2.4.4.exe; sha256sum Patchbay.exe
-          pip install -q websockets & python port.py; wait
+          pip install -q websockets pillow & python port.py ${{ matrix.draw }}; wait
           export PATCHBAY_DATA="$(cygpath -w "$PWD")\\data" PYTHONIOENCODING=utf-8
           python probe2.py ${{ matrix.scale }} x setup; ./Patchbay.exe &
-          python probe2.py ${{ matrix.scale }} ${{ matrix.how }}; cat data/problems.log; exit 0
+          python probe2.py ${{ matrix.scale }} ${{ matrix.how }}; powershell -c "(Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\").CommandLine" | grep -c disable-direct-composition; cat data/problems.log; exit 0

@@ -43,7 +43,7 @@ async def main():
     async def look(tag,moved=True,show=False):
         nonlocal bad,tot
         name,fl,(x,y)=cur(); s=spot(H,x,y); nn,px,py,k=json.loads(await js("JSON.stringify([L.n,L.x,L.y,document.body.className])")); tot+=1
-        ok=s[0]=='Chrome_RenderWidgetHostHWND' and (not moved or (abs((px or -99)-x)<3 and abs((py or -99)-y)<3 and 'idle' not in k and name!='NONE'))
+        ok=s[0]=='Chrome_RenderWidgetHostHWND' and (not moved or (abs(px-x)<3 and abs(py-y)<3 and 'idle' not in k and name!='NONE'))
         if not ok: bad+=1
         if show or not ok: print('ok ' if ok else 'BAD',tag,(name,fl,x,y),s,[nn,px,py,k],flush=True)
     for turn in (1,2):
@@ -56,6 +56,11 @@ async def main():
             await asyncio.sleep(.15); await look(E+' pushed against edge'); await asyncio.sleep(3.6); await look(E+' rested',False,turn==1)
             for d in(3,8,14,40): mv(ex+(0 if ex==cx else d if ex<cx else -d),ey+(0 if ey==cy else d if ey<cy else -d)); await asyncio.sleep(.12); await look(f'{E} {d}px in after rest')
         if turn==1: await js("T.pages.player.wide(false)"); await asyncio.sleep(1.2)
+    from PIL import ImageGrab
+    async def shot(t): im=ImageGrab.grab().convert('RGB').resize((192,108)); print('SHOT',t,'colours',len(set(im.getdata())),'mean',[round(sum(c)/len(c)) for c in zip(*im.getdata())])
+    await shot('full'); print('frames/s',await js("new Promise(r=>{let n=0;const t=performance.now();(function f(){n++;performance.now()-t<3000?requestAnimationFrame(f):r(n/3)})()})"))
+    await js("T.pages.player.wide(false)"); await asyncio.sleep(1.2); await shot('windowed'); print('gone back',rect(H))
+    print('cmdline', await js("navigator.userAgent"))
     print('gaps',await js("""(async()=>{const o={};for(const k of ['panel','compact','flush','islands','top','dock','tuck']){nav(k);await new Promise(r=>setTimeout(r,450));const w=innerWidth,h=innerHeight,s=new Set();for(let f=.02;f<1;f+=.02)for(const d of [0,2,5,9,14])for(const [x,y] of [[w*f,d],[w*f,h-1-d],[d,h*f],[w-1-d,h*f]]){const e=document.elementFromPoint(x,y);if(!e?.closest('.player'))s.add(`${e?.tagName}.${e?.className}@${x|0},${y|0}`)}o[k]=[s.size,...[...s].slice(0,3)]}return JSON.stringify(o)})()"""))
     print('TOTAL',tot,'BAD',bad)
 asyncio.run(main())
