@@ -65,10 +65,38 @@ fn export(b: &Value) -> Res<Value> {
     Ok(json!({"job": jobs::queue().add(j)}))
 }
 
+/// The names of the fonts on this computer. The browser's own list asks for permission on every start.
+#[cfg(windows)]
+fn fonts() -> Vec<String> {
+    use windows::Win32::{Foundation::LPARAM, Graphics::Gdi::*};
+    unsafe extern "system" fn each(f: *const LOGFONTW, _: *const TEXTMETRICW, _: u32, out: LPARAM) -> i32 {
+        let (name, out) = unsafe { (&(*f).lfFaceName, &mut *(out.0 as *mut Vec<String>)) };
+        out.push(String::from_utf16_lossy(&name[..name.iter().position(|c| *c == 0).unwrap_or(name.len())]));
+        1
+    }
+    let mut v: Vec<String> = vec![];
+    unsafe {
+        let dc = GetDC(None);
+        EnumFontFamiliesExW(dc, &LOGFONTW { lfCharSet: DEFAULT_CHARSET, ..Default::default() }, Some(each), LPARAM(&mut v as *mut _ as isize), 0);
+        ReleaseDC(None, dc);
+    }
+    tidy(v)
+}
+#[cfg(not(windows))]
+fn fonts() -> Vec<String> {
+    let o = std::process::Command::new("fc-list").args([":", "family"]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    tidy(o.lines().filter_map(|l| l.split(',').next()).map(str::to_owned).collect())
+}
+fn tidy(mut v: Vec<String>) -> Vec<String> {
+    v.retain(|n| !n.is_empty() && !n.starts_with('@')); // names with @ are for text written sideways
+    v.sort_by_key(|n| n.to_lowercase()); v.dedup(); v
+}
+
 pub fn handle(name: &str, b: &Value) -> Res<Value> {
     match name {
         "canvassave" => save(b),
         "canvaslist" => Ok(list()),
+        "canvasfonts" => Ok(json!({"fonts": fonts()})),
         "canvasdelete" => { let p = file_of(text(b, "name"))?; fs::remove_file(&p)?; let _ = fs::remove_file(note(&p)); Ok(list()) }
         "canvasforget" => { let _ = fs::remove_file(last()); let _ = fs::remove_file(note(&last())); Ok(json!({})) }
         "canvasexport" => export(b),
