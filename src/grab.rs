@@ -207,6 +207,12 @@ fn run(args: &[String], stop: &(dyn Fn() -> bool + Sync), line: &mut dyn FnMut(&
     if stop() { return Err(Fail::Cancelled) }
     if ok { Ok(()) } else { Err(Fail::Msg(why(&err.join().unwrap_or_default()))) }
 }
+/// Everything yt-dlp can tell about one page, without downloading it.
+pub fn page(url: &str, stop: &(dyn Fn() -> bool + Sync)) -> Res<Value> {
+    let mut o = String::new();
+    run(&["-J", "--no-playlist", "-f", "b/ba/bv*", "--", url].map(s), stop, &mut |l| { o += l; o.push('\n') })?;
+    serde_json::from_str(o.trim()).map_err(|_| Fail::Msg(s("The site's answer couldn't be read. Updating yt-dlp may help")))
+}
 fn why(err: &str) -> String {
     let l = err.lines().rev().find(|l| l.contains("ERROR:")).unwrap_or(err.lines().last().unwrap_or("")).replace("ERROR:", "");
     let low = l.to_lowercase();

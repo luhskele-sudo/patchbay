@@ -3,6 +3,9 @@
 ## 3.1.0
 - **Themes:** choose three background colours of your own when you make or change a theme. They show in the moving background straight away, and stay while music plays.
 - **Themes:** Surprise me makes up a completely new mix of colours every time instead of picking a ready-made theme. Press Keep this one to save it, or the pencil to adjust it.
+- **Artists:** play any song on an artist page without saving it. Songs you already have still play from your computer.
+- **Artists:** watch music videos and live performances inside Patchbay, in Normal (up to 360p) or HD (up to 1080p). HD can take longer to start and to skip through.
+- **Artists:** streaming needs an active internet connection and yt-dlp, and can pause or stop working for a while when YouTube changes something. "Streaming" in an artist's menu has the details and the quality choice.
 - **Themes:** closing Appearance halfway through making a theme puts your old theme back.
 
 ## 3.0.1

@@ -213,6 +213,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
     if name.starts_with("track") { return crate::track::handle(name, b) }
     if name.starts_with("artist") { return crate::artists::handle(name, b) }
     if name.starts_with("grab") { return crate::grab::handle(name, b) }
+    if name.starts_with("stream") { return crate::stream::handle(name, b) }
     if name.starts_with("mix") { return crate::studio::handle(name, b) }
     let one = || get(text(b, "id"));
     let q = queue();
@@ -300,7 +301,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
 
 // ---------------------------------------------------------------- the interface itself, built in
 macro_rules! ui { ($($n:literal),* $(,)?) => { &[$(($n, include_bytes!(concat!("../ui/", $n)))),*] } }
-static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "quality.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "drums.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
+static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "quality.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "drums.js", "film.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
 
 fn mime(p: &str) -> &'static str {
     match ext_of(p).as_str() { "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8", "txt" => "text/plain; charset=utf-8", "js" => "text/javascript; charset=utf-8", "woff2" => "font/woff2", "svg" => "image/svg+xml", "png" => "image/png", "jpg" => "image/jpeg", "ico" => "image/x-icon", "gif" => "image/gif", "webp" => "image/webp", "apng" => "image/apng",
@@ -322,9 +323,10 @@ fn request(r: &mut BufReader<TcpStream>) -> Option<Req> {
     let (p, q) = target.split_once('?').unwrap_or((&target, ""));
     Some(Req { method, path: unquote(p), query: q.split('&').filter_map(|x| x.split_once('=')).map(|(k, v)| (unquote(k), unquote(&v.replace('+', " ")))).collect(), head })
 }
-struct Out<'a> { s: &'a mut TcpStream, head_only: bool, keep: bool }
+pub struct Out<'a> { s: &'a mut TcpStream, pub head_only: bool, keep: bool }
 impl Out<'_> {
-    fn start(&mut self, code: u16, kind: &str, len: Option<u64>, extra: &str) -> std::io::Result<()> {
+    pub fn put(&mut self, b: &[u8]) -> std::io::Result<()> { self.s.write_all(b) }
+    pub fn start(&mut self, code: u16, kind: &str, len: Option<u64>, extra: &str) -> std::io::Result<()> {
         let t = match code { 200 => "OK", 206 => "Partial Content", 400 => "Bad Request", 403 => "Forbidden", 404 => "Not Found", 416 => "Range Not Satisfiable", _ => "Error" };
         let len = len.map_or(s("Connection: close\r\n"), |n| format!("Content-Length: {n}\r\n"));
         self.s.write_all(format!("HTTP/1.1 {code} {t}\r\nContent-Type: {kind}\r\n{len}Cache-Control: {}\r\nX-Content-Type-Options: nosniff\r\n{extra}\r\n", if self.keep { "private, max-age=86400" } else { "no-store" }).as_bytes())
@@ -364,7 +366,7 @@ fn answer_get(r: &Req, o: &mut Out) -> Result<bool, Stop> {
     let mut w = r.path[1..].splitn(2, '/');
     let (what, id) = (w.next().unwrap_or(""), w.next().unwrap_or(""));
     if !id.bytes().all(|c| c.is_ascii_alphanumeric()) { o.send(404, "text/plain", b"")?; return Ok(true) }
-    o.keep = ["cover", "thumb", "presetcover", "art", "era", "artist"].contains(&what);
+    o.keep = ["cover", "thumb", "presetcover", "art", "era", "artist", "webart"].contains(&what);
     let range = s(r.h("range"));
     match what {
         "media" => { prepare(id)?; let p = get(id)?.ready.lock().unwrap().as_ref().map(|r| r.play.clone()).unwrap_or_default(); o.file(Path::new(&p), &range)? }
@@ -375,6 +377,8 @@ fn answer_get(r: &Req, o: &mut Out) -> Result<bool, Stop> {
         "art" => { let p = crate::library::art(id, r.query.get("s").and_then(|x| x.parse().ok()).unwrap_or(160))?; o.file(&p, &range)? }
         "era" => match crate::track::picture(id) { Ok(p) => o.file(&p, &range)?, Err(_) => o.send(404, "text/plain", b"")? },
         "artist" => match crate::artists::photo(id) { Ok(p) => o.file(&p, &range)?, Err(_) => o.send(404, "text/plain", b"")? },
+        "webart" => match crate::stream::cover(id) { Ok(p) => o.file(&p, &range)?, Err(_) => { o.keep = false; o.send(404, "text/plain", b"")? } },
+        "stream" => return Ok(crate::stream::serve(id, r.query.get("q").map_or("", |q| q), &range, o)?),
         "mixpeaks" => o.send(200, "application/octet-stream", crate::studio::stem(id)?.peaks())?,
         "mixpcm" => { let n = |k: &str| r.query.get(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0); let b = crate::studio::stem(id)?.read(n("a"), n("n"))?; o.send(200, "application/octet-stream", &b)? }
         "song" => { let p = crate::library::playable(id)?; o.file(&p, &range)? }

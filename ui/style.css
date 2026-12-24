@@ -953,7 +953,7 @@ dialog.palette{width:min(600px,92vw);top:14vh;margin:0 auto;max-height:66vh;--gl
 .tops{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(258px,30%),1fr));gap:2px 16px;margin:0 -8px}
 .arow.song,.askel.song{position:relative;height:54px;grid-template-columns:42px minmax(0,1.5fr) minmax(0,1fr) 38px 48px 32px}.arow.sm,.tops .askel{grid-template-columns:42px minmax(0,1fr) 34px 30px;gap:11px}
 .asongs .arow{content-visibility:auto;contain-intrinsic-size:auto 54px}.asongs .arow.song{height:56px}.asongs{margin:0 -8px}.asongs.inalbum{margin:0;padding:0 12px 0 14px}.inalbum .arow.song{grid-template-columns:42px minmax(0,1.6fr) minmax(0,.7fr) 38px 48px 32px}.inalbum .arow .b{display:block}
-.arow:not(.own) .ca{cursor:default}.arow:not(.own) .ca>svg,.arow:not(.own) .ca::after{display:none}.arow:not(.own):hover .no{opacity:1!important}.arow.gone{opacity:.42}
+.arow.gone .ca{cursor:default}.arow.gone .ca>svg,.arow.gone .ca::after{display:none}.arow.gone:hover .no{opacity:1!important}.arow.gone{display:grid!important;opacity:.42}
 .arow .gst{justify-content:center}.arow .gst .btn{color:var(--dim)}.arow .gst .btn:hover{color:var(--text)}.gst .btn.bad{color:var(--bad)!important}.arts .ring{margin:0;width:28px;height:28px}
 .askel i{height:11px;border-radius:6px;background:var(--ctl);width:62%}.askel i:first-child{width:42px;height:42px;border-radius:9px}.inalbum .askel i:first-child{width:18px;height:11px;justify-self:center;border-radius:6px}
 .ahd{display:flex;align-items:center;gap:12px;min-height:34px;margin-bottom:10px}.ahd>h3{flex:1;min-width:0}.aarr{display:flex;gap:2px;opacity:.75;transition:opacity .2s}section:hover>.ahd>.aarr{opacity:1}.aarr.none{visibility:hidden}.aarr .btn{width:32px;height:32px;border-radius:50%}.aarr .btn:disabled{opacity:.3}.sL svg{rotate:90deg}.sR svg{rotate:-90deg}
@@ -1062,3 +1062,21 @@ body.cinema #main{padding-left:0}
 @media(max-width:1130px){.stu .trans{flex-wrap:nowrap}.stu .trans .btn.nm{font-size:0;gap:0;padding:0 9px}.stu .zm{display:none}.stu .fxs button{font-size:10.5px}}
 @media(max-width:820px){.stu .head{flex-wrap:nowrap}.stu .head .btn.nm{font-size:0;gap:0;padding:0 9px}.stu .trans>.sxm{display:none}}
 .stu .playb{flex:none}
+
+/* ---------- music videos, and streaming */
+.film{position:absolute;inset:0;display:none;background:#000;overflow:hidden}
+.nowp.film1{padding:0}.nowp.film1>:is(.lead,.words,.viz){display:none}.nowp.film1>.film{display:block;inset:14px 14px calc(96px + var(--navb));border-radius:20px;box-shadow:var(--drop)}
+.q .nowp.film1>.film{right:calc(min(380px,90vw) + 26px)}
+body.cinema .nowp.film1>.film{inset:0;border-radius:0}
+.film video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .35s}.film.in video{opacity:1}
+.film .still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:brightness(.55);transition:opacity .35s}.film.in .still{opacity:0}
+.filmt{position:absolute;z-index:1;left:0;right:0;top:0;display:flex;align-items:flex-start;gap:16px;padding:16px 18px 46px;color:#fff;background:linear-gradient(rgb(0 0 0/.68),transparent);transition:opacity .35s;pointer-events:none}.filmt>*{pointer-events:auto}
+.filmt .ti2{flex:1;min-width:0;line-height:1.35;text-shadow:0 1px 6px rgb(0 0 0/.6)}.filmt .ti2>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.filmt .ti2 b{font-size:17px;font-weight:640}.filmt .ti2 span{opacity:.82}
+.filmq{display:grid;justify-items:end;gap:7px;flex:none}.filmq .seg{width:170px;background:rgb(0 0 0/.5);color:#fff}.filmq .seg button{color:#fff}.filmq .seg .thumb{background:rgb(255 255 255/.26)}.filmq p{font-size:12.5px;max-width:270px;text-align:right;text-wrap:balance;text-shadow:0 1px 5px #000}
+body.idle .filmt{opacity:0}
+.film .spin1{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;border:3px solid rgb(255 255 255/.25);border-top-color:#fff;animation:spin .9s linear infinite;opacity:0;transition:opacity .25s .25s;pointer-events:none}.film.wait .spin1{opacity:1}
+.film .oops{position:absolute;inset:auto 0 26px;text-align:center;color:#fff;text-shadow:0 1px 6px #000}
+.deckbar .pp{position:relative}.deckbar .pp.wait::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2.5px solid transparent;border-top-color:var(--tone);animation:spin .9s linear infinite}
+.card .cp.vp{top:0;translate:none;inset:0;margin:auto;right:0;height:46px;width:46px;pointer-events:none}.card .vcv{position:relative;display:block}.card[data-vid].on>b{color:var(--tone)}
+.card[data-vid] .cm{left:6px;right:auto;top:6px}
+.snote{display:grid;gap:9px}

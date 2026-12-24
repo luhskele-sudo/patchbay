@@ -128,6 +128,8 @@ pub fn photo(id: &str) -> Res<PathBuf> {
     fs::write(&part, j)?; fs::rename(&part, &f)?;
     Ok(f)
 }
+/// A cover for a song that is only being streamed.
+pub fn web_photo(u: &str) -> Res<PathBuf> { let id = hold(&sized(u, "w720-h720-l90-rj")); if id.is_empty() { say!("No picture") } photo(&id) }
 /// A release's cover at full size, for the file's own tags.
 pub fn cover(u: &str) -> Option<Vec<u8>> { if !known(u) { return None } let r = finder::page(&sized(u, "w1200-h1200-l90-rj"), 25_000_000).ok()?; if r.0 != 200 { return None } images::shrink(&r.1, 1200, true, 92).ok() }
 

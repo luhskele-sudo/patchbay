@@ -3,7 +3,10 @@ import { PLAIN, Rack, shaped } from "./fx.js";
 import { KEY, S, api, clamp, onNews, toast, url } from "./core.js";
 
 export const lib = { songs: new Map(), folders: [], lists: [], busy: false, loaded: false, scan: null };
-export const art = (x, s = 160) => (x?.cv ? `/art/${x.cv}?k=${encodeURIComponent(KEY)}&s=${s}` : null);
+const hex = (t) => [...new TextEncoder().encode(t)].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** Where the sound or picture of something from an artist page comes from, without saving it. */
+export const stream = (x, q = "sound") => `${url(`/stream/${hex(x.web)}`)}&q=${q}`;
+export const art = (x, s = 160) => (x?.pic ? url(`/webart/${hex(x.pic)}`) : x?.cv ? `/art/${x.cv}?k=${encodeURIComponent(KEY)}&s=${s}` : null);
 export const title = (x) => x?.t || x?.name || "Untitled";
 export const artist = (x) => x?.a || x?.aa || "Unknown artist";
 
@@ -33,7 +36,7 @@ onNews("moved", ({ ids }) => {
   tell("library"); tell("queue"); music.keep();
 });
 export const saveLists = () => { api("liblists", { lists: lib.lists }).catch(() => {}); tell("library"); };
-export async function like(x) { x.k = !x.k; tell("like"); await api("liblike", { id: x.id, on: x.k }); }
+export async function like(x) { if (x.loose) return; x.k = !x.k; tell("like"); await api("liblike", { id: x.id, on: x.k }); }
 
 const loud = new Map();                             // how much each song is turned up or down for even volume
 class Music {
@@ -43,7 +46,9 @@ class Music {
   }
   get song() { return lib.songs.get(this.queue[this.at]) || null; }
   get el() { return this.decks?.[this.deck].el; }
-  get playing() { return !!this.el && !this.el.paused && !this.el.ended; }
+  get playing() { return !!this.el && !this.el.paused && !this.el.ended && !this.el.error; }
+  /** Is it still on its way? */
+  get waiting() { return this.playing && !!this.song?.web && (this.el.readyState < 3 || !!this.held); }
   get t() { return this.el && this.loadedId === this.song?.id ? this.el.currentTime : this.resume || 0; }
   get dur() { const d = this.el?.duration; return this.loadedId === this.song?.id && isFinite(d) && d > 0 ? d : this.song?.l || 0; }
   wire() {
@@ -57,7 +62,7 @@ class Music {
       const d = { el, gain, level, id: null };
       el.addEventListener("ended", () => { if (this.decks[this.deck] === d) this.ended(); });
       el.addEventListener("error", () => { if (this.decks[this.deck] === d && el.getAttribute("src")) this.broke(); else d.id = null; });
-      for (const k of ["play", "pause", "seeked", "durationchange", "waiting", "playing"]) el.addEventListener(k, () => { if (this.decks[this.deck] === d) this.state(); });
+      for (const k of ["play", "pause", "seeked", "durationchange", "waiting", "playing", "loadstart", "canplay"]) el.addEventListener(k, () => { if (this.decks[this.deck] === d) this.state(); });
       return d;
     });
     this.volume(); this.tone();
@@ -77,7 +82,7 @@ class Music {
   setEven(on) { this.even = on; this.keep(); this.decks?.forEach((d) => this.weigh(d, true)); tell("sound"); }
   weigh(d, glide) {
     const id = d.id, to = (g) => { if (d.id !== id) return; const t = this.ctx.currentTime; d.level.gain.cancelScheduledValues(t); if (glide) d.level.gain.setTargetAtTime(g, t, .25); else d.level.gain.setValueAtTime(g, t); };
-    if (!this.even || !id) return to(1);
+    if (!this.even || !id || lib.songs.get(id)?.web) return to(1);
     const known = loud.get(id);
     if (known !== undefined) return to(known);
     to(.5);                                       // most songs are about this much louder than the target
@@ -143,7 +148,7 @@ class Music {
   prev() { return this.t > 4 || this.queue.length < 2 ? this.seek(0) : this.jump((this.at - 1 + this.queue.length) % this.queue.length); }
 
   // ---- playing it
-  put(d, x) { if (d.id === x.id && !d.el.error) return; d.id = x.id; d.el.src = url(`/song/${x.id}`); d.el.load(); this.weigh(d); }
+  put(d, x) { if (d.id === x.id && !d.el.error) return; d.id = x.id; d.el.src = x.web ? stream(x) : url(`/song/${x.id}`); d.el.load(); this.weigh(d); }
   async load(play) {
     const x = this.song;
     if (!x) return;
@@ -178,9 +183,21 @@ class Music {
   state() { this.rack?.run(this.playing); if ("mediaSession" in navigator) { navigator.mediaSession.playbackState = this.playing ? "playing" : "paused"; try { navigator.mediaSession.setPositionState({ duration: this.dur || 0, position: Math.min(this.t, this.dur || 0), playbackRate: this.speed }); } catch { /* not known yet */ } } tell("state"); }
   broke() {
     const x = this.song; this.decks[this.deck].id = null;
+    if (x.web) return this.lost(x);
     toast(`${title(x)} couldn't be played, so it was skipped`, true);
     if (++this.fails > 3 || this.queue.length < 2) return this.state();
     this.next();
+  }
+  /** A stream that wouldn't play. One missing song is skipped, but without internet the rest would go the same way. */
+  async lost(x) {
+    const at = this.t; let why = "";
+    try { await api("streamopen", { v: x.web }); } catch (e) { why = e.message; }
+    if (this.song !== x) return;
+    if (at > 1 && !why && this.again !== x.id) { this.again = x.id; this.resume = at; return this.load(true); }        // the connection dropped: pick it up where it was
+    const all = /internet|sign-in|a break|yt-dlp|took too long/i.test(why) || !why;
+    this.loadedId = null; this.resume = at; this.el.pause();
+    if (all || ++this.fails > 3 || this.queue.length < 2) { toast(`${title(x)} couldn't be played. ${why || "The connection was cut off. Press play to try again"}`, true); tell("song"); return this.state(); }
+    toast(`${title(x)} was skipped. ${why}`, true); this.resume = 0; this.next();
   }
   ended() { const k = this.stopAfter ? -1 : this.nextAt(true); if (this.stopAfter) { this.stopAfter = false; tell("slept"); this.at = Math.max(0, this.at); this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } if (k < 0) { this.resume = 0; this.at = 0; this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } this.at = k; if (this.repeat === "one") { this.counted = false; this.el.currentTime = 0; this.el.play(); return; } this.load(true); }
   watch() {
@@ -189,12 +206,12 @@ class Music {
     if (this.heardOf !== this.loadedId) { this.note(); this.heardOf = this.loadedId; }
     this.heard += gone;
     const left = (this.dur - this.t) / this.speed, x = this.song;
-    if (!this.counted && this.t > Math.min(240, this.dur * .5)) { this.counted = true; this.finished = (this.finished || 0) + 1; x.p = (x.p || 0) + 1; x.lp = Date.now() / 1000; api("libplayed", { id: x.id }).catch(() => {}); }
+    if (!this.counted && this.t > Math.min(240, this.dur * .5)) { this.counted = true; this.again = null; this.finished = (this.finished || 0) + 1; x.p = (x.p || 0) + 1; x.lp = Date.now() / 1000; if (!x.loose) api("libplayed", { id: x.id }).catch(() => {}); }
     if (this.stopAfter) return;
     const k = this.nextAt(true), n = lib.songs.get(this.queue[k]);
     if (!n || n.id === x.id) return;
     const o = this.decks[1 - this.deck];
-    if (left < Math.max(12, this.fade + 8) && this.ready !== n.id) { this.ready = n.id; this.put(o, n); }      // have the next one waiting, so there is no gap
+    if (left < Math.max(n.web ? 50 : 12, this.fade + 8) && this.ready !== n.id) { this.ready = n.id; this.put(o, n); }      // have the next one waiting, so there is no gap
     if (this.fade > 0 && left < this.fade && left > .25 && this.dur > this.fade * 3 && o.id === n.id && o.el.readyState >= 3) {
       const d = this.decks[this.deck], at = this.ctx.currentTime, span = left, curve = (f) => Float32Array.from({ length: 32 }, (_, i) => f(i / 31));
       d.gain.gain.setValueCurveAtTime(curve((u) => Math.cos(u * Math.PI / 2)), at, span); o.gain.gain.setValueCurveAtTime(curve((u) => Math.sin(u * Math.PI / 2)), at, span);
@@ -226,7 +243,7 @@ class Music {
   card() {
     const x = this.song; if (!("mediaSession" in navigator) || !x) return;
     const m = navigator.mediaSession;
-    m.metadata = new MediaMetadata({ title: title(x), artist: x.a || "", album: x.al || "", artwork: x.cv ? [{ src: new URL(art(x, 480), location).href, sizes: "480x480", type: "image/jpeg" }] : [] });
+    m.metadata = new MediaMetadata({ title: title(x), artist: x.a || "", album: x.al || "", artwork: art(x) ? [{ src: new URL(art(x, 480), location).href, sizes: "480x480", type: "image/jpeg" }] : [] });
     if (this.keys) return;
     this.keys = true;
     for (const [k, f] of [["play", () => this.play()], ["pause", () => this.pause()], ["nexttrack", () => this.next()], ["previoustrack", () => this.prev()], ["seekto", (e) => this.seek(e.seekTime)]]) try { m.setActionHandler(k, f); } catch { /* older engine */ }
