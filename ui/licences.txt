@@ -1,4 +1,4 @@
-Patchbay 3.3.0
+Patchbay 3.3.1
 
 Patchbay is free software under the GNU General Public License, version 3 or later. It comes with no warranty.
 It is built from the work of many people. Their parts, and the terms they come under:

@@ -1,5 +1,8 @@
 # What's new in Patchbay
 
+## 3.3.1
+- **Player:** an artist's Music videos page now shows everything YouTube Music lists for them, not only the first ten, and each video shows its length.
+
 ## 3.3.0
 - **Image:** the page is now a full picture editor with layers. Open photos, PSD files or a blank picture, and put as many pictures, texts, shapes and groups on top of each other as you like.
 - **Image:** 18 tools, including brushes, eraser, clone, magic wand, lasso, gradient, text, shapes, a pen for curves, crop with straightening, and one that removes spots and objects by filling in what's around them.

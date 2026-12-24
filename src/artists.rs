@@ -7,7 +7,7 @@ use std::{collections::HashMap, fs, path::PathBuf, sync::{Mutex, OnceLock}, time
 const SITE: &str = "https://youtubei.googleapis.com/youtubei/v1/";
 fn dir() -> PathBuf { data().join("artists") }
 /// Goes up when saved pages have to be read again in a new way.
-const SHAPE: f64 = 1.0;
+const SHAPE: f64 = 2.0;
 
 // ---------------------------------------------------------------- asking
 /// Today as YYYYMMDD, which YouTube Music uses for its own version number.
@@ -83,15 +83,20 @@ fn read_artist(id: &str) -> Res<Value> {
     });
     let page = page?;
     let head = ["musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer"].iter().map(|k| at(at(&page, "header"), k)).find(|h| h.is_object()).ok_or(Fail::Msg(s("YouTube Music has no artist page there")))?;
-    let mut o = json!({"id": id, "shape": SHAPE, "at": now(), "name": runs(at(head, "title")), "aud": runs(at(head, "monthlyListenerCount")), "about": runs(at(head, "description")), "photo": picture(at(head, "thumbnail")), "top": [], "topId": "", "videos": [], "live": [], "like": []});
+    let mut o = json!({"id": id, "shape": SHAPE, "at": now(), "name": runs(at(head, "title")), "aud": runs(at(head, "monthlyListenerCount")), "about": runs(at(head, "description")), "photo": picture(at(head, "thumbnail")), "top": [], "topId": "", "videos": [], "vidsId": "", "live": [], "like": []});
     let mut short = vec![];
     for sh in every(&page, "musicShelfRenderer") { if songs(sh).len() > 0 && at(&o, "top").as_array().map_or(true, |a| a.is_empty()) { o["top"] = json!(songs(sh)); o["topId"] = json!(first(at(sh, "title"), "browseId").as_str().unwrap_or("")) } }
     for sh in every(&page, "musicCarouselShelfRenderer") {
         let name = runs(at(first(sh, "musicCarouselShelfBasicHeaderRenderer"), "title"));
-        match name.as_str() { "Albums" | "Singles & EPs" => for mut c in cards(sh) { if !on(&c, "kind") { c["kind"] = json!(if name == "Albums" { "Album" } else { "Single" }) } short.push(c) }, "Videos" => o["videos"] = json!(cards(sh)), "Live performances" => o["live"] = json!(cards(sh)), "Fans might also like" => o["like"] = json!(cards(sh)), _ => {} }
+        match name.as_str() { "Albums" | "Singles & EPs" => for mut c in cards(sh) { if !on(&c, "kind") { c["kind"] = json!(if name == "Albums" { "Album" } else { "Single" }) } short.push(c) }, "Videos" => { o["videos"] = json!(cards(sh)); o["vidsId"] = json!(first(at(first(sh, "moreContentButton"), "buttonRenderer"), "browseId").as_str().filter(|x| x.starts_with("VL")).unwrap_or("")) } "Live performances" => o["live"] = json!(cards(sh)), "Fans might also like" => o["like"] = json!(cards(sh)), _ => {} }
     }
     o["out"] = json!(if disc.is_empty() { short } else { disc });
     Ok(o)
+}
+/// Every video of theirs. The artist's page itself only holds the first ten.
+fn read_videos(id: &str) -> Res<Vec<Value>> {
+    let l = whole(ask("browse", &[("browseId", id)])?, &songs, 500);
+    Ok(l.into_iter().filter(|x| on(x, "v")).map(|x| json!({"id": "", "v": x["v"], "t": x["t"], "sub": x["by"], "y": "", "kind": "", "ex": x["ex"], "pic": x["pic"], "secs": x["secs"]})).collect())
 }
 fn read_album(id: &str) -> Res<Value> {
     let v = ask("browse", &[("browseId", id)])?;
@@ -165,6 +170,7 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
             }
         }
         "artistalbum" => { valid(id)?; read_album(id)? }
+        "artistvideos" => { valid(id)?; json!({"videos": read_videos(id)?}) }
         "artistsongs" => { valid(id)?; json!({"songs": whole(ask("browse", &[("browseId", id)])?, &songs, 300)}) }
         _ => return Err(Fail::Other(format!("Unknown request {name}"))),
     })

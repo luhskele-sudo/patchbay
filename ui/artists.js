@@ -31,7 +31,7 @@ function face(a, n = 480) {
 
 export class Artists {
   constructor(page) {
-    this.page = page; this.trail = [{ k: "home" }]; this.people = new Map(); this.albums = new Map(); this.tops = new Map(); this.asked = new Map(); this.jobs = new Map(); this.byJob = new Map(); this.zips = new Map(); this.picked = new Map(); this.q = ""; this.hits = null;
+    this.page = page; this.trail = [{ k: "home" }]; this.people = new Map(); this.albums = new Map(); this.tops = new Map(); this.vids = new Map(); this.asked = new Map(); this.jobs = new Map(); this.byJob = new Map(); this.zips = new Map(); this.picked = new Map(); this.q = ""; this.hits = null;
     this.back0 = icb("Back", "arrow-left", () => this.back(), "round1"); this.barN = h("b", {}); this.starB = icb("", "star", () => this.star(this.who), "round1 hb"); this.allB = icb("Save everything", "download", () => this.everything(this.who), "round1"); this.moreB = icb("More", "ellipsis", (e) => this.artistMenu(e, this.who), "round1");
     this.bar = h("div", { class: "abar", hidden: true }, this.back0, this.barN, h("div", { class: "spc" }), this.starB, this.allB, this.moreB);
     this.aph = h("div", { class: "aph" }); this.main = h("div", { class: "tmain" });
@@ -117,6 +117,9 @@ export class Artists {
   topOf(p) { return this.tops.has(p.id) ? Promise.resolve(this.tops.get(p.id)) : this.once(`t${p.id}`, async () => { const have = new Map(p.top.map((x) => [bare(x.t), x])), seen = new Set();
     const l = (p.topId ? (await api("artistsongs", { id: p.topId })).songs : p.top).map((x) => (x.alid ? x : have.get(bare(x.t)) || x)).filter((x) => !seen.has(x.v) && seen.add(x.v));      // the song itself rather than its music video
     this.tops.set(p.id, l.length ? l : p.top); return this.tops.get(p.id); }); }
+  /** Every music video: the page's own ten, which say how often they were watched, and then the rest. */
+  videosOf(p) { return this.vids.has(p.id) || !p.vidsId ? Promise.resolve(this.vids.get(p.id) || p.videos) : this.once(`v${p.id}`, async () => { const l = (await api("artistvideos", { id: p.vidsId })).videos, len = new Map(l.map((x) => [x.v, x.secs])), have = new Set(p.videos.map((x) => x.v));
+    const all = [...p.videos.map((x) => ({ ...x, secs: len.get(x.v) || 0 })), ...l.filter((x) => !have.has(x.v) && have.add(x.v))]; this.vids.set(p.id, all); return all; }); }
 
   // ---------------------------------------------------------------- favourites
   brief(p) { return { id: p.id, name: p.name, face: p.face || "", aud: p.aud || p.sub || "" }; }
@@ -146,7 +149,7 @@ export class Artists {
   soon(f) { clearTimeout(this.stm); this.stm = setTimeout(() => f().catch(() => {}), 140); }
   artistMenu(e, a) {
     if (!a) return; const r = e.clientX && e.type === "contextmenu" ? null : e.target.closest("button").getBoundingClientRect(), mine = this.liked(a.id), here = this.at.k !== "home";
-    menu(r ? Math.max(8, r.right - 230) : e.clientX, r ? r.bottom + 4 : e.clientY, [!here && { label: "Open", icon: "disc-3", run: () => this.show(a) }, { label: "Look for new releases", icon: "refresh-cw", run: attempt(async () => { await this.person(a.id, true, true); this.tops.delete(a.id); if (this.at.k !== "home") this.draw(true); toast(`${a.name} is up to date`); }) }, { label: "Open in YouTube Music", icon: "external-link", run: () => open(`https://music.youtube.com/channel/${a.id}`, "_blank", "noopener") }, { label: "How songs are saved", icon: "sliders-horizontal", run: () => this.how() }, { label: "Streaming", icon: "radio", run: () => this.about0() }, busy(this.zips.get(a.id)) ? { label: "Stop the zip", icon: "x", run: attempt(() => api("cancel", { job: this.zips.get(a.id).id })) } : { label: "Save everything", icon: "download", run: () => this.everything(a) }, null, { label: mine ? "Take off your artists" : "Add to your artists", icon: mine ? "x" : "star", run: () => this.star(a) }].filter(Boolean));
+    menu(r ? Math.max(8, r.right - 230) : e.clientX, r ? r.bottom + 4 : e.clientY, [!here && { label: "Open", icon: "disc-3", run: () => this.show(a) }, { label: "Look for new releases", icon: "refresh-cw", run: attempt(async () => { await this.person(a.id, true, true); this.tops.delete(a.id); this.vids.delete(a.id); if (this.at.k !== "home") this.draw(true); toast(`${a.name} is up to date`); }) }, { label: "Open in YouTube Music", icon: "external-link", run: () => open(`https://music.youtube.com/channel/${a.id}`, "_blank", "noopener") }, { label: "How songs are saved", icon: "sliders-horizontal", run: () => this.how() }, { label: "Streaming", icon: "radio", run: () => this.about0() }, busy(this.zips.get(a.id)) ? { label: "Stop the zip", icon: "x", run: attempt(() => api("cancel", { job: this.zips.get(a.id).id })) } : { label: "Save everything", icon: "download", run: () => this.everything(a) }, null, { label: mine ? "Take off your artists" : "Add to your artists", icon: mine ? "x" : "star", run: () => this.star(a) }].filter(Boolean));
   }
 
   // ---------------------------------------------------------------- finding someone
@@ -183,13 +186,16 @@ export class Artists {
     const shelf = (what, l, one, cls = "") => l.length > 0 && this.shelf(LISTS[what], l, one, cls, () => this.go({ k: "list", id: p.id, what, card: a.card }));
     const top = this.tops.get(p.id) || p.top, last = p.out[0], slots = h("div", { class: "tops" }, this.topRows(top));
     if (!this.tops.has(p.id) && p.topId) { for (let i = p.top.length; i < 9; i++) slots.append(h("div", { class: "song askel skel" }, h("i"), h("i"))); this.topOf(p).then((l) => { if (slots.isConnected) { const n = this.topRows(l); slots.replaceChildren(...n); this.marks(); n.slice(p.top.length).forEach((x) => move(x, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 })); } }, () => slots.querySelectorAll(".askel").forEach((x) => x.remove())); }
+    const vids = this.vids.get(p.id) || p.videos;
     this.main.replaceChildren(h("div", { class: "ascr" }, hero, h("div", { class: "ain" },
       h("div", { class: "afirst" + (last && top.length ? "" : " solo"), "data-in": "" },
         last && h("section", {}, h("h3", {}, "Latest release"), h("button", { type: "button", class: "alast", "data-id": last.id, onclick: (e) => this.openAlbum(last, p, e.currentTarget), onpointerenter: () => this.soon(() => this.record(last.id)), onpointerleave: () => clearTimeout(this.stm) }, cover(last.pic, 480), h("span", {}, h("span", { class: "dim" }, last.kind || "Release"), h("b", {}, last.t, last.ex && this.ex()), h("span", { class: "dim" }, last.y)))),
         top.length > 0 && h("section", {}, this.title(LISTS.top, () => this.go({ k: "list", id: p.id, what: "top", card: a.card })), slots)),
-      shelf("albums", p.albums, (x) => this.release(x, p)), shelf("singles", p.singles, (x) => this.release(x, p)), shelf("videos", p.videos, (x) => this.video(x, p, p.videos), "wide"), shelf("live", p.live, (x) => this.video(x, p, p.live), "wide"),
+      shelf("albums", p.albums, (x) => this.release(x, p)), shelf("singles", p.singles, (x) => this.release(x, p)), shelf("videos", vids, (x) => this.video(x, p, this.vids.get(p.id) || vids), "wide vids"), shelf("live", p.live, (x) => this.video(x, p, p.live), "wide"),
       p.like.length > 0 && this.shelf("Similar artists", p.like, (x) => { const w = { id: x.id, name: x.t, pic: x.pic, sub: x.sub }; return h("div", { class: "card" }, h("button", { type: "button", class: "cb round", "aria-label": `Open ${x.t}`, onclick: () => this.show(w), onpointerenter: () => this.soon(() => this.person(x.id)), onpointerleave: () => clearTimeout(this.stm) }, face(w, 400)), h("b", {}, x.t), h("span", { class: "dim" }, x.sub)); }))));
     this.marks();
+    // the row starts with the page's ten videos and grows when the rest are known
+    if (vids.length && p.vidsId && !this.vids.has(p.id)) { const row = this.main.querySelector(".ashelf.vids"); this.videosOf(p).then((l) => { if (!row?.isConnected) return; row.append(...l.slice(row.children.length, 24).map((x) => this.video(x, p, l))); row.dispatchEvent(new Event("scroll")); this.marks(); }, () => {}); }
   }
   /** What was waited for comes in softly. */
   fresh() { move(this.main.querySelector(".ain"), [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: 380 }); }
@@ -209,17 +215,18 @@ export class Artists {
   openAlbum(x, p, el) { this.go({ k: "album", id: x.id, card: x, from: p?.id }, el?.querySelector(".cv")); }
   video(x, p, l) {
     const pick = (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(e.clientX || r.left, e.clientY || r.bottom, [{ label: "Watch", icon: "play", run: () => this.watch(l, x, p) }, { label: "Save the video", icon: "clapperboard", run: attempt(() => this.save([x], "mp4")) }, { label: "Save only the sound", icon: "music-4", run: attempt(() => this.save([x])) }, { label: "Watch on YouTube", icon: "external-link", run: () => open(`https://www.youtube.com/watch?v=${x.v}`, "_blank", "noopener") }]); };
-    return h("div", { class: "card", "data-v": x.v, "data-vid": "" }, h("button", { type: "button", class: "cb", "aria-label": `Watch ${x.t}`, onclick: () => this.watch(l, x, p), oncontextmenu: (e) => { e.preventDefault(); pick(e); } }, h("span", { class: "vcv" }, cover(x.pic, 400, "wide", "clapperboard"), h("i", { class: "cp vp" }, icon("play")))), icb("More", "ellipsis", pick, "cm"), h("div", { class: "gst onv" }), h("b", {}, x.t), h("span", { class: "dim" }, x.sub.replaceAll(" • ", ", ")));
+    return h("div", { class: "card", "data-v": x.v, "data-vid": "" }, h("button", { type: "button", class: "cb", "aria-label": `Watch ${x.t}`, onclick: () => this.watch(l, x, p), oncontextmenu: (e) => { e.preventDefault(); pick(e); } }, h("span", { class: "vcv" }, cover(x.pic, 400, "wide", "clapperboard"), h("i", { class: "cp vp" }, icon("play")), x.secs > 0 && h("em", { class: "vlen" }, clock(x.secs, 0)))), icb("More", "ellipsis", pick, "cm"), h("div", { class: "gst onv" }), h("b", {}, x.t), h("span", { class: "dim" }, x.sub.replaceAll(" • ", ", ")));
   }
 
   // ---------------------------------------------------------------- everything of one kind
   list(a, my) {
-    const p = this.people.get(a.id), w = a.what, top = w === "top" ? this.tops.get(a.id) : null;
+    const p = this.people.get(a.id), w = a.what, top = w === "top" ? this.tops.get(a.id) : null, wait = p && w === "videos" && p.vidsId && !this.vids.has(a.id) && !a.short;
     if (!p || (w === "top" && !top)) this.need(p ? this.topOf(p) : this.person(a.id), my, () => { this.draw(true); this.fresh(); });
+    if (wait) this.videosOf(p).catch((e) => { a.short = true; toast(`Couldn't load all the videos. ${e.message}`, true); }).then(() => { if (my === this.my) this.draw(true); });
     const head = h("h2", { class: "alh" }, LISTS[w]);
     if (!p) return this.main.replaceChildren(h("div", { class: "ascr low" }, head));
-    const l = w === "top" ? top || p.top : p[w];
-    this.main.replaceChildren(h("div", { class: "ascr low" }, h("div", { class: "ahd" }, head, h("span", { class: "dim" }, w === "top" && !top ? "" : count(l.length, { top: "song", videos: "video", live: "video", albums: "album" }[w] || "release")), (w === "albums" || w === "singles") && l.length > 1 && h("span", { class: "spc" }), (w === "albums" || w === "singles") && l.length > 1 && btn("Pick all", "list-checks", () => this.pick(l, true), "ghost")), h("div", { class: "ain" }, w === "top" ? h("div", { class: "asongs" }, l.map((x, i) => this.row(x, l, i))) : h("div", { class: "agrid" + (w === "videos" || w === "live" ? " wide" : ""), "data-in": "" }, l.map((x) => (w === "videos" || w === "live" ? this.video(x, p, l) : this.release(x, p)))))));
+    const l = w === "top" ? top || p.top : w === "videos" ? this.vids.get(a.id) || p.videos : p[w];
+    this.main.replaceChildren(h("div", { class: "ascr low" }, h("div", { class: "ahd" }, head, h("span", { class: "dim" }, (w === "top" && !top) || wait ? "" : count(l.length, { top: "song", videos: "video", live: "video", albums: "album" }[w] || "release")), (w === "albums" || w === "singles") && l.length > 1 && h("span", { class: "spc" }), (w === "albums" || w === "singles") && l.length > 1 && btn("Pick all", "list-checks", () => this.pick(l, true), "ghost")), h("div", { class: "ain" }, w === "top" ? h("div", { class: "asongs" }, l.map((x, i) => this.row(x, l, i))) : h("div", { class: "agrid" + (w === "videos" || w === "live" ? " wide" : ""), "data-in": "" }, l.map((x) => (w === "videos" || w === "live" ? this.video(x, p, l) : this.release(x, p)))))));
     this.marks();
   }
 
