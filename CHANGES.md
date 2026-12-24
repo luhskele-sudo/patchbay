@@ -1,5 +1,10 @@
 # What's new in Patchbay
 
+## 3.1.0
+- **Themes:** choose three background colours of your own when you make or change a theme. They show in the moving background straight away, and stay while music plays.
+- **Themes:** Surprise me makes up a completely new mix of colours every time instead of picking a ready-made theme. Press Keep this one to save it, or the pencil to adjust it.
+- **Themes:** closing Appearance halfway through making a theme puts your old theme back.
+
 ## 3.0.1
 - **Spectrum:** no more "network error" when you open a file while a song plays, a download runs or files are being converted.
 

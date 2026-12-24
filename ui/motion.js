@@ -1,7 +1,7 @@
 // Movement and glass: the sliding lens, window light, menus, tips and list changes.
 import { S, h, icon } from "./core.js";
 import { wash, washArt } from "./backdrop.js";
-import { current, washes } from "./themes.js";
+import { artOn, washes, worn } from "./themes.js";
 
 export const EASE = "cubic-bezier(.22,.8,.26,1)";
 export const SPRING = "linear(0,.045,.15,.283,.42,.55,.664,.759,.835,.894,.938,.969,.99,1.003,1.011,1.014,1.015,1.015,1.013,1.011,1.009,1.007,1.005,1.004,1.003,1.002,1)";
@@ -122,7 +122,7 @@ export function level() {
   d.full = !!big; d.speed = look("speed", 1); d.draw();
 }
 export async function showLight(tab) {
-  const my = ++turn, room = document.querySelector(".room"), src = look("art", true) === false ? null : lights[tab], light = document.documentElement.dataset.theme === "light", live = S.drop && S.drop.style !== "still", key = `${src || ""}|${live}`;
+  const my = ++turn, room = document.querySelector(".room"), src = artOn() ? lights[tab] : null, light = document.documentElement.dataset.theme === "light", live = S.drop && S.drop.style !== "still", key = `${src || ""}|${live}`;
   level();
   if (!room || room.dataset.src === key) return;
   let paint = null, im = null;
@@ -147,7 +147,7 @@ export async function showLight(tab) {
   if (my !== turn) return;
   const first = !room.dataset.src;
   room.dataset.src = key;
-  if (live) S.drop.colours(im ? washArt(im, light) : wash(washes(current())), first);
+  if (live) S.drop.colours(im ? washArt(im, light) : wash(washes(worn())), first);
   const old = room.querySelectorAll("i"), now = paint && h("i", { style: { "background-image": `url(${paint})` } });
   if (now) { room.append(now); requestAnimationFrame(() => requestAnimationFrame(() => now.classList.add("on"))); }
   old.forEach((o) => { o.classList.remove("on"); setTimeout(() => o.remove(), 700); });
