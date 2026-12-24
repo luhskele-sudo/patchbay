@@ -10,8 +10,8 @@ async def main():
     await p.js('const m=await import("/ui/music.js");await m.loadLibrary();c.go("player");m.music.start([...m.lib.songs.keys()],0,false)'); time.sleep(1.5)
     r0=win32gui.GetWindowRect(win()); top=lambda: bool(style()[1]&8)
     ok('button is there',await p.js('return S.pages.player.smB.offsetWidth>0'))
-    await p.js('S.small(true)'); time.sleep(1.2); r=win32gui.GetWindowRect(win()); inner=await p.js('return innerWidth+"x"+innerHeight'); ok('strip',inner=='400x92',(inner,r)); ok('on top',top()); ok('no title bar',not style()[0]&0xC00000,hex(style()[0]&0xffffffff)); shot('1.png')
-    other=subprocess.Popen(['notepad.exe']); time.sleep(2); n=win32gui.GetForegroundWindow(); win32gui.ShowWindow(n,3); time.sleep(1); h=win32gui.WindowFromPoint((r[0]+200,r[1]+40)); ok('stays above a maximized window',win32gui.GetAncestor(h,2)==win(),win32gui.GetWindowText(win32gui.GetAncestor(h,2))); shot('2.png')
+    await p.js('S.small(true)'); time.sleep(1.2); r=win32gui.GetWindowRect(win()); inner=await p.js('return innerWidth+"x"+innerHeight'); ok('strip',inner=='400x92',(inner,r)); ok('on top',top()); cr=win32gui.GetClientRect(win()); ok('no frame around it',cr[2:]==(r[2]-r[0],r[3]-r[1])==(400,92),(cr,r)); shot('1.png')
+    other=subprocess.Popen(['notepad.exe']); time.sleep(2); n=win32gui.GetForegroundWindow(); win32gui.ShowWindow(n,3); time.sleep(1); h=win32gui.WindowFromPoint((r[0]+200,r[1]+40)); ok('stays above a maximized window',win32gui.GetAncestor(h,2)==win(),win32gui.GetWindowText(win32gui.GetAncestor(h,2))); time.sleep(.5); shot('2.png')
     # drag it with the real mouse
     x,y=r[0]+150,r[1]+30; u.SetCursorPos(x,y); time.sleep(.3); u.mouse_event(2,0,0,0,0); time.sleep(.1)
     for k in range(1,31): u.SetCursorPos(x-10*k,y-8*k); time.sleep(.02)
