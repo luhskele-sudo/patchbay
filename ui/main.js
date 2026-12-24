@@ -114,7 +114,7 @@ const veil = document.querySelector(".dropveil");
 let deep = 0;
 const DROP = { convert: "Drop to add to the list", audio: "Drop to edit the sound", video: "Drop to edit the video", gif: "Drop to make a GIF", image: "Drop to edit the picture", tags: "Drop songs, or a picture for the cover", spectrum: "Drop one file, or two to compare", details: "Drop to read the details", player: "Drop to play", grab: "Drop a link" };
 const veiled = (on) => {
-  veil.firstChild.textContent = document.querySelector("dialog[open].wide2") ? "Drop a picture to use it as the cover" : (S.pages[S.tab]?.now?.drop || DROP[S.tab]);
+  veil.firstChild.textContent = document.querySelector("dialog[open].wide2") ? "Drop a picture to use it as the cover" : document.querySelector("dialog[open].lcard") ? "Drop a picture to use it as the background" : (S.pages[S.tab]?.now?.drop || DROP[S.tab]);
   veil.classList.toggle("on", on); document.body.classList.toggle("dragging", on);
 };
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
