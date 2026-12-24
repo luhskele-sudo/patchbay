@@ -4,6 +4,7 @@ import { BACKDROPS } from "./backdrop.js";
 import { backdrop } from "./looks.js";
 import { level, menu, move, setLight, still } from "./motion.js";
 import { art, artist, lib, like, loadLibrary, music, onMusic, saveLists, title } from "./music.js";
+import { soundPanel } from "./sound.js";
 import { keep as keepLook, look, toLch } from "./themes.js";
 import { Artists } from "./artists.js";
 import { Trackers } from "./trackers.js";
@@ -64,12 +65,12 @@ export function parseLyrics(text) {
 
 /** What can be hidden from Appearance: [name, what it's called, how to find it]. */
 export const PARTS = {
-  bar: ["Playback bar", [["shuffle", "Shuffle"], ["repeat", "Repeat"], ["time", "Position and times"], ["like", "Like"], ["volume", "Volume"], ["search", "Search"], ["backs", "Background"], ["lyrics", "Lyrics"], ["queue", "Queue"], ["options", "What to show"], ["full", "Full screen"]]],
+  bar: ["Playback bar", [["shuffle", "Shuffle"], ["repeat", "Repeat"], ["time", "Position and times"], ["like", "Like"], ["volume", "Volume"], ["search", "Search"], ["sound", "Sound"], ["backs", "Background"], ["lyrics", "Lyrics"], ["queue", "Queue"], ["options", "What to show"], ["full", "Full screen"]]],
   tabs: ["Library tabs", [["folders", "Folders"], ["albums", "Albums"], ["artists", "Artists"], ["liked", "Liked"], ["lists", "Playlists"]]],
   modes: ["Beside the Library", [["artists", "Artists"], ["trackers", "Trackers"]]],
   row: ["Song lists", [["album", "Album"], ["year", "Year"], ["heart", "Like"], ["length", "Length"]]],
 };
-export const hiddenParts = () => look("hide", []);
+export const hiddenParts = () => look("hide", ["bar.backs"]);                      // Background is in "What to show" too, which keeps the bar short
 export function hidePart(k, off) { keepLook({ hide: off ? [...new Set([...hiddenParts(), k])] : hiddenParts().filter((x) => x !== k) }); S.pages.player.trim(); }
 
 export class PlayerPage {
@@ -99,7 +100,7 @@ export class PlayerPage {
   /** Leave out the parts switched off in Appearance. */
   trim() {
     const off = new Set(hiddenParts()), hide = (e, k) => e?.classList.toggle("gone", off.has(k)), b = this.barEl, at = (w, v) => w.querySelector(`button[data-v="${v}"]`);
-    for (const [k, e] of Object.entries({ shuffle: this.shB, repeat: this.rpB, time: b.querySelector(".seekw"), like: this.heart, volume: b.querySelector(".vw"), search: this.findB, backs: this.backB, lyrics: this.lyB, queue: this.quB, options: this.optB, full: this.fullB })) hide(e, `bar.${k}`);
+    for (const [k, e] of Object.entries({ shuffle: this.shB, repeat: this.rpB, time: b.querySelector(".seekw"), like: this.heart, volume: b.querySelector(".vw"), search: this.findB, sound: this.sndB, backs: this.backB, lyrics: this.lyB, queue: this.quB, options: this.optB, full: this.fullB })) hide(e, `bar.${k}`);
     b.classList.toggle("short", off.has("bar.time"));
     for (const [k] of PARTS.tabs[1]) hide(at(this.kinds, k), `tabs.${k}`);
     for (const [k] of PARTS.modes[1]) hide(at(this.modes, k), `modes.${k}`);
@@ -149,7 +150,7 @@ export class PlayerPage {
     if (k === "ArrowRight" || k === "ArrowLeft") { const d = k === "ArrowRight" ? 1 : -1; e.shiftKey ? (d > 0 ? music.next() : music.prev()) : music.seek(music.t + d * 5); return true; }
     if (this.now && (k === "ArrowUp" || k === "ArrowDown")) { music.setVol(music.vol + (k === "ArrowUp" ? .05 : -.05)); return true; }
     if (k === "Escape") { if (this.full) this.wide(false); else if (this.queueOn) this.queue(false); else if (this.now) this.open(false); else if (this.sel.size) { this.sel.clear(); this.rows.draw(true); } else if (this.view.id != null) this.back(); return true; }
-    const f = { " ": () => music.toggle(), f: () => this.wide(!this.full), l: () => { this.open(true); this.set({ lyrics: !show("lyrics") }); }, q: () => this.queue(!this.queueOn), i: () => { this.open(true); this.set({ facts: !show("facts") }); }, m: () => music.mute(), h: () => music.song && like(music.song),
+    const f = { " ": () => music.toggle(), f: () => this.wide(!this.full), l: () => { this.open(true); this.set({ lyrics: !show("lyrics") }); }, q: () => this.queue(!this.queueOn), i: () => { this.open(true); this.set({ facts: !show("facts") }); }, m: () => music.mute(), e: () => this.sound(), h: () => music.song && like(music.song),
       v: () => { this.open(true); const l = ["off", "bars", "wave", "ring"]; this.set({ viz: l[(l.indexOf(show("viz")) + 1) % 4] }); } }[k.toLowerCase()];
     if (!f) return false;
     f(); return true;
@@ -161,6 +162,7 @@ export class PlayerPage {
     if (w === "library") { this.scan.hidden = !lib.scan; this.groups = null; this.fill(true); if (music.song) this.drawSong(true); }
     if (w === "song") { this.drawSong(); this.lyrics(); this.rows.draw(true); this.drawQueue(); }
     if (w === "slept") this.sleepSet = "off";
+    if (w === "sound") this.sndB.setAttribute("aria-pressed", music.shaped);
     if (w === "queue") this.drawQueue();
     if (w === "like") { this.rows.draw(true); if (this.view.k === "liked") this.fill(true); }
     if (["state", "queue", "volume", "like", "song"].includes(w)) this.drawBar();
@@ -540,7 +542,7 @@ export class PlayerPage {
     this.who = h("button", { type: "button", class: "who", "aria-label": "Show what's playing", onclick: () => this.open(true) });
     this.upB = icb("Library", "chevron-down", () => this.open(!this.now), "up");
     this.barEl = h("div", { class: "deckbar glass" }, this.upB, this.who, h("div", { class: "trs" }, this.shB, icb("Previous", "skip-back", () => music.prev(), "sk"), this.pp, icb("Next", "skip-forward", () => music.next(), "sk"), this.rpB), h("div", { class: "seekw" }, this.t0, this.seekI, this.t1), this.heart, h("div", { class: "vw" }, this.volB, this.volI),
-      h("div", { class: "xt" }, this.findB = icb("Search (/)", "search", () => this.palette()), this.backB = icb("Background", "palette", (e) => this.backs(e), "ns"), this.lyB, this.quB, this.optB = icb("What to show", "sliders-horizontal", (e) => this.options(e), "ns"), this.fullB));
+      h("div", { class: "xt" }, this.findB = icb("Search (/)", "search", () => this.palette()), this.sndB = icb("Sound (E)", "sliders-vertical", () => this.sound(), "tg"), this.backB = icb("Background", "palette", (e) => this.backs(e), "ns"), this.lyB, this.quB, this.optB = icb("What to show", "sliders-horizontal", (e) => this.options(e), "ns"), this.fullB));
     this.set({}, true); this.drawBar();
   }
   drawBar() {
@@ -561,12 +563,14 @@ export class PlayerPage {
     const b = m.querySelector(".pp"), ic = music.playing ? "pause" : "play"; if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); b.setAttribute("aria-label", ic === "pause" ? "Pause" : "Play"); }
   }
   backs(e) { const b = e.currentTarget.getBoundingClientRect(), on = look("back", "smoke"); menu(b.left - 60, b.top - 12, [...BACKDROPS.map(([k, n, ic]) => ({ label: n, icon: ic, on: on === k, run: () => backdrop(k) })), null, { label: "More looks", icon: "swatch-book", run: () => S.openLooks("back") }]); }
+  sound() { soundPanel(this.sndB.offsetWidth ? this.sndB.getBoundingClientRect() : { right: this.barEl.getBoundingClientRect().right - 40 }); }
   options(e) {
     const at = e.currentTarget.getBoundingClientRect(), t = (l, k, n) => check(l, show(k), (v) => this.set({ [k]: v }), n);
     const p = h("div", { class: "pop glass", popover: "auto" }, h("h3", {}, "Show"), t("Cover", "cover"), t("Title and artist", "titles"), t("Song details", "facts"), t("Lyrics", "lyrics"),
       h("h3", {}, "Cover"), segmented(show("shape"), [["square", "Square"], ["vinyl", "Vinyl"], ["round", "Round"]], (v) => this.set({ shape: v }), "Cover shape"), h("h3", {}, "Visualiser"), segmented(show("viz"), [["off", "Off"], ["bars", "Bars"], ["wave", "Wave"], ["ring", "Ring"]], (v) => this.set({ viz: v }), "Visualiser"),
       h("h3", {}, "Lyrics"), slider({ label: "Size", min: .6, max: 1.6, step: .05, def: 1, scale: 100, digits: 0, unit: "%", get: () => show("size"), set: (v) => this.set({ size: v }) }), t("Soften the other lines", "blur"), t("Look for missing lyrics", "auto", "Sends the title and artist to LRCLIB"),
-      h("h3", {}, "Playing"), slider({ label: "Crossfade", min: 0, max: 12, step: 1, def: 0, unit: "s", get: () => music.fade, set: (v) => { music.fade = v; music.keep(); } }), t("Hide the controls when idle", "idle"),
+      field("Background", select(look("back", "smoke"), BACKDROPS.map(([k, n]) => [k, n]), (v) => backdrop(v))),
+      h("h3", {}, "Playing"), t("Hide the controls when idle", "idle"),
       field("Stop playing", select(this.sleepSet || "off", [["off", "Never"], ["song", "After this song"], ["15", "In 15 minutes"], ["30", "In 30 minutes"], ["60", "In an hour"]], (v) => { this.sleepSet = v; this.sleepAt = v === "off" || v === "song" ? 0 : Date.now() + v * 60000; music.stopAfter = v === "song"; })));
     document.body.append(p); p.addEventListener("toggle", (x) => { if (x.newState === "closed") setTimeout(() => p.remove(), 200); }); p.showPopover();
     p.style.left = `${Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, at.right - p.offsetWidth + 40))}px`; p.style.top = `${Math.max(8, at.top - p.offsetHeight - 14)}px`;

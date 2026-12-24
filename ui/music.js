@@ -1,4 +1,5 @@
 // The Player's engine: the library, the queue, two decks that can overlap, and how loud the music is right now.
+import { PLAIN, Rack, shaped } from "./fx.js";
 import { KEY, S, api, clamp, onNews, toast, url } from "./core.js";
 
 export const lib = { songs: new Map(), folders: [], lists: [], busy: false, loaded: false, scan: null };
@@ -34,9 +35,11 @@ onNews("moved", ({ ids }) => {
 export const saveLists = () => { api("liblists", { lists: lib.lists }).catch(() => {}); tell("library"); };
 export async function like(x) { x.k = !x.k; tell("like"); await api("liblike", { id: x.id, on: x.k }); }
 
+const loud = new Map();                             // how much each song is turned up or down for even volume
 class Music {
   constructor() {
     this.queue = []; this.at = -1; this.plain = null; this.repeat = "off"; this.vol = .85; this.muted = false; this.fade = 0; this.counted = false; this.decks = null; this.deck = 0; this.fails = 0; this.beat = 0;
+    this.sound = { ...PLAIN }; this.even = false; this.heard = 0;
   }
   get song() { return lib.songs.get(this.queue[this.at]) || null; }
   get el() { return this.decks?.[this.deck].el; }
@@ -47,18 +50,39 @@ class Music {
     if (this.decks) return;
     const c = this.ctx = new AudioContext({ latencyHint: "playback" });
     this.master = new GainNode(c); this.ana = new AnalyserNode(c, { fftSize: 2048, smoothingTimeConstant: .78, minDecibels: -88, maxDecibels: -18 });
-    this.ana.connect(this.master).connect(c.destination);
+    this.rack = new Rack(c); this.rack.out.connect(this.ana); this.ana.connect(this.master).connect(c.destination);
     this.decks = [0, 1].map(() => {
       const el = new Audio(); el.preload = "auto"; el.preservesPitch = true;
-      const gain = new GainNode(c); c.createMediaElementSource(el).connect(gain).connect(this.ana);
-      const d = { el, gain, id: null };
+      const gain = new GainNode(c); const level = new GainNode(c); c.createMediaElementSource(el).connect(level).connect(gain).connect(this.rack.in);
+      const d = { el, gain, level, id: null };
       el.addEventListener("ended", () => { if (this.decks[this.deck] === d) this.ended(); });
       el.addEventListener("error", () => { if (this.decks[this.deck] === d && el.getAttribute("src")) this.broke(); else d.id = null; });
       for (const k of ["play", "pause", "seeked", "durationchange", "waiting", "playing"]) el.addEventListener(k, () => { if (this.decks[this.deck] === d) this.state(); });
       return d;
     });
-    this.volume();
+    this.volume(); this.tone();
     setInterval(() => this.watch(), 200);
+  }
+  // ---- how it sounds
+  get speed() { return this.sound.on ? this.sound.speed : 1; }
+  /** Change some of the sound settings. */
+  shape(o) { this.sound = { ...this.sound, ...o }; this.tone(); this.keep(); tell("sound"); }
+  get shaped() { return shaped(this.sound); }
+  tone() {
+    if (!this.decks) return;
+    for (const { el } of this.decks) { el.defaultPlaybackRate = el.playbackRate = this.speed; el.preservesPitch = !this.sound.tape; }
+    this.rack.set(this.sound).catch(() => {});
+  }
+  /** Even volume: bring every song to the level streaming services use, without letting quiet ones clip. */
+  setEven(on) { this.even = on; this.keep(); this.decks?.forEach((d) => this.weigh(d, true)); tell("sound"); }
+  weigh(d, glide) {
+    const id = d.id, to = (g) => { if (d.id !== id) return; const t = this.ctx.currentTime; d.level.gain.cancelScheduledValues(t); if (glide) d.level.gain.setTargetAtTime(g, t, .25); else d.level.gain.setValueAtTime(g, t); };
+    if (!this.even || !id) return to(1);
+    const known = loud.get(id);
+    if (known !== undefined) return to(known);
+    to(.5);                                       // most songs are about this much louder than the target
+    glide = true;
+    api("libloud", { id }).then((r) => { const g = r.lufs == null ? 1 : 10 ** (Math.min(-14 - r.lufs, Math.max(0, -1 - (r.peak ?? 0))) / 20); loud.set(id, clamp(g, .05, 4)); if (this.even) to(loud.get(id)); }).catch(() => {});
   }
   volume() { if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : this.vol ** 2, this.ctx.currentTime, .02); }
   setVol(v) { this.vol = clamp(v, 0, 1); this.muted = false; this.volume(); this.keep(); tell("volume"); }
@@ -119,7 +143,7 @@ class Music {
   prev() { return this.t > 4 || this.queue.length < 2 ? this.seek(0) : this.jump((this.at - 1 + this.queue.length) % this.queue.length); }
 
   // ---- playing it
-  put(d, x) { if (d.id === x.id && !d.el.error) return; d.id = x.id; d.el.src = url(`/song/${x.id}`); d.el.load(); }
+  put(d, x) { if (d.id === x.id && !d.el.error) return; d.id = x.id; d.el.src = url(`/song/${x.id}`); d.el.load(); this.weigh(d); }
   async load(play) {
     const x = this.song;
     if (!x) return;
@@ -146,7 +170,7 @@ class Music {
   pause() { this.decks?.forEach((d) => d.el.pause()); this.keep(); }
   toggle() { if (this.playing) this.pause(); else return this.play(); }
   seek(t) { if (this.loadedId !== this.song?.id) { this.resume = t; } else this.el.currentTime = clamp(t, 0, Math.max(0, this.dur - .05)); tell("state"); }
-  state() { if ("mediaSession" in navigator) { navigator.mediaSession.playbackState = this.playing ? "playing" : "paused"; try { navigator.mediaSession.setPositionState({ duration: this.dur || 0, position: Math.min(this.t, this.dur || 0), playbackRate: 1 }); } catch { /* not known yet */ } } tell("state"); }
+  state() { this.rack?.run(this.playing); if ("mediaSession" in navigator) { navigator.mediaSession.playbackState = this.playing ? "playing" : "paused"; try { navigator.mediaSession.setPositionState({ duration: this.dur || 0, position: Math.min(this.t, this.dur || 0), playbackRate: this.speed }); } catch { /* not known yet */ } } tell("state"); }
   broke() {
     const x = this.song; this.decks[this.deck].id = null;
     toast(`${title(x)} couldn't be played, so it was skipped`, true);
@@ -156,7 +180,7 @@ class Music {
   ended() { const k = this.stopAfter ? -1 : this.nextAt(true); if (this.stopAfter) { this.stopAfter = false; tell("slept"); this.at = Math.max(0, this.at); this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } if (k < 0) { this.resume = 0; this.at = 0; this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } this.at = k; if (this.repeat === "one") { this.counted = false; this.el.currentTime = 0; this.el.play(); return; } this.load(true); }
   watch() {
     if (!this.playing) return;
-    const left = this.dur - this.t, x = this.song;
+    const left = (this.dur - this.t) / this.speed, x = this.song;
     if (!this.counted && this.t > Math.min(240, this.dur * .5)) { this.counted = true; x.p = (x.p || 0) + 1; x.lp = Date.now() / 1000; api("libplayed", { id: x.id }).catch(() => {}); }
     if (this.stopAfter) return;
     const k = this.nextAt(true), n = lib.songs.get(this.queue[k]);
@@ -204,13 +228,13 @@ class Music {
     clearTimeout(this.tm);
     this.tm = setTimeout(() => {
       const cap = 10000, song = (i) => !lib.songs.get(i)?.loose, from = Math.max(0, Math.min(this.at - 100, this.queue.length - cap)), q = this.queue.slice(from, from + cap).filter(song), plain = this.shuffled && this.plain && this.plain.length <= cap ? this.plain.filter(song) : null;
-      S.settings.ui = { ...S.settings.ui, music: { ...S.settings.ui?.music, queue: q, plain, id: this.song && !this.song.loose ? this.song.id : null, t: Math.round(this.t), vol: this.vol, repeat: this.repeat, shuffled: !!this.shuffled, fade: this.fade } };
+      S.settings.ui = { ...S.settings.ui, music: { ...S.settings.ui?.music, queue: q, plain, id: this.song && !this.song.loose ? this.song.id : null, t: Math.round(this.t), vol: this.vol, repeat: this.repeat, shuffled: !!this.shuffled, fade: this.fade, sound: this.sound, even: this.even } };
       api("settings", { ui: S.settings.ui }).catch(() => {});
     }, 600);
   }
   recall() {
     const m = S.settings.ui?.music; if (!m) return;
-    Object.assign(this, { vol: m.vol ?? this.vol, repeat: m.repeat || "off", shuffled: !!m.shuffled, fade: m.fade || 0 });
+    Object.assign(this, { vol: m.vol ?? this.vol, repeat: m.repeat || "off", shuffled: !!m.shuffled, fade: m.fade || 0, sound: { ...PLAIN, ...m.sound }, even: !!m.even }); tell("sound");
     const q = (m.queue || []).filter((i) => lib.songs.has(i));
     if (q.length && !this.queue.length) { this.queue = q; this.plain = m.plain?.filter((i) => lib.songs.has(i)) || null; this.at = Math.max(0, q.indexOf(m.id)); this.resume = m.id && q.includes(m.id) ? m.t || 0 : 0; }
     tell("queue"); tell("song"); tell("state"); tell("volume");

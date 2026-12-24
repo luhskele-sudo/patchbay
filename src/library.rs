@@ -107,7 +107,7 @@ fn watch() {
 }
 /// Songs that go by another id now, because their file was renamed or moved: their marks and playlists come along.
 fn rename_ids(l: &mut Lib, moved: &HashMap<String, String>) {
-    for k in ["likes", "plays", "last", "nudge"] {
+    for k in ["likes", "plays", "last", "nudge", "loud"] {
         let Some(m) = l.marks.get_mut(k).and_then(|m| m.as_object_mut()) else { continue };
         let held: Vec<_> = moved.iter().filter_map(|(a, b)| m.remove(a).map(|v| (b.clone(), v))).collect();
         for (b, v) in held { m.insert(b, v); }
@@ -273,6 +273,16 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
         }
         "liblike" => { mark("likes", id, if on(b, "on") { json!(true) } else { Value::Null }); json!({}) }
         "libplayed" => { let n = float(at(at(&lib().read().unwrap().marks, "plays"), id)).unwrap_or(0.0); mark("plays", id, json!(n as u64 + 1)); mark("last", id, json!(now() as u64)); json!({}) }
+        "libloud" => {                                 // how loud a song is overall, measured once and remembered
+            let had = at(at(&lib().read().unwrap().marks, "loud"), id).clone();
+            if let Some(a) = had.as_array() { return Ok(json!({"lufs": a.first(), "peak": a.get(1)})) }
+            let x = song(id)?;
+            let said = crate::jobs::run_ff(&["-i", &x.path, "-map", "0:a:0", "-vn", "-af", "ebur128=peak=sample:framelog=quiet", "-f", "null", "-"], num(&x.row, "l", 0.0), &|_| {}, None)?;
+            let last = |r: &regex::Regex| r.captures_iter(&said).last().and_then(|m| m[1].parse::<f64>().ok());
+            let (lufs, peak) = (last(re!(r"I:\s*(-?[\d.]+) LUFS")).filter(|v| *v > -70.0), last(re!(r"Peak:\s*(-?[\d.]+) dBFS")));
+            mark("loud", id, json!([lufs, peak]));
+            json!({"lufs": lufs, "peak": peak})
+        }
         "libnudge" => { let v = num(b, "by", 0.0); mark("nudge", id, if v == 0.0 { Value::Null } else { json!(v) }); json!({}) }
         "liblists" => { let mut l = lib().write().unwrap(); l.marks["lists"] = at(b, "lists").clone(); put("library-marks.json", &l.marks); json!({}) }
         "libfrom" => {                                 // files opened just to listen to
