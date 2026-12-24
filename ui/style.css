@@ -1064,10 +1064,10 @@ body.cinema #main{padding-left:0}
 .stu .playb{flex:none}
 
 /* ---------- music videos, and streaming */
-.film{position:absolute;inset:0;display:none;background:#000;overflow:hidden}
+.film{position:absolute;inset:0;display:none;background:#000;overflow:hidden;transition:inset .45s var(--ease)}
 .nowp.film1{padding:0}.nowp.film1>:is(.lead,.words,.viz){display:none}.nowp.film1>.film{display:block;inset:14px 14px calc(96px + var(--navb));border-radius:20px;box-shadow:var(--drop)}
 .q .nowp.film1>.film{right:calc(min(380px,90vw) + 26px)}
-body.cinema .nowp.film1>.film{inset:0;border-radius:0}
+body.idle:not(.cinema) .nowp.film1>.film{bottom:14px}body.cinema .nowp.film1>.film{inset:0;border-radius:0}
 .film video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .35s}.film.in video{opacity:1}
 .film .still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:brightness(.55);transition:opacity .35s}.film.in .still{opacity:0}
 .filmt{position:absolute;z-index:1;left:0;right:0;top:0;display:flex;align-items:flex-start;gap:16px;padding:16px 18px 46px;color:#fff;background:linear-gradient(rgb(0 0 0/.68),transparent);transition:opacity .35s;pointer-events:none}.filmt>*{pointer-events:auto}

@@ -11,7 +11,7 @@ function setHd(on) {
 }
 /** The choice between a light picture and a sharp one, with what HD costs. */
 export function quality() {
-  const note = h("p", { class: "dim small" }), say = () => { note.textContent = hd() ? HD : "Normal is up to 360p and starts soonest. HD is up to 1080p."; };
+  const note = h("p", { class: "dim small" }), say = () => { note.textContent = hd() ? HD : "Normal is up to 360p and starts soonest. HD is up to 1080p, but may be slower."; };
   say();
   return h("div", { class: "snote" }, segmented(hd() ? "hd" : "normal", [["normal", "Normal"], ["hd", "HD"]], (v) => { setHd(v === "hd"); say(); }, "Video quality"), note);
 }
