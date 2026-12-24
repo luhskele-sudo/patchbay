@@ -119,7 +119,7 @@ export class PlayerPage {
     if (this.apart) this.apart.open(); else this.fill(true);
     this.paintLight(); level();
   }
-  enter() { if (this.apart === undefined) this.mode(S.settings.ui?.stage?.mode || "library"); document.body.classList.toggle("onstage", this.now); if (this.now && !this.words && music.song) this.lyrics(); this.rows.draw(true); this.fill(true); this.paintLight(); this.wake(); this.sizeViz(); setTimeout(() => this.film.use()); }
+  enter() { if (this.apart === undefined) this.mode(S.settings.ui?.stage?.mode || "library"); document.body.classList.toggle("onstage", this.now); if (this.now && !this.words && music.song) this.lyrics(); this.rows.draw(true); this.fill(true); this.paintLight(); this.wake(); this.sizeViz(); this.apart?.seen(); setTimeout(() => this.film.use()); }
   leave() { setTimeout(() => this.film.use()); if (this.full) this.wide(false); this.queue(false); document.body.classList.remove("idle", "onstage"); }
   open(on) {
     if (this.now === on) return;
@@ -128,7 +128,7 @@ export class PlayerPage {
     this.libEl.inert = on; this.nowEl.inert = !on; this.film.use();
     this.lyB.setAttribute("aria-pressed", on && show("lyrics"));
     this.paintLight(); level(); this.sizeViz(); this.wake();
-    if (on) { this.follow(true); if (!this.words && music.song) this.lyrics(); } else { if (this.full) this.wide(false); this.queue(false); this.rows.draw(true); }
+    if (on) { this.follow(true); if (!this.words && music.song) this.lyrics(); } else { if (this.full) this.wide(false); this.queue(false); this.rows.draw(true); this.apart?.seen(); }
   }
   wide(on) {
     this.full = on; document.body.classList.toggle("cinema", on);

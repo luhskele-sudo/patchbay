@@ -1,5 +1,8 @@
 # What's new in Patchbay
 
+## 3.1.1
+- **Player:** the playing symbol on artist pages and tracker lists moves along when you skip songs in the big view, in full screen or from another page.
+
 ## 3.1.0
 - **Themes:** choose three background colours of your own when you make or change a theme. They show in the moving background straight away, and stay while music plays.
 - **Themes:** Surprise me makes up a completely new mix of colours every time instead of picking a ready-made theme. Press Keep this one to save it, or the pencil to adjust it.

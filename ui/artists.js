@@ -47,6 +47,8 @@ export class Artists {
   get who() { return this.at.id && this.at.k !== "album" ? this.people.get(this.at.id) || this.at.card : this.people.get(this.at.from) || null; }
   shown() { return !this.el.hidden && S.tab === "player" && !this.page.now; }
   open() { this.draw(true); }
+  /** Show what changed while this was out of sight, such as another song. */
+  seen() { if (this.shown()) this.marks(); }
   /** Past the favourites, the photos and covers have the wall to themselves. */
   get bare() { return this.at.k !== "home" && this.at.k !== "find"; }
   key(e) {

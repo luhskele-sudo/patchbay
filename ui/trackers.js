@@ -51,6 +51,8 @@ export class Trackers {
   get mine() { return U().mine || []; }
   get d() { return this.data.get(this.id); }
   open() { this.draw(true); this.tidy(); }
+  /** Show what changed while this was out of sight, such as another song. */
+  seen() { if (this.shown()) this.rows.draw(true); }
   /** Saved copies of sheets that were taken off this page are cleared away. */
   tidy() { clearTimeout(this.ttm); this.ttm = setTimeout(() => { const keep = this.mine.map((a) => a.id); if (this.at === "artist" && this.id) keep.push(this.id); api("tracktidy", { keep }).catch(() => {}); for (const k of this.data.keys()) if (!keep.includes(k)) this.data.delete(k); }, 9000); }
   key(e) {
