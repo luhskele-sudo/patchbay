@@ -491,6 +491,17 @@ fn over(d: Rgba<u8>, l: Rgba<u8>) -> Rgba<u8> {
 }
 
 /// A picture the window can show, whatever the original format.
+/// The whole picture, upright, as a PNG that is quick to write.
+pub fn whole(path: &str, out: &str) -> Res<()> { let p = load(path)?; png_out(BufWriter::new(fs::File::create(out)?), &p.im, &p.icc, &[], true) }
+/// A picture drawn in the editor. Camera details come from the photo it started as.
+pub fn finish(path: &str, photo: Option<&str>, fmt: &str, out: &str, p: &Value) -> Res<()> {
+    let mut pic = load_bytes(&fs::read(path)?, "png", None)?;
+    if pic.im.color().has_alpha() && pic.im.to_rgba8().pixels().all(|x| x[3] == 255) { pic.im = DynamicImage::ImageRgb8(pic.im.into_rgb8()) }
+    let w = num_in(p, "width", 0.0, 0.0, 16000.0) as u32;
+    if w > 0 { let h = (round(pic.im.height() as f64 * w as f64 / pic.im.width() as f64) as u32).max(1); pic.im = resized(&pic.im, w, h) }
+    if let (Some(f), false) = (photo, on(p, "strip")) { if let Ok(x) = load(f) { pic.exif = x.exif } }
+    save(&pic, fmt, out, p)
+}
 pub fn proxy(path: &str, out: &str) -> Res<String> {
     let p = load(path)?;
     let im = thumbnail(&p.im, 2600);

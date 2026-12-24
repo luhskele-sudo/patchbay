@@ -8,6 +8,7 @@ import { Grab } from "./grab.js";
 import { PlayerPage } from "./listen.js";
 import { Convert, Join } from "./convert.js";
 import { Editor } from "./editor.js";
+import { Pixels } from "./px.js";
 import { Duo, Studio } from "./studio.js";
 import { Tags } from "./tags.js";
 import { Spectrum, strictBox } from "./spectrum.js";
@@ -33,7 +34,7 @@ async function start() {
   S.drop = new Backdrop(document.querySelector(".room canvas"));
   S.drop.set({ style: look("back", "smoke") });
   const main = document.getElementById("main");
-  S.pages = { convert: new Convert(), audio: soundPage(), video: videoPage(), gif: new Editor("gif"), image: new Editor("image"), player: new PlayerPage(), grab: new Grab(), tags: new Tags(), spectrum: new Spectrum(), details: new Details() };
+  S.pages = { convert: new Convert(), audio: soundPage(), video: videoPage(), gif: new Editor("gif"), image: new Pixels(), player: new PlayerPage(), grab: new Grab(), tags: new Tags(), spectrum: new Spectrum(), details: new Details() };
   main.append(...Object.values(S.pages).flatMap((p) => p.els || p.el));
   drawNav(); startNav();
   initTray(st.jobs);
@@ -114,7 +115,7 @@ const veil = document.querySelector(".dropveil");
 let deep = 0;
 const DROP = { convert: "Drop to add to the list", audio: "Drop to edit the sound", video: "Drop to edit the video", gif: "Drop to make a GIF", image: "Drop to edit the picture", tags: "Drop songs, or a picture for the cover", spectrum: "Drop one file, or two to compare", details: "Drop to read the details", player: "Drop to play", grab: "Drop a link" };
 const veiled = (on) => {
-  veil.firstChild.textContent = document.querySelector("dialog[open].wide2") ? "Drop a picture to use it as the cover" : (S.pages[S.tab]?.now?.drop || DROP[S.tab]);
+  veil.firstChild.textContent = document.querySelector("dialog[open].wide2") ? "Drop a picture to use it as the cover" : (S.pages[S.tab]?.now?.drop || S.pages[S.tab]?.drop || DROP[S.tab]);
   veil.classList.toggle("on", on); document.body.classList.toggle("dragging", on);
 };
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
@@ -127,6 +128,8 @@ addEventListener("drop", attempt(async (e) => {
   if (!hasFiles(e)) return;
   e.preventDefault();
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  const layered = S.tab === "image" && [...e.dataTransfer.files].find((f) => /\.(psd|pbimg)$/i.test(f.name));
+  if (layered) return S.pages.image.openRaw(layered);
   const tab = S.tab, copies = droppedFiles(e.dataTransfer), got = await byPath(e.dataTransfer, tab === "tags");   // both have to start before the drop is over
   if (tab === "tags") return got ? S.pages.tags.opened(got) : S.pages.tags.dropped(await copies);
   const files = got ? keep(got.files) : await upload(await copies);
@@ -144,7 +147,7 @@ addEventListener("paste", attempt(async (e) => {
 globalThis.closing = (again = false) => {
   const n = S.pages.tags?.dirty().length;
   const mixing = S.pages.audio?.b.saving;
-  if (!busy() && !n && !mixing) return Promise.race([S.pages.player?.wrap(), new Promise((ok) => setTimeout(ok, 400))]).then(() => api("window", { op: "close", again }));
+  if (!busy() && !n && !mixing) return Promise.all([Promise.race([S.pages.player?.wrap(), new Promise((ok) => setTimeout(ok, 400))]), Promise.race([S.pages.image?.flush(), new Promise((ok) => setTimeout(ok, 6000))])]).then(() => api("window", { op: "close", again }));
   S.small(false);
   api("window", { op: "asked" });
   if (document.querySelector("dialog.leaving")) return;
