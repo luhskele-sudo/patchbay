@@ -1,0 +1,23 @@
+A=open('menu.py',encoding='utf-8').read(); exec(A[:A.index('async def main')])
+import base64,hashlib
+def b64(f): return json.dumps(base64.b64encode(open(f,'rb').read()).decode())
+SONG=os.path.join(HERE,'song','a.mp3'); size=lambda: os.path.getsize(SONG)
+async def main():
+    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.5.0',v)
+    await p.js(f'await c.api("libadd",{{path:{json.dumps(os.path.join(HERE,"song"))}}});return 1'); await p.until('(await c.api("library")).songs.length>0',True)
+    await p.js('const m=await import("/ui/music.js");await m.loadLibrary();window.M=m.music;window.L=m.lib;c.go("player");window.A=[...L.songs.values()].find(x=>x.e==="mp3").id;await M.start([A],0,false);M.seek(4);S.pages.player.open(true);return 1'); time.sleep(2)
+    for f in ('art.mp4','anim.gif'):
+        was=size(); t0=await p.js('return M.t')
+        r=await p.js(f'try{{const [u]=await c.upload([new File([Uint8Array.from(atob({b64("song/"+f)}),x=>x.charCodeAt(0))],"{f}")]);const m=await c.api("movingmake",{{id:u.id,from:0,len:{4 if f=="art.mp4" else 0}}});const r=await c.api("libmoving",{{ids:[A],film:m.film.id,still:m.still.id}});return JSON.stringify([m.size,r])}}catch(e){{return "ERR "+e.message}}')
+        ok('saved '+f,r and '"count":1' in r,r); time.sleep(3)
+        s=json.loads(await p.js('const v=S.pages.player.loop.v;return JSON.stringify({shown:v.classList.contains("in"),paused:v.paused,w:v.videoWidth,err:v.error&&v.error.message,play:M.playing,t:M.t,song:M.song.id===A,toast:document.querySelector(".toasts").textContent})'))
+        ok('moves '+f,s['shown'] and not s['paused'] and s['w']>0,s); ok('song carries on',s['play'] and s['song'] and s['t']>t0,(t0,s['t'],was,size())); shot(f+'.png')
+    await p.js('M.pause();return 1'); time.sleep(.6); ok('pauses',await p.js('return S.pages.player.loop.v.paused'))
+    await p.js('await M.play();S.settings.ui={...S.settings.ui,small:"cover"};S.small(true);return 1'); time.sleep(3); ok('small player',await p.js('const v=document.querySelector(".smallp .kc video");return !!v&&v.classList.contains("in")&&!v.paused')); shot('small.png'); await p.js('S.small(false);return 1'); time.sleep(1)
+    print('REAL LINK (for information):',flush=True)
+    try: print(await asyncio.wait_for(p.js('try{await c.api("grabtool",{op:"get"});const f=await c.api("movingget",{url:"https://www.youtube.com/watch?v=jNQXAC9IVRw"});return JSON.stringify(f)}catch(e){return "ERR "+e.message}'),120))
+    except Exception as e: print('gave up',repr(e))
+    quit()
+try: asyncio.run(main())
+except Exception: traceback.print_exc(); bad+=1; shot('err.png')
+print('BAD',bad); sys.exit(bad>0)
