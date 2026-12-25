@@ -6,12 +6,19 @@ async def main():
     subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.5.0',v)
     await p.js(f'await c.api("libadd",{{path:{json.dumps(os.path.join(HERE,"song"))}}});return 1'); await p.until('(await c.api("library")).songs.length>0',True)
     await p.js('const m=await import("/ui/music.js");await m.loadLibrary();window.M=m.music;window.L=m.lib;c.go("player");window.A=[...L.songs.values()].find(x=>x.e==="mp3").id;await M.start([A],0,false);M.seek(4);S.pages.player.open(true);return 1'); time.sleep(2)
+    print('REDUCED MOTION HERE:',await p.js('return matchMedia("(prefers-reduced-motion:reduce)").matches'),'HIDDEN:',await p.js('return document.hidden'),flush=True)
+    async def motion(v):
+        p.n+=1; await p.ws.send(json.dumps(dict(id=p.n,method='Emulation.setEmulatedMedia',params=dict(features=[dict(name='prefers-reduced-motion',value=v)]))))
+        while json.loads(await p.ws.recv()).get('id')!=p.n: pass
+    await motion('no-preference'); ok('motion on',await p.js('return !matchMedia("(prefers-reduced-motion:reduce)").matches'))
     for f in ('art.mp4','anim.gif'):
         was=size(); t0=await p.js('return M.t')
         r=await p.js(f'try{{const [u]=await c.upload([new File([Uint8Array.from(atob({b64("song/"+f)}),x=>x.charCodeAt(0))],"{f}")]);const m=await c.api("movingmake",{{id:u.id,from:0,len:{4 if f=="art.mp4" else 0}}});const r=await c.api("libmoving",{{ids:[A],film:m.film.id,still:m.still.id}});return JSON.stringify([m.size,r])}}catch(e){{return "ERR "+e.message}}')
         ok('saved '+f,r and '"count":1' in r,r); time.sleep(3)
         s=json.loads(await p.js('const v=S.pages.player.loop.v;return JSON.stringify({shown:v.classList.contains("in"),paused:v.paused,w:v.videoWidth,err:v.error&&v.error.message,play:M.playing,t:M.t,song:M.song.id===A,toast:document.querySelector(".toasts").textContent})'))
         ok('moves '+f,s['shown'] and not s['paused'] and s['w']>0,s); ok('song carries on',s['play'] and s['song'] and s['t']>t0,(t0,s['t'],was,size())); shot(f+'.png')
+    await motion('reduce'); await p.js('M.pause();return 1'); time.sleep(.4); await p.js('await M.play();return 1'); time.sleep(1); ok('held still when Windows asks',await p.js('const v=S.pages.player.loop.v;return !v.classList.contains("in")&&v.paused'))
+    await motion('no-preference'); await p.js('M.pause();return 1'); time.sleep(.4); await p.js('await M.play();return 1'); time.sleep(1.5); ok('moves again',await p.js('const v=S.pages.player.loop.v;return v.classList.contains("in")&&!v.paused'))
     await p.js('M.pause();return 1'); time.sleep(.6); ok('pauses',await p.js('return S.pages.player.loop.v.paused'))
     await p.js('await M.play();S.settings.ui={...S.settings.ui,small:"cover"};S.small(true);return 1'); time.sleep(3); ok('small player',await p.js('const v=document.querySelector(".smallp .kc video");return !!v&&v.classList.contains("in")&&!v.paused')); shot('small.png'); await p.js('S.small(false);return 1'); time.sleep(1)
     print('REAL LINK (for information):',flush=True)
