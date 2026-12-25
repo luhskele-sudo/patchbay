@@ -12,6 +12,7 @@ mod library;
 mod media;
 #[cfg(any(windows, test))]
 mod menu;
+mod moving;
 mod quality;
 mod server;
 mod canvas;

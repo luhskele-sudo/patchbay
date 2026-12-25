@@ -15,10 +15,11 @@ export const onMusic = (f) => { ears.add(f); return () => ears.delete(f); };
 const tell = (what) => ears.forEach((f) => f(what));
 
 export async function loadLibrary() {
-  const r = await api("library"), loose = [...lib.songs.values()].filter((x) => x.loose);
+  const was = lib.songs, r = await api("library"), loose = [...lib.songs.values()].filter((x) => x.loose);
   lib.songs = new Map(r.songs.map((x) => [x.id, x])); for (const x of loose) if (!lib.songs.has(x.id)) lib.songs.set(x.id, x);
   Object.assign(lib, { folders: r.folders, skipped: r.skipped || 0, lists: Array.isArray(r.lists) ? r.lists : [], busy: r.busy, loaded: true });
   if (!r.busy) lib.scan = null;
+  music.moved(was);
   tell("library");
 }
 let again;
@@ -147,8 +148,20 @@ class Music {
   next() { return this.jump(this.nextAt(false)); }
   prev() { return this.t > 4 || this.queue.length < 2 ? this.seek(0) : this.jump((this.at - 1 + this.queue.length) % this.queue.length); }
 
+  /** Songs whose files were just rewritten, such as with a new cover, are opened again where they were: the sound no longer starts at the same place in the file. */
+  moved(was) {
+    this.decks?.forEach((d, i) => {
+      const a = was.get(d.id), b = lib.songs.get(d.id), el = d.el;
+      if (!a || !b || b.web || (a.mt === b.mt && a.sz === b.sz)) return;
+      if (i !== this.deck || this.loadedId !== b.id) { if (el.paused) { d.id = null; this.ready = null; } return; }
+      const t = el.currentTime, on = this.playing; d.id = null; this.put(d, b);
+      el.addEventListener("loadedmetadata", () => { if (d.id === b.id) el.currentTime = t; }, { once: true });
+      if (on) el.play().catch(() => {});
+    });
+  }
   // ---- playing it
-  put(d, x) { if (d.id === x.id && !d.el.error) return; d.id = x.id; d.el.src = x.web ? stream(x) : url(`/song/${x.id}`); d.el.load(); this.weigh(d); }
+  // the address changes with the file, or the window would mix what it kept of the old file with the new one
+  put(d, x) { if (d.id === x.id && !d.el.error) return; d.id = x.id; d.el.src = x.web ? stream(x) : `${url(`/song/${x.id}`)}&v=${x.mt || 0}x${x.sz || 0}`; d.el.load(); this.weigh(d); }
   async load(play) {
     const x = this.song;
     if (!x) return;

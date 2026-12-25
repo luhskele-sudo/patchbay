@@ -18,6 +18,7 @@ fn public(i: &Info) -> Value {
     if i.w > 0 { for (k, v) in [("w", json!(i.w)), ("h", json!(i.h)), ("vcodec", json!(i.vcodec))] { o[k] = v } }
     if i.kind == "video" { o["fps"] = json!(i.fps) }
     if i.sound() { for (k, v) in [("acodec", json!(i.acodec)), ("rate", json!(i.rate)), ("channels", json!(i.channels)), ("abitrate", json!(i.abitrate)), ("deep", json!(i.deep))] { o[k] = v } }
+    if i.kind == "image" && i.frames.unwrap_or(1) > 1 && ["webp", "avif", "apng"].contains(&i.ext.as_str()) { o["animated"] = json!(true) }
     if i.kind != "image" { o["bitrate"] = json!(i.bitrate); o["animated"] = json!(i.animated) }
     if let Some(n) = i.frames { o["frames"] = json!(n) }
     o
@@ -215,6 +216,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
     if name.starts_with("grab") { return crate::grab::handle(name, b) }
     if name.starts_with("canvas") { return crate::canvas::handle(name, b) }
     if name.starts_with("stream") { return crate::stream::handle(name, b) }
+    if name.starts_with("moving") { return crate::moving::handle(name, b) }
     if name.starts_with("mix") { return crate::studio::handle(name, b) }
     let one = || get(text(b, "id"));
     let q = queue();
@@ -302,7 +304,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
 
 // ---------------------------------------------------------------- the interface itself, built in
 macro_rules! ui { ($($n:literal),* $(,)?) => { &[$(($n, include_bytes!(concat!("../ui/", $n)))),*] } }
-static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "px.js", "pxdoc.js", "pxpaint.js", "pxpixels.js", "pxpsd.js", "pxtools.js", "quality.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "drums.js", "film.js", "lyriccard.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
+static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "px.js", "pxdoc.js", "pxpaint.js", "pxpixels.js", "pxpsd.js", "pxtools.js", "quality.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "moving.js", "drums.js", "film.js", "lyriccard.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
 
 fn mime(p: &str) -> &'static str {
     match ext_of(p).as_str() { "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8", "txt" => "text/plain; charset=utf-8", "js" => "text/javascript; charset=utf-8", "woff2" => "font/woff2", "svg" => "image/svg+xml", "png" => "image/png", "jpg" => "image/jpeg", "ico" => "image/x-icon", "gif" => "image/gif", "webp" => "image/webp", "apng" => "image/apng",
@@ -376,6 +378,8 @@ fn answer_get(r: &Req, o: &mut Out) -> Result<bool, Stop> {
         "thumb" => { let p = thumb(id)?; o.file(&p, &range)? }
         "cover" => { let (d, m) = tagapi::cover(id)?; o.send(200, if ["image/png", "image/webp", "image/gif"].contains(&m.as_str()) { &m } else { "image/jpeg" }, &d)? }
         "art" => { let p = crate::library::art(id, r.query.get("s").and_then(|x| x.parse().ok()).unwrap_or(160))?; o.file(&p, &range)? }
+        "moving" => { o.keep = true; let p = crate::library::film(id)?; o.file(&p, &range)? }
+        "tagmoving" => { let p = crate::moving::film(&get(id)?.get().path)?; o.file(&p, &range)? }
         "era" => match crate::track::picture(id) { Ok(p) => o.file(&p, &range)?, Err(_) => o.send(404, "text/plain", b"")? },
         "artist" => match crate::artists::photo(id) { Ok(p) => o.file(&p, &range)?, Err(_) => o.send(404, "text/plain", b"")? },
         "canvassrc" => { let p = crate::canvas::source(id)?; o.file(&p, &range)? }

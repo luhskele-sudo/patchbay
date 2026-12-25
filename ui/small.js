@@ -1,10 +1,11 @@
 // The small player: the window shrinks to a strip or a cover that stays on top of other programs.
 import { S, api, clamp, clock, h, icon } from "./core.js";
+import { Loop } from "./moving.js";
 import { art, artist, like, music, onMusic, title } from "./music.js";
 
 const SIZE = { strip: [400, 92], cover: [280, 280] };
 const mine = () => S.settings.ui?.small || "strip";
-let el, on = false, parts, held = false, down = null;
+let el, on = false, parts, loop, held = false, down = null;
 
 const b = (name, ic, run, cls = "") => h("button", { type: "button", class: cls, title: name, "aria-label": name, onclick: run }, icon(ic));
 function build() {
@@ -18,6 +19,7 @@ function build() {
       h("div", { class: "kx" }, p.heart, b("Change shape", "square", () => shape(mine() === "strip" ? "cover" : "strip"), "sq"), b("Back to the whole window (Esc)", "maximize-2", () => small(false)))),
     h("div", { class: "ks" }, p.seek, p.left));
   document.body.append(el);
+  loop = new Loop(p.pic, () => on);
   // anywhere that isn't a control moves the window
   el.addEventListener("pointerdown", (e) => { if (e.button === 0 && !e.target.closest("button,input")) down = [e.screenX, e.screenY]; });
   el.addEventListener("pointermove", (e) => { if (down && Math.hypot(e.screenX - down[0], e.screenY - down[1]) > 3) { down = null; api("window", { op: "drag" }).catch(() => {}); } });
@@ -36,7 +38,7 @@ function draw() {
   if (p.pp.dataset.ic !== ic) { p.pp.dataset.ic = ic; p.pp.replaceChildren(icon(ic)); }
   p.heart.classList.toggle("liked", !!x?.k); p.heart.hidden = !x || x.loose;
   const src = art(x, 480) || ""; if (p.src !== src) { p.src = src; p.pic.replaceChildren(src ? h("img", { src, alt: "" }) : icon("music-4")); el.style.setProperty("--pic", src ? `url("${src}")` : "none"); }
-  time();
+  loop.use(); time();
 }
 function shape(k) {
   S.settings.ui = { ...S.settings.ui, small: k }; api("settings", { ui: S.settings.ui }).catch(() => {});
@@ -52,6 +54,7 @@ export function small(to = !on) {
   if (to) S.pages.player.full && S.pages.player.wide(false);
   document.body.classList.toggle("tiny", to); el.hidden = !to; S.drop?.hold?.(to);
   if (to) { draw(); shape(mine()); } else api("window", { op: "small", on: false }).catch(() => {});
+  loop.use(); S.pages.player.eyes();
 }
 S.small = small;
 addEventListener("keydown", (e) => {

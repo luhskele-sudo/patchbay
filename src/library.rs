@@ -43,6 +43,7 @@ fn read(p: &str) -> Value {
         let mut o = json!({"t": one("title"), "a": one("artist"), "al": f("album"), "aa": one("albumartist"), "n": f("track"), "d": f("disc"), "y": cut(f("date"), 4), "g": one("genre"), "ex": f("advisory"), "bpm": f("bpm"), "key": f("initialkey"), "lab": f("publisher"), "com": one("composer"),
             "l": v("length"), "c": v("codec"), "b": v("bitrate"), "r": v("rate"), "ch": v("channels"), "bits": v("bits"), "cv": cover.map(|c| text(c, "key").replace('-', "x")), "cw": cover.map(|c| at(c, "w").clone()), "ly": lyr});
         o.as_object_mut().unwrap().retain(|_, v| !(v.is_null() || v == "" || v == &json!(false)));
+        o["mv"] = json!(r.get("moving").map_or(s(""), |m| text(m, "key").replace('-', "x")));
         o
     };
     std::panic::catch_unwind(|| tags::row(p)).ok().and_then(|r| r.ok()).map_or(json!({}), |r| short(&r))
@@ -136,7 +137,8 @@ fn look() -> bool {
             let id = key(&p);
             if !seen.insert(id.clone()) { continue }
             let Some((mt, size)) = stamp(&p) else { continue };
-            match l.songs.get(&id) { Some(o) if (o.mt - mt).abs() < 0.01 && o.size == size && !o.loose => {} o => todo.push((id, p, mt, size, o.map_or(0.0, |o| o.added))) }
+            match l.songs.get(&id) { // covers seen before Patchbay knew about moving ones get another look
+                Some(o) if (o.mt - mt).abs() < 0.01 && o.size == size && !o.loose && !(on(&o.row, "cv") && at(&o.row, "mv").is_null()) => {} o => todo.push((id, p, mt, size, o.map_or(0.0, |o| o.added))) }
         }
     }
     let (total, mut done, mut sent) = (todo.len(), 0, now());
@@ -383,6 +385,21 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
             changed(&[x.path]);
             json!({})
         }
+        "libmoving" => {                               // give songs a moving cover, or take it away
+            let film = crate::moving::wanted(text(b, "film"))?;
+            let still = if on(b, "still") { Some(std::sync::Arc::new(tags::cover_bytes(&sv::get(text(b, "still"))?.get().path, 0)?)) } else { None };
+            let list = ids.iter().map(|i| song(i)).collect::<Res<Vec<_>>>()?;
+            let went = sv::spread(list, |x| {
+                let bare = text(&x.row, "cv").is_empty();
+                let cover = match &still { Some(d) if bare || on(b, "over") => tags::Cover::Put(d.clone()), _ => tags::Cover::Keep };
+                if !plays(&x.path) { return Err(format!("{} can't hold a cover", name_of(&x.path))) }
+                tags::write_all(&x.path, &Value::Null, &cover, &film, 0, false, false).map(|_| x.path.clone()).map_err(|e| format!("{}: {}", name_of(&x.path), match e { Fail::Denied => s("the file is open in another program or is read-only"), e => e.to_string() }))
+            });
+            let (ok, bad): (Vec<_>, Vec<_>) = went.into_iter().partition(|r| r.is_ok());
+            let ok: Vec<String> = ok.into_iter().flatten().collect();
+            changed(&ok);
+            json!({"count": ok.len(), "bad": bad.into_iter().filter_map(|e| e.err()).collect::<Vec<_>>()})
+        }
         "libfindlyrics" => json!({"found": finder::lyrics(text(b, "title"), text(b, "artist"), num(b, "length", 0.0))?}),
         "libplaylist" => {                             // a playlist file any player can open
             let mut t = s("#EXTM3U\r\n");
@@ -418,6 +435,8 @@ pub fn art(cv: &str, size: u32) -> Res<PathBuf> {
     fs::rename(&part, &f)?;
     Ok(f)
 }
+/// The moving cover of a song.
+pub fn film(id: &str) -> Res<PathBuf> { crate::moving::film(&song(id)?.path) }
 /// The song itself where the window can play it, or a playable copy where it can't.
 /// Where a song's file is, as long as it's still there.
 pub fn file(id: &str) -> Res<String> { let p = song(id)?.path; if !Path::new(&p).is_file() { say!("That file has moved or been deleted") } Ok(p) }

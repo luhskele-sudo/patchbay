@@ -372,6 +372,21 @@ fn frames(d: &[u8], k: Kind, many: u32) -> Res<Vec<(DynamicImage, u32)>> {
     f.map(|f| { let f = f?; let (a, b) = f.delay().numer_denom_ms(); let ms = a / b.max(1); Ok((DynamicImage::ImageRgba8(f.into_buffer()), if ms == 0 { 100 } else { ms })) }).collect()
 }
 
+/// Write out the frames of an animated picture, with a list FFmpeg can follow. Returns how long it lasts.
+pub fn unroll(path: &str, folder: &Path) -> Res<f64> {
+    let d = fs::read(path)?;
+    let k = kind_of(&d[..d.len().min(64)], &ext_of(path));
+    let many = if k == Kind::Avif { native(&d, true, false, 0).map_or(1, |r| r.frames) } else { frame_count(path, k)? };
+    let (mut list, mut total) = (s("ffconcat version 1.0\n"), 0.0);
+    for (i, (im, ms)) in frames(&d, k, many)?.into_iter().enumerate() {
+        im.save_with_format(folder.join(format!("{i:05}.png")), ImageFormat::Png)?;
+        list += &format!("file '{i:05}.png'\nduration {:.3}\n", ms as f64 / 1000.0);
+        total += ms as f64 / 1000.0;
+    }
+    fs::write(folder.join("list.txt"), list)?;
+    Ok(total)
+}
+
 pub fn convert(path: &str, fmt: &str, out: &str, o: &Value) -> Res<()> {
     let d = fs::read(path)?;
     let k = kind_of(&d[..d.len().min(64)], &ext_of(path));

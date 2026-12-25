@@ -6,7 +6,7 @@ pub mod id3;
 pub mod mp4;
 pub mod vorbis;
 
-use crate::{images, media, media::re, say, util::*};
+use crate::{images, media, media::re, moving as film, say, util::*};
 use file::*;
 use id3::Body;
 use lofty::{file::TaggedFileExt, config::ParseOptions, file::{AudioFile, FileType}, probe::Probe};
@@ -92,6 +92,7 @@ pub fn fields(t: &Tag) -> Fields {
             }
         },
         Tag::Mp4(t) => for i in &t.items {
+            if i.key == MOVING_MP4 { continue }
             let first = &i.vals[0];
             if let Some(r) = i.key.strip_prefix("----:") { put(&free_name(r.splitn(2, ':').last().unwrap_or(r)), joined(&i.vals.iter().map(mp4::text).collect::<Vec<_>>())); continue }
             let Some(n) = known(MP4, &i.key) else { continue };
@@ -117,7 +118,7 @@ pub fn fields(t: &Tag) -> Fields {
         }
         Tag::Asf(t) => {
             for a in &t.items {
-                if a.name.eq_ignore_ascii_case("WM/Picture") { continue }
+                if a.name.eq_ignore_ascii_case("WM/Picture") || a.name == MOVING { continue }
                 put(&name_in(ASF, &a.name), asf_text(&a.val));
             }
             if let Some(c) = o.get("compilation").and_then(|x| x.as_str()).map(|x| x.to_lowercase()) { if c == "true" || c == "1" { o.insert(s("compilation"), "1".into()); } else { o.remove("compilation"); } }
@@ -133,9 +134,9 @@ pub fn mime(d: &[u8]) -> &'static str { if is_png(d) { "image/png" } else { "ima
 /// The front cover and its kind.
 pub fn picture(t: &Tag) -> Option<(Vec<u8>, String)> {
     match t {
-        Tag::Id3(t) => { let p: Vec<_> = t.frames.iter().filter_map(|f| if let Body::Pic { mime, kind, data, .. } = &f.body { Some((*kind, data, mime)) } else { None }).collect(); p.iter().find(|x| x.0 == 3).or(p.first()).map(|x| (x.1.clone(), x.2.clone())) }
+        Tag::Id3(t) => { let p: Vec<_> = t.frames.iter().filter_map(|f| if let Body::Pic { mime, kind, data, .. } = &f.body { if mime.starts_with("video/") { None } else { Some((*kind, data, mime)) } } else { None }).collect(); p.iter().find(|x| x.0 == 3).or(p.first()).map(|x| (x.1.clone(), x.2.clone())) }
         Tag::Mp4(t) => t.get("covr").map(|i| (i.vals[0].1.clone(), s(if i.vals[0].0 == 14 { "image/png" } else { "image/jpeg" }))),
-        Tag::Vorbis(t) => { let p = t.pictures(); p.iter().find(|x| x.kind == 3).or(p.first()).map(|x| (x.data.clone(), x.mime.clone())) }
+        Tag::Vorbis(t) => { let mut p = t.pictures(); p.retain(|x| !x.moves()); p.iter().find(|x| x.kind == 3).or(p.first()).map(|x| (x.data.clone(), x.mime.clone())) }
         Tag::Asf(t) => t.items.iter().find(|a| a.name.eq_ignore_ascii_case("WM/Picture")).and_then(|a| {
             let asf::Val::Bytes(d) = &a.val else { return None };
             let n = le(d.get(1..5)?) as usize;
@@ -147,6 +148,34 @@ pub fn picture(t: &Tag) -> Option<(Vec<u8>, String)> {
         }),
         Tag::Ape(t) => t.items.iter().find(|i| i.key.eq_ignore_ascii_case("Cover Art (Front)")).and_then(|i| { let p = i.data.iter().position(|c| *c == 0)?; let d = i.data[p + 1..].to_vec(); let m = s(mime(&d)); Some((d, m)) }),
     }.filter(|p| !p.0.is_empty())
+}
+
+const MOVING: &str = "Moving Cover";
+const MOVING_MP4: &str = "----:com.patchbay:MOVINGCOVER";
+/// ID3 keeps files of any kind in "GEOB": the text's encoding, what it is, its file name, its description, then the file.
+const GEOB: &[u8] = b"\0video/mp4\0cover.mp4\0Moving Cover\0";
+/// The moving cover: Patchbay's own, a video stored as a picture, or an ordinary cover that is an animated picture.
+pub fn moving(t: &Tag) -> Option<Vec<u8>> {
+    let own = match t {
+        Tag::Id3(t) => t.frames.iter().find_map(|f| match &f.body { Body::Raw(b) if f.id == "GEOB" => b.strip_prefix(GEOB).map(|d| d.to_vec()), Body::Pic { mime, data, .. } if mime.starts_with("video/") => Some(data.clone()), _ => None }),
+        Tag::Mp4(t) => t.get(MOVING_MP4).map(|i| i.vals[0].1.clone()),
+        Tag::Vorbis(t) => t.pictures().into_iter().find(|p| p.moves()).map(|p| p.data),
+        Tag::Asf(t) => t.items.iter().find_map(|a| match &a.val { asf::Val::Bytes(d) if a.name == MOVING => Some(d.clone()), _ => None }),
+        Tag::Ape(t) => t.items.iter().find(|i| i.key == MOVING).map(|i| i.data.clone()),
+    };
+    own.or_else(|| picture(t).map(|p| p.0)).filter(|d| film::kind(d).is_some())
+}
+/// Put a moving cover in, or take it out. The ordinary cover stays as it is.
+pub fn set_moving(t: &mut Tag, d: Option<&[u8]>) {
+    // an animated picture used as the cover keeps only its first frame, or it would still move
+    if let Some((p, _)) = picture(t) { if film::kind(&p).is_some() { let one = images::shrink(&p, 3000, false, 92).ok(); set_picture(t, one.as_deref()) } }
+    match t {
+        Tag::Id3(t) => { t.frames.retain(|f| !matches!(&f.body, Body::Raw(b) if f.id == "GEOB" && b.starts_with(GEOB)) && !matches!(&f.body, Body::Pic { mime, .. } if mime.starts_with("video/"))); if let Some(d) = d { t.frames.push(id3::Frame { id: s("GEOB"), body: Body::Raw([GEOB, d].concat()) }) } }
+        Tag::Mp4(t) => t.set(MOVING_MP4, d.map_or(vec![], |d| vec![(0, d.to_vec())])),
+        Tag::Vorbis(t) => t.set_moving(d.map(|d| vorbis::Picture { kind: 0, mime: s("video/mp4"), desc: s(MOVING), w: 0, h: 0, depth: 0, colors: 0, data: d.to_vec() })),
+        Tag::Asf(t) => { t.items.retain(|a| a.name != MOVING); if let Some(d) = d { t.items.push(asf::Attr { name: s(MOVING), val: asf::Val::Bytes(d.to_vec()), lang: None, stream: None }) } }
+        Tag::Ape(t) => { t.items.retain(|i| i.key != MOVING); if let Some(d) = d { t.items.push(ape::Item { key: s(MOVING), flags: 2, data: d.to_vec() }) } }
+    }
 }
 
 #[derive(Default, Debug)]
@@ -196,11 +225,14 @@ pub fn row(path: &str) -> Res<Map<String, Value>> {
     let t = open(path)?;
     let (st, p) = (fs::metadata(path)?, props(path, &t));
     let kind = match &t { Tag::Id3(t) => format!("ID3v2.{}", if t.had { t.major } else { 3 }), Tag::Mp4(_) => s("MP4"), Tag::Vorbis(_) => s("Vorbis"), Tag::Asf(_) => s("ASF"), Tag::Ape(_) => s("APEv2") };
-    let cover = picture(&t).map(|(d, m)| { let (w, h) = images::size_of(&d); json!({"mime": m, "size": d.len(), "w": w, "h": h, "key": format!("{}-{:x}", d.len(), short_hash(&d))}) });
-    let v = json!({"f": fields(&t), "cover": cover, "size": st.len(), "mtime": st.modified().ok().and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64()),
+    let cover = picture(&t).map(|(d, m)| { let (w, h) = images::size_of(&d); json!({"mime": m, "size": d.len(), "w": w, "h": h, "key": mark(&d)}) });
+    let film = moving(&t).map(|d| json!({"size": d.len(), "key": mark(&d)}));
+    let v = json!({"f": fields(&t), "cover": cover, "moving": film, "size": st.len(), "mtime": st.modified().ok().and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64()),
                    "length": p.length, "rate": p.rate, "bitrate": p.bitrate, "channels": p.channels, "bits": p.bits, "codec": p.codec, "tagtype": kind});
     Ok(v.as_object().unwrap().clone())
 }
+/// Tells one picture from another.
+pub fn mark(d: &[u8]) -> String { format!("{}-{:x}", d.len(), short_hash(d)) }
 fn short_hash(d: &[u8]) -> u32 { d.iter().fold(0x811c9dc5, |h: u32, b| (h ^ *b as u32).wrapping_mul(0x01000193)) }
 
 // ---------------------------------------------------------------- writing
@@ -277,7 +309,7 @@ pub fn set_field(t: &mut Tag, name: &str, val: &str) -> Res<()> {
 pub fn set_picture(t: &mut Tag, d: Option<&[u8]>) {
     let m = d.map_or("", mime);
     match t {
-        Tag::Id3(t) => { t.frames.retain(|f| f.id != "APIC"); if let Some(d) = d { t.frames.push(id3::Frame { id: s("APIC"), body: Body::Pic { mime: s(m), kind: 3, desc: s(""), data: d.to_vec() } }) } }
+        Tag::Id3(t) => { t.frames.retain(|f| f.id != "APIC" || matches!(&f.body, Body::Pic { mime, .. } if mime.starts_with("video/"))); if let Some(d) = d { t.frames.push(id3::Frame { id: s("APIC"), body: Body::Pic { mime: s(m), kind: 3, desc: s(""), data: d.to_vec() } }) } }
         Tag::Mp4(t) => t.set("covr", d.map_or(vec![], |d| vec![(if is_png(d) { 14 } else { 13 }, d.to_vec())])),
         Tag::Vorbis(t) => t.set_picture(d.map(|d| { let (w, h) = images::size_of(d); vorbis::Picture { kind: 3, mime: s(m), desc: s(""), w, h, depth: 24, colors: 0, data: d.to_vec() } })),
         Tag::Asf(t) => { t.items.retain(|a| !a.name.eq_ignore_ascii_case("WM/Picture")); if let Some(d) = d { t.items.push(asf::Attr { name: s("WM/Picture"), val: asf::Val::Bytes([vec![3], (d.len() as u32).to_le_bytes().to_vec(), utf16le(m), vec![0; 4], d.to_vec()].concat()), lang: None, stream: None }) } }
@@ -300,7 +332,9 @@ pub fn cover_bytes(path: &str, limit: u32) -> Res<Vec<u8>> {
 }
 pub enum Cover { Keep, Remove, Put(std::sync::Arc<Vec<u8>>) }
 /// Apply edits and hand back the tags as they were.
-pub fn write(path: &str, changes: &Value, cover: &Cover, limit: u32, clear: bool, keep_time: bool) -> Res<Tag> {
+pub fn write(path: &str, changes: &Value, cover: &Cover, limit: u32, clear: bool, keep_time: bool) -> Res<Tag> { write_all(path, changes, cover, &Cover::Keep, limit, clear, keep_time) }
+/// The same, with a moving cover as well.
+pub fn write_all(path: &str, changes: &Value, cover: &Cover, film: &Cover, limit: u32, clear: bool, keep_time: bool) -> Res<Tag> {
     let before = open(path)?;
     let mut t = before.clone();
     if clear { wipe(&mut t) }
@@ -310,6 +344,7 @@ pub fn write(path: &str, changes: &Value, cover: &Cover, limit: u32, clear: bool
         Cover::Put(d) => set_picture(&mut t, Some(d)),
         Cover::Keep => if limit > 0 { if let Some((d, _)) = picture(&t) { let (w, h) = images::size_of(&d); if w.max(h) > limit { set_picture(&mut t, Some(&images::shrink(&d, limit, false, 92)?)) } } }
     }
+    match film { Cover::Keep => {} Cover::Remove => set_moving(&mut t, None), Cover::Put(d) => set_moving(&mut t, Some(d)) }
     let when = fs::metadata(path)?.modified().ok();
     save(&t, path)?;
     if let Some(w) = when.filter(|_| keep_time) { let _ = fs::OpenOptions::new().write(true).open(path).and_then(|f| f.set_modified(w)); }
@@ -321,11 +356,12 @@ pub fn write(path: &str, changes: &Value, cover: &Cover, limit: u32, clear: bool
 pub fn carry(src: &str, out: &str, edits: Option<&Value>, cover: Option<&str>, strip: bool, changed: bool) -> Res<()> {
     if !can_tag(out) { return Ok(()) }
     let Ok(mut f) = open(out) else { return Ok(()) };             // the sound is fine; it just stays untagged
-    let (mut new, mut pic) = (Fields::new(), None);
+    let (mut new, mut pic, mut film) = (Fields::new(), None, None);
     if !strip && can_tag(src) { if let Ok(o) = open(src) {
         let stale = re!(r"^(itunsmpb|itunnorm|encodersettings|length|replaygain_.*|r128_.*|gapless)$");
         new = fields(&o).into_iter().filter(|(k, _)| !if changed { stale.is_match(k) } else { k == "encodersettings" || k == "itunsmpb" }).collect();
         pic = picture(&o);
+        film = moving(&o).filter(|d| film::kind(d) == Some("mp4"));
     } }
     let typed = edits.and_then(|e| e.as_object());
     if let Some(e) = typed { for (k, v) in e { new.insert(k.clone(), plain(v).into()); } }
@@ -333,6 +369,7 @@ pub fn carry(src: &str, out: &str, edits: Option<&Value>, cover: Option<&str>, s
     for k in fields(&f).keys() { if (junk.is_match(&k.to_uppercase()) || k == "encodersettings") && !new.contains_key(k) { set_field(&mut f, k, "")? } }
     for (k, v) in &new { if let Err(e) = set_field(&mut f, k, v.as_str().unwrap_or("")) { if typed.map_or(false, |t| t.contains_key(k)) { return Err(e) } } }
     match cover { Some("none") => set_picture(&mut f, None), Some(c) => set_picture(&mut f, Some(&cover_bytes(c, 1600)?)), None => if let Some((d, _)) = pic { if picture(&f).is_none() { set_picture(&mut f, Some(&d)) } } }
+    if let Some(d) = film { set_moving(&mut f, Some(&d)) }
     save(&f, out)
 }
 /// The simple set the Audio page shows.

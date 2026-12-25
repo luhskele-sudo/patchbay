@@ -6,6 +6,7 @@ import { level, menu, move, setLight, still } from "./motion.js";
 import { art, artist, lib, like, loadLibrary, music, onMusic, saveLists, title } from "./music.js";
 import { Recap, Twins, pick, renew, smartEditor } from "./smart.js";
 import { openLyricCard } from "./lyriccard.js";
+import { Loop, movingFor } from "./moving.js";
 import { small } from "./small.js";
 import { soundPanel } from "./sound.js";
 import { keep as keepLook, look, toLch } from "./themes.js";
@@ -13,7 +14,7 @@ import { Artists } from "./artists.js";
 import { Film } from "./film.js";
 import { Trackers } from "./trackers.js";
 
-const SHOW = { cover: true, titles: true, facts: false, lyrics: true, shape: "square", viz: "off", deep: true, size: 1, blur: true, auto: false, idle: true, remain: false };
+const SHOW = { cover: true, moving: true, titles: true, facts: false, lyrics: true, shape: "square", viz: "off", deep: true, size: 1, blur: true, auto: false, idle: true, remain: false };
 const show = (k) => S.settings.ui?.stage?.[k] ?? SHOW[k];
 let ktm;
 function put(x) { S.settings.ui = { ...S.settings.ui, stage: { ...S.settings.ui?.stage, ...x } }; clearTimeout(ktm); ktm = setTimeout(() => api("settings", { ui: S.settings.ui }).catch(() => {}), 300); }
@@ -120,13 +121,13 @@ export class PlayerPage {
     if (this.apart) this.apart.open(); else this.fill(true);
     this.paintLight(); level();
   }
-  enter() { if (this.apart === undefined) this.mode(S.settings.ui?.stage?.mode || "library"); document.body.classList.toggle("onstage", this.now); if (this.now && !this.words && music.song) this.lyrics(); this.rows.draw(true); this.fill(true); this.paintLight(); this.wake(); this.sizeViz(); this.apart?.seen(); setTimeout(() => this.film.use()); }
-  leave() { setTimeout(() => this.film.use()); if (this.full) this.wide(false); this.queue(false); document.body.classList.remove("idle", "onstage"); }
+  enter() { if (this.apart === undefined) this.mode(S.settings.ui?.stage?.mode || "library"); document.body.classList.toggle("onstage", this.now); if (this.now && !this.words && music.song) this.lyrics(); this.rows.draw(true); this.fill(true); this.paintLight(); this.wake(); this.sizeViz(); this.apart?.seen(); setTimeout(() => this.eyes()); }
+  leave() { setTimeout(() => this.eyes()); if (this.full) this.wide(false); this.queue(false); document.body.classList.remove("idle", "onstage"); }
   open(on) {
     if (this.now === on) return;
     this.now = on;
     this.el.classList.toggle("now", on); document.body.classList.toggle("onstage", on && S.tab === "player");
-    this.libEl.inert = on; this.nowEl.inert = !on; this.film.use();
+    this.libEl.inert = on; this.nowEl.inert = !on; this.eyes();
     this.lyB.setAttribute("aria-pressed", on && show("lyrics"));
     this.paintLight(); level(); this.sizeViz(); this.wake();
     if (on) { this.follow(true); if (!this.words && music.song) this.lyrics(); } else { if (this.full) this.wide(false); this.queue(false); this.rows.draw(true); this.apart?.seen(); }
@@ -362,6 +363,7 @@ export class PlayerPage {
       { label: `Play${n}`, icon: "play", run: () => music.start(ids, 0, false) }, { label: "Play next", icon: "list-music", run: () => { music.add(ids, true); toast(`${one ? title(one) : count(l.length, "song")} will play next`); } }, { label: "Add to the queue", icon: "list-plus", run: () => { music.add(ids); toast(`Added ${one ? title(one) : count(l.length, "song")} to the queue`); } }, null,
       one && { label: one.k ? "Unlike" : "Like", icon: "heart", run: () => like(one) }, { label: "Add to a playlist", icon: "library-big", run: () => this.toList(ids) }, list && !list.rule && this.view.id != null && { label: "Take out of this playlist", icon: "minus", run: () => { const s = new Set(ids); list.songs = list.songs.filter((i) => !s.has(i)); saveLists(); } },
       list && { label: list.rule ? "Edit smart playlist" : "Rename playlist", icon: "pencil", run: () => (list.rule ? smartEditor(list) : this.nameList(null, list)) }, list && { label: "Export playlist file", icon: "file-down", run: attempt(async () => { const f = await api("libplaylist", { name: list.name, ids: list.songs }); toast(`Saved ${f.name}`, false, { label: "Open folder", run: () => api("reveal") }); }) }, list && { label: "Delete playlist", icon: "trash-2", run: () => { const at = lib.lists.indexOf(list); lib.lists.splice(at, 1); saveLists(); toast(`Deleted ${list.name}`, false, { label: "Undo", run: () => { lib.lists.splice(at, 0, list); saveLists(); } }); } }, ...extra, null,
+      l.every((x) => !x.vid) && { label: `${l.some((x) => x.mv) ? "Change" : "Add"} moving cover${n}`, icon: "film", run: () => movingFor(l) },
       { label: `Edit tags${n}`, icon: "tag", run: attempt(async () => { const f = []; if (l.length > 2000) throw new Error("Choose 2,000 songs or fewer"); for (const x of l) f.push((await api("libopen", { id: x.id })).id); await S.pages.tags.use(f); }) },
       { label: `Convert${n}`, icon: "arrow-left-right", run: send("convert", (f) => S.pages.convert.accept(f)) }, one && { label: "Edit the sound", icon: "audio-lines", run: send("audio", (f) => S.pages.audio.load(f[0])) }, { label: `Put in the Studio${n}`, icon: "layers", run: send("audio", (f) => S.pages.audio.beside(f)) },
       l.length <= 2 && { label: one ? "Check quality" : "Compare quality", icon: "chart-spline", run: send("spectrum", (f) => S.pages.spectrum.accept(f)) }, one && { label: "All details", icon: "scan-search", run: send("details", (f) => S.pages.details.accept(f)) }, one && !one.loose && this.view.k !== "folders" && { label: "Go to its folder", icon: "folder-open", run: () => { const o = this.gather().folders.find((f) => f.own.includes(one)); if (!o) return; go("player"); this.open(false); if (this.apart) this.mode("library"); this.search.value = this.q = ""; this.view = { k: "folders", id: o.id }; this.fill(); } }, one && { label: "Show in folder", icon: "folder", run: attempt(() => api("libreveal", { id: one.id })) }, !list && l.some((x) => !x.loose) && null, !list && l.some((x) => !x.loose) && { label: `Remove from the library${n}`, icon: "circle-off", run: () => this.forget(ids) }].filter((x) => x !== false && x !== undefined && x !== ""));
@@ -416,7 +418,7 @@ export class PlayerPage {
     this.lyEl = h("div", { class: "lyr", tabIndex: -1, onwheel: () => this.loose(), onpointerdown: (e) => { if (e.pointerType === "touch") this.loose(); } }, this.lines);
     this.lyTools = h("div", { class: "lyt" });
     this.viz = h("canvas", { class: "viz", "aria-hidden": "true" });
-    this.film = new Film(this);
+    this.film = new Film(this); this.loop = new Loop(this.pics, () => this.now && S.tab === "player" && show("cover") && !music.song?.vid && !S.small?.on);
     this.nowEl = h("div", { class: "nowp", inert: true, ondblclick: (e) => { if (!e.target.closest("button,.lyr p,.filmt")) this.wide(!this.full); } }, this.viz,
       h("div", { class: "lead" }, h("div", { class: "fold1 fc" }, h("div", {}, this.artEl)), h("div", { class: "fold1 ft" }, h("div", { class: "ti" }, this.tt, this.aa)), h("div", { class: "fold1 ff" }, h("div", {}, this.factsEl))), h("div", { class: "words" }, this.lyEl, this.lyTools),
       this.film.el, h("div", { class: "nothing" }, h("h2", {}, "Nothing playing"), h("p", { class: "dim" }, "Pick a song from your library, or drop one here."), btn("Browse your music", "library-big", () => this.open(false))));
@@ -425,6 +427,8 @@ export class PlayerPage {
     this.set({}, true);
     new ResizeObserver(() => { this.sizeViz(); this.follow(true); }).observe(this.nowEl);
   }
+  /** Moving pictures only run while they can be seen. */
+  eyes() { this.film.use(); this.loop.use(); }
   /** Show or hide parts of the view. Everything else moves over to use the room. */
   set(x, quiet) {
     if (!quiet) put(x);
@@ -432,16 +436,16 @@ export class PlayerPage {
     for (const k of ["cover", "titles", "facts", "lyrics", "blur"]) c.toggle(`no-${k}`, !s(k));
     this.nowEl.dataset.shape = s("shape"); this.nowEl.dataset.viz = s("viz"); this.nowEl.style.setProperty("--ls", s("size"));
     this.lyB?.setAttribute("aria-pressed", s("lyrics") && this.now);
-    if (!quiet) { this.sizeViz(); this.drawFacts(); setTimeout(() => { this.follow(true); this.sizeViz(); }, 460); if (x.lyrics && !this.words) this.lyrics(); }
+    if (!quiet) { this.loop.use(); this.sizeViz(); this.drawFacts(); setTimeout(() => { this.follow(true); this.sizeViz(); }, 460); if (x.lyrics && !this.words) this.lyrics(); }
   }
   drawSong(soft) {
     const x = music.song;
-    this.nowEl.classList.toggle("empty0", !x); this.film.use();
+    this.nowEl.classList.toggle("empty0", !x); this.eyes();
     this.miniDraw();
     if (!x) { this.pics.replaceChildren(); this.paintLight(); this.time(); return; }
     this.tt.replaceChildren(title(x), x.ex === "1" ? h("em", { class: "ex", title: "Explicit" }, "E") : ""); this.aa.textContent = artist(x);
     const key = x.cv || x.pic || "none"; if (this.picKey !== key || !soft) {
-      this.picKey = key; const p = pic(x, 1200, "bigc"), old = [...this.pics.children]; this.pics.append(p);
+      this.picKey = key; const p = pic(x, 1200, "bigc"), old = [...this.pics.children].filter((o) => o !== this.loop.v); this.pics.append(p);
       if (old.length) { move(p, [{ opacity: 0, transform: "scale(1.035)" }, { opacity: 1, transform: "none" }], { duration: 520 }); setTimeout(() => old.forEach((o) => o.remove()), still() ? 0 : 560); }
     }
     this.drawFacts(); this.paintLight(); this.time();
@@ -581,7 +585,7 @@ export class PlayerPage {
   sound() { soundPanel(this.sndB.offsetWidth ? this.sndB.getBoundingClientRect() : { right: this.barEl.getBoundingClientRect().right - 40 }); }
   options(e) {
     const at = e.currentTarget.getBoundingClientRect(), t = (l, k, n) => check(l, show(k), (v) => this.set({ [k]: v }), n);
-    const p = h("div", { class: "pop glass", popover: "auto" }, h("h3", {}, "Show"), t("Cover", "cover"), t("Title and artist", "titles"), t("Song details", "facts"), t("Lyrics", "lyrics"),
+    const p = h("div", { class: "pop glass", popover: "auto" }, h("h3", {}, "Show"), t("Cover", "cover"), t("Moving covers", "moving"), t("Title and artist", "titles"), t("Song details", "facts"), t("Lyrics", "lyrics"),
       h("h3", {}, "Cover"), segmented(show("shape"), [["square", "Square"], ["vinyl", "Vinyl"], ["round", "Round"]], (v) => this.set({ shape: v }), "Cover shape"), h("h3", {}, "Visualiser"), segmented(show("viz"), [["off", "Off"], ["bars", "Bars"], ["wave", "Wave"], ["ring", "Ring"]], (v) => this.set({ viz: v }), "Visualiser"),
       h("h3", {}, "Lyrics"), slider({ label: "Size", min: .6, max: 1.6, step: .05, def: 1, scale: 100, digits: 0, unit: "%", get: () => show("size"), set: (v) => this.set({ size: v }) }), t("Soften the other lines", "blur"), t("Look for missing lyrics", "auto", "Sends the title and artist to LRCLIB"),
       field("Background", select(look("back", "smoke"), BACKDROPS.map(([k, n]) => [k, n]), (v) => backdrop(v))),

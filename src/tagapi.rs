@@ -1,5 +1,5 @@
 //! What the Tags page asks for: open, save, rename, undo, export lists.
-use crate::{env, finder, media::re, say, server::{self as sv, dialog}, tags::{self, Cover}, util::*};
+use crate::{env, finder, media::re, moving, say, server::{self as sv, dialog}, tags::{self, Cover}, util::*};
 use serde_json::{json, Map, Value};
 use sha1::Digest;
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex}};
@@ -41,6 +41,7 @@ fn save(b: &Value) -> Res<Value> {
     let batch = s(text(b, "batch"));
     { let mut u = UNDO.lock().unwrap(); if u.as_ref().map_or(true, |u| u.batch != batch) { *u = Some(Undo { batch, ..Default::default() }) } }
     let mut pics: HashMap<(String, u32), Arc<Vec<u8>>> = HashMap::new();
+    let mut films: HashMap<String, Arc<Vec<u8>>> = HashMap::new();
     let mut todo = vec![];
     for r in at(b, "rows").as_array().map_or(&[][..], |a| a) {
         let limit = int_or(r, "coverMax", 0).max(0) as u32;
@@ -48,14 +49,18 @@ fn save(b: &Value) -> Res<Value> {
             "" => Ok(Cover::Keep), "none" => Ok(Cover::Remove),
             c => { let k = (s(c), limit); match pics.get(&k) { Some(d) => Ok(Cover::Put(d.clone())), None => sv::get(c).and_then(|f| tags::cover_bytes(&f.get().path, limit)).map(|d| { let d = Arc::new(d); pics.insert(k, d.clone()); Cover::Put(d) }) } }
         };
-        todo.push((r.clone(), c, limit));
+        let m = match text(r, "moving") {
+            k @ ("" | "none") => moving::wanted(k),
+            k => match films.get(k) { Some(d) => Ok(Cover::Put(d.clone())), None => moving::wanted(k).map(|m| { if let Cover::Put(d) = &m { films.insert(s(k), d.clone()); } m }) },
+        };
+        todo.push((r.clone(), c, m, limit));
     }
     let keep = on(b, "keepTime");
     let touched = Mutex::new(vec![]);
-    let out = sv::spread(todo, |(r, cover, limit)| {
+    let out = sv::spread(todo, |(r, cover, film, limit)| {
         let id = text(&r, "id");
         let go = || -> Res<Value> {
-            let cover = cover?;
+            let (cover, film) = (cover?, film?);
             let f = sv::get(id)?;
             let i = f.get();
             if i.uploaded {                          // a dragged-in copy: tag it, then keep it in the output folder
@@ -68,7 +73,7 @@ fn save(b: &Value) -> Res<Value> {
                 w.uploaded = false;
             }
             let path = f.get().path;
-            let before = tags::write(&path, at(&r, "set"), &cover, limit, on(&r, "clear"), keep)?;
+            let before = tags::write_all(&path, at(&r, "set"), &cover, &film, limit, on(&r, "clear"), keep)?;
             if let Some(u) = UNDO.lock().unwrap().as_mut() { u.tags.push((s(id), before)) }
             Ok(Value::Object(view(id)?))
         };

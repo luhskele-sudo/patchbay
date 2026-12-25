@@ -327,8 +327,8 @@ summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:n
 .cap{border-radius:13px;padding:11px;display:grid;gap:11px;background:var(--card);box-shadow:inset 0 0 0 .75px var(--line);transition:box-shadow .2s,background-color .2s}
 .cap.on{box-shadow:inset 0 0 0 1.25px color-mix(in srgb,var(--tone) 70%,transparent);background:var(--card2)}
 .coverbox{display:flex;gap:14px;align-items:center}
-.coverbox img,.coverbox .no{width:86px;height:86px;border-radius:13px;object-fit:cover;background:var(--well);display:grid;place-items:center;color:var(--dim);flex:none;box-shadow:0 8px 20px -8px rgb(0 0 0/.55);text-align:center;font-size:12px;padding:6px}
-.coverbox img{padding:0;animation:fadein .28s}
+.coverbox :is(img,video),.coverbox .no{width:86px;height:86px;border-radius:13px;object-fit:cover;background:var(--well);display:grid;place-items:center;color:var(--dim);flex:none;box-shadow:0 8px 20px -8px rgb(0 0 0/.55);text-align:center;font-size:12px;padding:6px}
+.coverbox :is(img,video){padding:0;animation:fadein .28s}
 .coverbox .btn{height:30px;padding:0 10px;border-radius:9px;font-size:13px}
 .seqr{padding:6px 4px 6px 6px;border-radius:12px}.seqr:hover{background:var(--card)}
 .seqi{width:44px;height:44px;object-fit:cover;border-radius:9px}
@@ -809,6 +809,15 @@ body[data-tab=player] .toasts{bottom:calc(100px + var(--navb));transition:transl
 .lyr.plain .lines{font-size:calc(clamp(17px,1.55vw,22px)*var(--ls,1));font-weight:560;line-height:1.55;letter-spacing:-.005em;padding:15vh 14px 32vh 0}.lyr.plain p{min-height:.7em}
 .lyr.lnote{display:grid;place-items:center;padding-bottom:80px}.lyr.lnote .lines{padding:0;font-size:15px;font-weight:500;letter-spacing:0}.lynone{display:grid;gap:14px;justify-items:center}.lynone p{color:color-mix(in srgb,var(--text) 74%,transparent)}
 .lyt{position:absolute;right:0;top:18px;display:flex;align-items:center;gap:6px;opacity:0;transition:opacity .25s}.words:is(:hover,:focus-within) .lyt,.lyt:has(.main,.btn.sm){opacity:1}
+/* moving covers */
+.mv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s;pointer-events:none;z-index:1}.mv.in{opacity:1}
+/* once it covers the ordinary one, that one goes, or a thin line of it shows around the edge */
+.pics:has(>.mv.in)>.cv,.kc:has(>.mv.in)>img{visibility:hidden;transition:visibility 0s .35s}
+dialog.mvd{width:min(780px,95vw)}.mvg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:22px;align-items:start}
+.mvs{aspect-ratio:1;border-radius:18px;overflow:hidden;background:var(--well);display:grid;box-shadow:var(--drop)}.mvs video{width:100%;height:100%;object-fit:cover;min-height:0}.mvs .no{display:grid;gap:10px;place-content:center;justify-items:center;color:var(--dim);text-align:center;padding:20px}.mvs .no svg{width:34px;height:34px;stroke-width:1.4}
+.mvo{display:grid;gap:14px;align-content:start;min-width:0}.mvo>.btn{justify-self:start}.mvl{align-items:end}.mvl .field{flex:1;min-width:0}.mvc{display:grid;gap:12px}.mvc[hidden]{display:none}.mvo [role=status]{min-height:1.4em}
+@media(max-width:640px){.mvg{grid-template-columns:1fr}}
+.gr>[data-k=cover]{position:relative}.mvm{position:absolute;right:13px;bottom:3px;width:9px;height:9px;border-radius:50%;background:var(--tone);box-shadow:0 0 0 2px var(--room2)}
 /* lyric cards */
 dialog.lcard{width:min(1320px,95vw);max-height:min(90vh,900px)}.lcard .db{min-height:0;overflow:hidden}
 .lcg{display:grid;grid-template-columns:minmax(200px,.8fr) minmax(0,1.7fr) 290px;gap:22px;height:min(72vh,720px);min-height:0}

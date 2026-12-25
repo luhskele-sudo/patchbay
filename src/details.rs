@@ -164,6 +164,7 @@ fn tag_groups(path: &str) -> Res<Vec<Group>> {
     }
     if !raw.is_empty() { out.push(Group { closed: true, ..Group::new("Raw tags", raw) }) }
     if let Some((d, m)) = tags::picture(&t) { let (w, h) = images::size_of(&d); out.push(Group { cover: true, ..Group::new("Cover picture", vec![r("Dimensions", format!("{w} × {h}")), r("Type", m), r("Size", size(d.len() as f64))]) }) }
+    if let Some(d) = tags::moving(&t) { out.push(Group::new("Moving cover", vec![r("Type", if crate::moving::kind(&d) == Some("gif") { "GIF" } else { "Video" }), r("Size", size(d.len() as f64))])) }
     Ok(out)
 }
 

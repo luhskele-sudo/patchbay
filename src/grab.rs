@@ -224,8 +224,20 @@ fn why(err: &str) -> String {
     if t.is_empty() { s("yt-dlp stopped without giving a reason. Updating it may help") } else { format!("yt-dlp: {}", cut(&t, 200)) }
 }
 
+/// Only the picture of a video, saved in `to`, for a moving cover.
+pub fn silent(url: &str, to: &Path, stop: &(dyn Fn() -> bool + Sync), on: &dyn Fn(f64)) -> Res<String> {
+    let f = "bv*[height<=1080][vcodec^=avc1]/bv*[height<=1080]/bv*/b";
+    let mut a = ["--no-playlist", "--newline", "--progress", "--no-simulate", "--progress-template", "download:PB|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s", "--match-filter", "!is_live", "--no-mtime", "--retries", "5", "--concurrent-fragments", "4", "-f", f].map(s).to_vec();
+    a.extend([s("--ffmpeg-location"), ffmpeg()?.to_string_lossy().into_owned(), s("-P"), to.to_string_lossy().into_owned(), s("-o"), s("media.%(ext)s"), s("--"), s(url)]);
+    run(&a, stop, &mut |l| {
+        let v: Vec<f64> = l.strip_prefix("PB|").map_or(vec![], |p| p.split('|').map(|x| x.parse().unwrap_or(0.0)).collect());
+        if let [got, sure, about] = v[..] { let all = if sure > 0.0 { sure } else { about }; if all > 0.0 { on((got / all).min(1.0)) } }
+    })?;
+    fs::read_dir(to)?.flatten().map(|f| f.path()).filter(|p| !["part", "ytdl"].contains(&ext_of(&p.to_string_lossy()).as_str())).max_by_key(|p| fs::metadata(p).map_or(0, |m| m.len())).map(|p| p.to_string_lossy().into_owned()).ok_or(Fail::Msg(s("Nothing was downloaded")))
+}
+
 // ---------------------------------------------------------------- finding things
-fn link(t: &str) -> bool { re!(r"(?i)^https?://\S+$").is_match(t) }
+pub fn link(t: &str) -> bool { re!(r"(?i)^https?://\S+$").is_match(t) }
 fn picture(v: &Value) -> String {
     if let Some(a) = at(v, "thumbnails").as_array() { let w = |x: &&Value| num(x, "width", 0.0); if let Some(x) = a.iter().filter(|x| w(x) >= 200.0 && link(text(x, "url"))).min_by(|a, b| w(a).total_cmp(&w(b))).or(a.iter().rev().find(|x| link(text(x, "url")))) { return s(text(x, "url")) } }
     s(text(v, "thumbnail"))

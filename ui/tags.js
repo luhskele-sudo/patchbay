@@ -1,6 +1,7 @@
 // The Tags page: a spreadsheet of songs with batch editing.
 import { S, api, attempt, btn, bytes, check, clamp, clock, emptyState, field, go, h, icon, iconBtn, keep, modal, panel, pick, select, segmented, slider, toast, upload, url } from "./core.js";
 import { openFinder, tidyName } from "./find.js";
+import { loopOf, openMoving } from "./moving.js";
 import { presetMenu } from "./presets.js";
 import { menu, opened, setLight, suggest } from "./motion.js";
 import { FUNCTIONS, format, matcher, recase } from "./pattern.js";
@@ -42,18 +43,18 @@ export class Tags {
   async accept(files) { await this.use(files.filter((f) => f.kind !== "image").map((f) => f.id)); }
   async dropped(files) {
     const pics = files.filter((f) => /^image\//.test(f.type)), songs = files.filter((f) => !/^image\//.test(f.type));
-    if (pics.length && !songs.length) { const [p] = await upload(pics.slice(0, 1)); if (p) this.setCover(p.id); return; }
+    if (pics.length && !songs.length) { const [p] = await upload(pics.slice(0, 1)); if (p) this.usePicture(p); return; }
     const up = await upload(songs, true);
     if (up.length) this.take(await api("taguse", { ids: up.map((f) => f.id) }));
   }
   opened(got) {                                   // dropped on Patchbay's own window
     if (!got.cover) return this.take(got);
     const [p] = keep(got.cover);
-    if (p) this.setCover(p.id);
+    if (p) this.usePicture(p);
   }
   take({ files, more }) {
     const bad = files.filter((f) => f.error), have = new Set(this.rows.filter((r) => !r.copy).map((r) => r.dir + "\\" + r.stem + "." + r.ext));
-    const good = files.filter((f) => !f.error && !(!f.copy && have.has(f.dir + "\\" + f.stem + "." + f.ext))).map((f) => ({ ...f, n: {}, nc: null }));
+    const good = files.filter((f) => !f.error && !(!f.copy && have.has(f.dir + "\\" + f.stem + "." + f.ext))).map((f) => ({ ...f, n: {}, nc: null, nm: null }));
     if (bad.length) toast(bad.length === 1 ? `${bad[0].name}: ${bad[0].error}` : `${bad.length} files couldn't be opened, starting with ${bad[0].name}`, true);
     if (more) toast(`Opened the first 5,000 songs. ${more} were left out`, true);
     if (!good.length) return;
@@ -86,16 +87,16 @@ export class Tags {
     };
   }
   picked() { return this.shown.filter((r) => this.sel.has(r.id)); }
-  dirty() { return this.rows.filter((r) => Object.keys(r.n).length || r.nc || r.clear || r.max); }
+  dirty() { return this.rows.filter((r) => Object.keys(r.n).length || r.nc || r.nm || r.clear || r.max); }
   edit(rows, fn) {
-    this.hist.push(new Map(rows.map((r) => [r, { n: { ...r.n }, nc: r.nc, clear: r.clear, max: r.max }])));
+    this.hist.push(new Map(rows.map((r) => [r, { n: { ...r.n }, nc: r.nc, nm: r.nm, clear: r.clear, max: r.max }])));
     if (this.hist.length > 60) this.hist.shift();
     let c = 0;
     rows.forEach((r, i) => {
-      const before = JSON.stringify([r.n, r.nc, r.clear, r.max]);
+      const before = JSON.stringify([r.n, r.nc, r.nm, r.clear, r.max]);
       fn(r, i);
       for (const k in r.n) { r.n[k] = String(r.n[k] ?? ""); if (!r.clear && r.n[k] === (k === "stem" ? r.stem : r.f[k] ?? "")) delete r.n[k]; }
-      if (JSON.stringify([r.n, r.nc, r.clear, r.max]) !== before) { c++; r.err = null; }
+      if (JSON.stringify([r.n, r.nc, r.nm, r.clear, r.max]) !== before) { c++; r.err = null; }
     });
     if (!c) this.hist.pop();
     this.changed();
@@ -105,7 +106,19 @@ export class Tags {
   setCover(id) {
     const p = this.picked();
     if (!p.length) return toast("Select some songs first", true);
-    this.edit(p, (r) => { r.nc = id; r.max = 0; });
+    this.edit(p, (r) => { r.nc = id; r.max = 0; if (id === "none") r.nm = r.moving ? "none" : null; });
+  }
+  /** A picture somebody chose: one that moves becomes the moving cover. */
+  usePicture(f) { if (f.animated) this.moving(f); else this.setCover(f.id); }
+  /** What moves on a song now, counting edits that aren't saved yet. */
+  film(r) { return r.nm ? (r.nm === "none" ? "" : `n${r.nm}`) : r.moving && !r.clear && !(r.nc && r.moving.key === r.cover?.key) ? r.moving.key : ""; }
+  moving(file) {
+    const p = this.picked();
+    if (!p.length) return toast("Select some songs first", true);
+    const bare = (r) => !(r.nc ? r.nc !== "none" : r.cover && !r.clear);
+    openMoving({ count: p.length, bare: p.filter(bare).length, had: p.some((r) => this.film(r)), file,
+      done: (m) => { this.edit(p, (r) => { r.nm = m.film.id; if (m.over || bare(r)) { r.nc = m.still.id; r.max = 0; } }); toast(`${bytes(m.size)} for each song. Press Save to keep it`); },
+      clear: () => { this.edit(p, (r) => { r.nm = r.moving ? "none" : null; }); } });
   }
   undo() {
     const s = this.hist.pop();
@@ -152,7 +165,7 @@ export class Tags {
       menu(e.clientX, e.clientY, [
         one && { label: "Play", icon: "play", key: "Space", run: run(() => this.play(one)) },
         one && k && k !== "cover" && !(k in INFO && k !== "stem") && { label: `Edit ${(INFO[k] || name(k)).toLowerCase()}`, icon: "pencil", key: "F2", run: () => this.cell(one.id, k) }, null,
-        { label: "Presets", icon: "bookmark", key: "P", run: () => presetMenu(this, name, LABEL) }, { label: "Find online", icon: "search", run: () => this.online() }, { label: "Choose a cover", icon: "image", run: run(() => this.addCover()) }, { label: "Clean up", icon: "eraser", run: () => this.cleaning() }, null,
+        { label: "Presets", icon: "bookmark", key: "P", run: () => presetMenu(this, name, LABEL) }, { label: "Find online", icon: "search", run: () => this.online() }, { label: "Choose a cover", icon: "image", run: run(() => this.addCover()) }, { label: "Moving cover", icon: "film", run: () => this.moving() }, { label: "Clean up", icon: "eraser", run: () => this.cleaning() }, null,
         { label: "Copy tags", icon: "copy", key: "Ctrl+C", run: () => this.key({ ctrlKey: true, key: "c" }) }, { label: "Paste tags", icon: "file-input", key: "Ctrl+V", off: !this.clip, run: () => this.key({ ctrlKey: true, key: "v" }) }, null,
         { label: "Take off the list", icon: "x", key: "Del", run: () => this.key({ key: "Delete" }) },
       ].filter((x) => x !== false && x !== undefined));
@@ -228,7 +241,7 @@ export class Tags {
         const ro = k in INFO && k !== "stem" && k !== "cover";
         if (k === "cover") {
           const src = r.nc === "none" ? null : r.nc ? url(`/thumb/${r.nc}`) : r.cover && !r.clear ? url(`/cover/${r.id}`) + `&v=${r.cover.key}` : null;
-          return h("span", { class: r.nc ? "ed" : "ro", "data-k": k }, src ? h("img", { src, alt: "", loading: "lazy" }) : "");
+          return h("span", { class: r.nc || r.nm ? "ed" : "ro", "data-k": k }, src ? h("img", { src, alt: "", loading: "lazy" }) : "", this.film(r) && h("i", { class: "mvm", title: "Has a moving cover" }));
         }
         const t = this.text(r, k), c = "data-k";
         if (k === "advisory") return h("span", { [c]: k, class: k in r.n ? "ed" : "" }, t && h("i", { class: `adv${t === "1" ? " x" : ""}`, style: { "font-style": "normal" } }, ADV[t] || t));
@@ -343,17 +356,18 @@ export class Tags {
     this.cover(p); this.others(p);
   }
   cover(p) {
-    const k = (r) => (r.nc === "none" ? "" : r.nc ? "n" + r.nc : r.cover && !r.clear ? r.cover.key : ""), ks = [...new Set(p.map(k))], r = p[0], has = ks.length === 1 && ks[0];
-    const sig = ks.join() + p.length;
+    const k = (r) => (r.nc === "none" ? "" : r.nc ? "n" + r.nc : r.cover && !r.clear ? r.cover.key : ""), ks = [...new Set(p.map(k))], r = p[0], has = ks.length === 1 && ks[0], fs = [...new Set(p.map((r) => this.film(r)))], film = fs.length === 1 && fs[0];
+    const sig = ks.join() + p.length + fs.join();
     setLight("tags", has ? (r.nc ? url(`/thumb/${r.nc}`) : url(`/cover/${r.id}`) + `&v=${r.cover.key}`) : null);
     if (this.cov.dataset.s === sig) return;
     this.cov.dataset.s = sig;
     const c = r.nc ? null : r.cover;
-    this.cov.replaceChildren(has ? h("img", { src: r.nc ? url(`/thumb/${r.nc}`) : url(`/cover/${r.id}`) + `&v=${r.cover.key}`, alt: "Cover" }) : h("div", { class: "no" }, ks.length > 1 ? "Different covers" : icon("music")),
-      h("div", { style: { display: "grid", gap: "6px", "justify-items": "start" } }, h("div", { class: "row wrap" }, btn(has || ks.length > 1 ? "Change" : "Add cover", null, attempt(() => this.addCover())), btn("Find online", "search", () => this.online()), (has || ks.length > 1) && btn("Remove", null, () => this.setCover("none"), "ghost"), (has || ks.length > 1) && !r.nc && btn("Save picture", null, attempt(async () => { const x = await api("tagcoverout", { ids: p.map((q) => q.id) }); toast(`Saved ${x.count} ${x.count === 1 ? "cover" : "covers"} to your output folder`); }), "ghost")),
-        h("span", { class: "dim small" }, has && c ? `${c.w} × ${c.h}, ${bytes(c.size)}` : "You can drop or paste a picture")));
+    const pic = has && (r.nc ? url(`/thumb/${r.nc}`) : url(`/cover/${r.id}`) + `&v=${r.cover.key}`);
+    this.cov.replaceChildren(film ? loopOf(r.nm ? url(`/media/${r.nm}`) : url(`/tagmoving/${r.id}`) + `&v=${film}`, pic || "") : has ? h("img", { src: pic, alt: "Cover" }) : h("div", { class: "no" }, ks.length > 1 ? "Different covers" : icon("music")),
+      h("div", { style: { display: "grid", gap: "6px", "justify-items": "start" } }, h("div", { class: "row wrap" }, btn(has || ks.length > 1 ? "Change" : "Add cover", null, attempt(() => this.addCover())), btn("Find online", "search", () => this.online()), btn("Moving cover", "film", () => this.moving()), (has || ks.length > 1) && btn("Remove", null, () => this.setCover("none"), "ghost"), (has || ks.length > 1) && !r.nc && btn("Save picture", null, attempt(async () => { const x = await api("tagcoverout", { ids: p.map((q) => q.id) }); toast(`Saved ${x.count} ${x.count === 1 ? "cover" : "covers"} to your output folder`); }), "ghost")),
+        h("span", { class: "dim small" }, has && c ? `${c.w} × ${c.h}, ${bytes(c.size)}` : "You can drop or paste a picture or a GIF")));
   }
-  async addCover() { const [f] = await pick(["image"], "Choose a cover picture"); if (f) this.setCover(f.id); }
+  async addCover() { const [f] = await pick(["image"], "Choose a cover picture"); if (f) this.usePicture(f); }
   others(p) {
     const known = new Set(["title", "artist", "album", "albumartist", "date", "track", "disc", "genre", "advisory", "composer", "comment", "bpm", "initialkey", "grouping", "compilation", "isrc", "publisher", "copyright", "lyrics", "titlesort", "artistsort", "albumsort", "albumartistsort", "stem"]);
     const ks = [...new Set(p.flatMap((r) => [...Object.keys(r.clear ? {} : r.f), ...Object.keys(r.n).filter((k) => r.n[k])]))].filter((k) => !known.has(k)).sort();
@@ -389,7 +403,7 @@ export class Tags {
     this.undoB.disabled = !this.hist.length;
     this.backB.hidden = !this.batch;
     this.saveB = btn(n ? `Save ${n} ${n === 1 ? "song" : "songs"}` : "Nothing to save", null, attempt(() => this.save()), "main wide", { disabled: !n || this.saving, title: "Ctrl+S" });
-    this.foot$.replaceChildren(check("Keep the modified date", this.u.keepTime, (v) => { this.u.keepTime = v; this.remember(); }), n ? h("div", { class: "sum" }, h("span", {}, `${n} edited, not saved yet`), h("button", { class: "link", type: "button", onclick: () => this.edit(this.dirty(), (r) => { r.n = {}; r.nc = null; r.clear = false; r.max = 0; }) }, "Discard edits")) : "", this.saveB);
+    this.foot$.replaceChildren(check("Keep the modified date", this.u.keepTime, (v) => { this.u.keepTime = v; this.remember(); }), n ? h("div", { class: "sum" }, h("span", {}, `${n} edited, not saved yet`), h("button", { class: "link", type: "button", onclick: () => this.edit(this.dirty(), (r) => { r.n = {}; r.nc = null; r.nm = null; r.clear = false; r.max = 0; }) }, "Discard edits")) : "", this.saveB);
   }
   async save() {
     document.activeElement?.blur?.();
@@ -400,13 +414,13 @@ export class Tags {
     let bad = 0, first = "";
     const fail = (r, e) => { r.err = e; bad++; first ||= `${r.stem}: ${e}`; };
     try {
-      const w = d.filter((r) => r.nc || r.clear || r.max || Object.keys(r.n).some((k) => k !== "stem") || r.copy);
+      const w = d.filter((r) => r.nc || r.nm || r.clear || r.max || Object.keys(r.n).some((k) => k !== "stem") || r.copy);
       for (let i = 0; i < w.length; i += 20) {
         this.saveB.textContent = `Saving ${Math.min(i + 20, w.length)} of ${w.length}`; this.saveB.disabled = true;
         const part = w.slice(i, i + 20);
-        const got = await api("tagsave", { batch, keepTime: this.u.keepTime, rows: part.map((r) => { const { stem, ...set } = r.n; return { id: r.id, set, cover: r.nc, coverMax: r.max, clear: r.clear }; }) });
+        const got = await api("tagsave", { batch, keepTime: this.u.keepTime, rows: part.map((r) => { const { stem, ...set } = r.n; return { id: r.id, set, cover: r.nc, moving: r.nm, coverMax: r.max, clear: r.clear }; }) });
         this.batch = batch;
-        for (const x of got.rows) { const r = byId.get(x.id); if (x.error) fail(r, x.error); else { const stem = r.n.stem; Object.assign(r, x, { n: {}, nc: null, clear: false, max: 0, err: null }); if (stem !== undefined && stem !== r.stem) r.n.stem = stem; } }
+        for (const x of got.rows) { const r = byId.get(x.id); if (x.error) fail(r, x.error); else { const stem = r.n.stem; Object.assign(r, x, { n: {}, nc: null, nm: null, clear: false, max: 0, err: null }); if (stem !== undefined && stem !== r.stem) r.n.stem = stem; } }
       }
       const ren = d.filter((r) => "stem" in r.n && !r.err);
       if (ren.length) {
@@ -424,7 +438,7 @@ export class Tags {
     if (!this.batch) return;
     const b = this.batch; this.batch = null;
     const got = await api("tagundo", { batch: b }), byId = new Map(this.rows.map((r) => [r.id, r]));
-    for (const x of got.rows) { const r = byId.get(x.id); if (r) Object.assign(r, x, { n: {}, nc: null, clear: false, max: 0, err: null }); }
+    for (const x of got.rows) { const r = byId.get(x.id); if (r) Object.assign(r, x, { n: {}, nc: null, nm: null, clear: false, max: 0, err: null }); }
     this.sideKey = null; this.hist = []; this.refresh();
     toast(got.bad ? `${got.bad} files couldn't be put back` : "The last save was undone", !!got.bad);
   }
@@ -451,8 +465,8 @@ export class Tags {
       set: () => (r) => { r.n[op.k] = op.v; },
       drop: () => (r) => { for (const k of op.ks) r.n[k] = ""; },
       shrink: () => (r) => { if (r.nc && r.nc !== "none") r.max = op.max; else if (r.cover && !r.nc && Math.max(r.cover.w, r.cover.h) > op.max) r.max = op.max; },
-      nocover: () => (r) => { r.nc = "none"; },
-      wipe: () => (r) => { r.n = "stem" in r.n ? { stem: r.n.stem } : {}; r.nc = null; r.clear = true; },
+      nocover: () => (r) => { r.nc = "none"; r.nm = r.moving ? "none" : null; },
+      wipe: () => (r) => { r.n = "stem" in r.n ? { stem: r.n.stem } : {}; r.nc = null; r.nm = null; r.clear = true; },
     };
     return F[op.op]();
   }

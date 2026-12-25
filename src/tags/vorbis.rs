@@ -7,6 +7,7 @@ use std::fs::File;
 #[derive(Clone, Debug, Default)]
 pub struct Picture { pub kind: u32, pub mime: String, pub desc: String, pub w: u32, pub h: u32, pub depth: u32, pub colors: u32, pub data: Vec<u8> }
 impl Picture {
+    pub fn moves(&self) -> bool { self.mime.starts_with("video/") }
     pub fn read(d: &[u8]) -> Option<Self> {
         let mut a = 0;
         let mut u = |n: usize| -> Option<&[u8]> { let x = d.get(a..a + n)?; a += n; Some(x) };
@@ -58,9 +59,21 @@ impl Tag {
         self.items.iter().filter(|i| i.0.eq_ignore_ascii_case("metadata_block_picture")).filter_map(|i| B64.decode(i.1.trim()).ok().and_then(|b| Picture::read(&b))).collect()
     }
     pub fn set_picture(&mut self, p: Option<Picture>) {
+        let kept: Vec<Picture> = self.pictures().into_iter().filter(Picture::moves).collect();
+        self.lay(p.into_iter().chain(kept).collect());
+    }
+    /// The moving cover comes after the ordinary one, because some players take whichever is first.
+    pub fn set_moving(&mut self, p: Option<Picture>) {
+        let mut l = self.pictures();
+        if p.is_none() && !l.iter().any(Picture::moves) { return }
+        l.retain(|x| !x.moves());
+        l.extend(p);
+        self.lay(l);
+    }
+    fn lay(&mut self, l: Vec<Picture>) {
         self.pics.clear();
         self.items.retain(|i| !i.0.eq_ignore_ascii_case("metadata_block_picture") && !i.0.eq_ignore_ascii_case("coverart") && !i.0.eq_ignore_ascii_case("coverartmime"));
-        if let Some(p) = p { if self.home == Home::Flac { self.pics.push(p) } else { self.items.push((s("metadata_block_picture"), B64.encode(p.write()))) } }
+        for p in l { if self.home == Home::Flac { self.pics.push(p) } else { self.items.push((s("metadata_block_picture"), B64.encode(p.write()))) } }
     }
 }
 

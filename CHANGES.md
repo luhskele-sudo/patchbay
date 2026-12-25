@@ -1,5 +1,12 @@
 # What's new in Patchbay
 
+## 3.5.0
+- **Player:** moving covers for your own songs. Right-click one or more songs, choose Add moving cover, then pick a GIF, an animated WebP, a video or a YouTube link. For videos you choose which part loops, up to 30 seconds.
+- **Player:** the cover moves in the big view and the small player, and pauses with the song. Songs whose cover is already a GIF move by themselves. "Moving covers" in the view's options turns it off.
+- **Tags:** the same for many songs at once, with Undo. Choosing or dropping a GIF as a cover works too.
+- **Moving covers** are kept inside the song file, up to about 10 MB each, and come along when you convert it in Patchbay. Other players keep showing the ordinary cover.
+- **Player:** a song that is playing while its tags or cover are saved no longer risks being skipped afterwards.
+
 ## 3.4.0
 - **Artists and Grab:** save songs louder. Pick up to 3, 6 or 9 dB under Loudness, below the format. Peaks are held back so the song doesn't crackle, and each saved song tells you how much louder it became. Songs that are already loud gain less.
 - **Loudness** is off unless you choose it. Turning it up means the song is compressed once more, even with Original sound.
