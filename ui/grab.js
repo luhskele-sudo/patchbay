@@ -5,7 +5,7 @@ import { lib, loadLibrary, music } from "./music.js";
 
 const KEEP = [["best", "Original sound"], ["mp3", "MP3"], ["m4a", "M4A"], ["flac", "FLAC"], ["wav", "WAV"], ["opus", "Opus"], ["mp4", "Video (MP4)"]];
 /** How much louder to save songs, in dB. Artist pages use it too. */
-export const LOUDER = [[0, "As it is"], [3, "A little louder (up to 3 dB)"], [6, "Louder (up to 6 dB)"], [9, "Much louder (+9 dB)"]];
+export const LOUDER = [[0, "As it is"], [3, "A little louder (up to 3 dB)"], [6, "Louder (up to 6 dB)"], [9, "Much louder (up to 9 dB)"]];
 export const louderNote = (o) => !!o.louder && h("p", { class: "dim small" }, `Turned up with the peaks held back so it doesn't crackle. ${o.format === "best" || o.format === "mp4" ? "The song has to be compressed once more, so it's no longer an exact copy of the original. " : ""}Songs that are already loud gain less, and can sound flatter.`);
 const isLink = (t) => /^https?:\/\/\S+$/i.test(t.trim());
 const views = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : `${n}`) + " plays";
