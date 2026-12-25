@@ -2,6 +2,7 @@
 import { KEY, S, api, attempt, btn, check, clock, emptyState, field, h, icon, iconBtn, jobs, modal, onJob, onNews, select, toast } from "./core.js";
 import { level, menu, move, still } from "./motion.js";
 import { lib, music, onMusic } from "./music.js";
+import { LOUDER, louderNote } from "./grab.js";
 import { quality } from "./film.js";
 import { bare, flat, hue } from "./trackers.js";
 
@@ -317,7 +318,7 @@ export class Artists {
 
   // ---------------------------------------------------------------- saving
   how() {
-    const g = S.pages.grab, o = g.o, set = (x) => { Object.assign(o, x); g.save(); if (g.found) g.panel(); draw(); }, box = h("div", { class: "tchk" }), draw = () => box.replaceChildren(...[field("Format", select(o.format === "mp4" ? "best" : o.format, [["best", "Original sound"], ["mp3", "MP3"], ["m4a", "M4A"], ["flac", "FLAC"], ["wav", "WAV"], ["opus", "Opus"]], (v) => set({ format: v }))), ["mp3", "m4a", "opus"].includes(o.format) && field("Quality", select(o.abitrate, [[320, "320 kbps"], [256, "256 kbps"], [192, "192 kbps"], [128, "128 kbps"]], (v) => set({ abitrate: +v }))), field("Videos up to", select(o.height, [[2160, "4K"], [1440, "1440p"], [1080, "1080p"], [720, "720p"], [480, "480p"]], (v) => set({ height: +v })))].filter(Boolean));
+    const g = S.pages.grab, o = g.o, set = (x) => { Object.assign(o, x); g.save(); if (g.found) g.panel(); draw(); }, box = h("div", { class: "tchk" }), draw = () => box.replaceChildren(...[field("Format", select(o.format === "mp4" ? "best" : o.format, [["best", "Original sound"], ["mp3", "MP3"], ["m4a", "M4A"], ["flac", "FLAC"], ["wav", "WAV"], ["opus", "Opus"]], (v) => set({ format: v }))), ["mp3", "m4a", "opus"].includes(o.format) && field("Quality", select(o.abitrate, [[320, "320 kbps"], [256, "256 kbps"], [192, "192 kbps"], [128, "128 kbps"]], (v) => set({ abitrate: +v }))), field("Loudness", select(o.louder, LOUDER, (v) => set({ louder: +v }))), louderNote(o), field("Videos up to", select(o.height, [[2160, "4K"], [1440, "1440p"], [1080, "1080p"], [720, "720p"], [480, "480p"]], (v) => set({ height: +v })))].filter(Boolean));
     draw(); modal("How songs are saved", box, h("p", { class: "dim small" }, "These are the same choices as on the Grab page. Songs go to your output folder and into the library, tagged with their album, number and cover."));
   }
   /** Saving is yt-dlp's work, so it has to be here first. */
@@ -333,14 +334,14 @@ export class Artists {
     const d = x.alid && await this.record(x.alid).catch(() => null), s = d && (d.songs.find((y) => y.v === x.v) || d.songs.find((y) => bare(y.t) === bare(x.t))); if (!s) return null;
     return { title: x.t, artist: s.by || x.by, album: d.t, albumartist: d.by, track: `${s.n}/${d.songs.length}`, date: d.y, advisory: s.ex ? "1" : "", art: d.pic };
   }
-  opts(fmt) { const o = S.pages.grab.o; return { format: fmt || (o.format === "mp4" ? "best" : o.format), abitrate: o.abitrate, height: o.height, proper: o.proper, trim: false, library: true, source: o.link, country: S.pages.tags?.u?.country || "US" }; }
+  opts(fmt) { const o = S.pages.grab.o; return { format: fmt || (o.format === "mp4" ? "best" : o.format), abitrate: o.abitrate, height: o.height, proper: o.proper, trim: false, library: true, louder: fmt === "mp4" ? 0 : o.louder, source: o.link, country: S.pages.tags?.u?.country || "US" }; }
   /** Releases in one file. Songs that are already here in the right format are copied in instead of fetched again. */
   async bundle(list, name, key) {
     if (busy(this.zips.get(key))) return;
     const options = this.opts(), items = [], many = list.length > 1, dirs = new Set();
     for (const { d, songs } of list) {
       let dir = ""; if (many) { const b = d.y ? `${d.t} (${d.y})` : d.t; for (let k = 1; !dir || dirs.has(flat(dir)); k++) dir = k > 1 ? `${b} ${k}` : b; dirs.add(flat(dir)); }
-      for (const x of songs) { const o = this.own(x); items.push({ dir, url: web(x.v), title: x.t, n: parseInt(x.n) || d.songs.indexOf(x) + 1, have: o && ["best", lib.songs.get(o)?.e].includes(options.format) ? o : "", tags: await this.tagsFor({ ...x, alid: d.id }) }); }
+      for (const x of songs) { const o = this.own(x); items.push({ dir, url: web(x.v), title: x.t, n: parseInt(x.n) || d.songs.indexOf(x) + 1, have: o && !options.louder && ["best", lib.songs.get(o)?.e].includes(options.format) ? o : "", tags: await this.tagsFor({ ...x, alid: d.id }) }); }
     }
     if (!items.length) throw new Error("None of these songs can be saved");
     if (items.some((x) => !x.have) && !(await this.ready())) return;

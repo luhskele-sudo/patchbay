@@ -389,11 +389,22 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
     let to = if fmt == "best" { if same.is_empty() { "m4a" } else { same } } else { fmt };
     if !media::AUDIO_OUT.contains(&to) { say!("Patchbay can't save as {to}") }
     let made = tmp.join(format!("done.{}", media::file_ext(to))).to_string_lossy().into_owned();
-    if to == same && !(to == "m4a" && codec == "alac") {
-        j.ff(&["-i", &src, "-map", "0:a:0", "-vn", "-map_metadata", "-1", "-c", "copy", &made].map(s), i.duration, 0.88, 0.94)?;
-    } else {
-        let cmds = media::convert_cmds(&i, to, &json!({"abitrate": if on(o, "abitrate") { at(o, "abitrate").clone() } else { json!(320) }, "strip": true}), &made, None, false)?;
-        for c in &cmds { j.ff(c, i.duration, 0.88, 0.94)?; }
+    let save = |louder: f64| -> Res<Option<f64>> {
+        if louder == 0.0 && to == same && !(to == "m4a" && codec == "alac") {
+            j.ff(&["-i", &src, "-map", "0:a:0", "-vn", "-map_metadata", "-1", "-c", "copy", &made].map(s), i.duration, 0.88, 0.94)?;
+            return Ok(None)
+        }
+        let cmds = media::convert_cmds(&i, to, &json!({"abitrate": if on(o, "abitrate") && fmt != "best" { at(o, "abitrate").clone() } else { json!(320) }, "strip": true, "louder": louder}), &made, None, false)?;
+        let mut got = None;
+        for c in &cmds { got = media::gained(&j.ff(c, i.duration, 0.88, 0.94)?) }
+        Ok(got)
+    };
+    let louder = num_in(o, "louder", 0.0, 0.0, 12.0);
+    let got = save(louder)?;
+    if louder > 0.0 {
+        let d = got.unwrap_or(0.0);
+        if d < 0.5 { save(0.0)?; }                          // nothing gained, so the song stays as it came
+        j.note(format!("{}{}", j.noted().map_or(s(""), |n| n + ". "), if d < 0.5 { s("Already as loud as it can go, so its volume wasn't changed") } else { format!("{d:.1} dB louder") }));
     }
     // names, numbers and a cover
     j.busy("Tagging");

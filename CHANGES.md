@@ -1,5 +1,9 @@
 # What's new in Patchbay
 
+## 3.4.0
+- **Artists and Grab:** save songs louder. Pick up to 3, 6 or 9 dB under Loudness, below the format. Peaks are held back so the song doesn't crackle, and each saved song tells you how much louder it became. Songs that are already loud gain less.
+- **Loudness** is off unless you choose it. Turning it up means the song is compressed once more, even with Original sound.
+
 ## 3.3.1
 - **Player:** an artist's Music videos page now shows everything YouTube Music lists for them, not only the first ten, and each video shows its length.
 

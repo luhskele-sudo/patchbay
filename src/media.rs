@@ -315,6 +315,13 @@ pub fn fit_height(i: &Info, height: i64) -> (i64, i64) {
     (even(i.w as f64 * k), even(i.h as f64 * k))
 }
 fn norm_filter(measured: f64) -> String { format!("volume={:.2}dB,alimiter=limit=0.89:level=false", (-14.0 - measured).max(-40.0).min(30.0)) }
+/// Turn a song up by `gain` dB, holding its peaks just under full scale. The loudness is measured on both sides, for `gained` to read.
+fn louder_filter(gain: f64) -> String { format!("ebur128@was=framelog=quiet,volume={gain:.2}dB,alimiter=limit=0.94:attack=5:release=80:level=false,ebur128@now=framelog=quiet") }
+/// How many dB louder a song really became, which is less than asked when its peaks were already high.
+pub fn gained(said: &str) -> Option<f64> {
+    let l: Vec<f64> = re!(r"I:\s*(-?[\d.]+) LUFS").captures_iter(said).filter_map(|m| m[1].parse().ok()).collect();
+    if let [was, now] = l[..] { (was > -70.0).then_some(now - was) } else { None }
+}
 pub fn file_ext(fmt: &str) -> &str { if fmt == "alac" { "m4a" } else { fmt } }
 
 // ---------------------------------------------------------------- plain conversion
@@ -332,9 +339,10 @@ pub fn convert_cmds(info: &Info, fmt: &str, o: &Value, out: &str, measured: Opti
             None => push(&mut maps, &["-vn"]),
         }
         // A lossy source going to the same codec is copied, not squeezed twice.
-        let same = copy_a(fmt, info.ac()) && !LOSSLESS.contains(&fmt) && !on(o, "normalize") && !has_rate && channels(o).is_none() && (info.kind == "video" || on(o, "copy_ok"));
+        let gain = num_in(o, "louder", 0.0, 0.0, 12.0);
+        let same = copy_a(fmt, info.ac()) && !LOSSLESS.contains(&fmt) && !on(o, "normalize") && gain == 0.0 && !has_rate && channels(o).is_none() && (info.kind == "video" || on(o, "copy_ok"));
         let mut enc = if same { args!["-c:a", "copy"] } else { aenc(fmt, o, info) };
-        let af = measured.map_or(vec![], |m| args!["-af", norm_filter(m)]);
+        let af = if gain > 0.0 { args!["-af", louder_filter(gain)] } else { measured.map_or(vec![], |m| args!["-af", norm_filter(m)]) };
         if !af.is_empty() && !enc.iter().any(|x| x == "-ar") && fmt != "opus" { enc.extend(args!["-ar", if LOSSLESS.contains(&fmt) { info.rate } else { info.rate.min(48000) }]) }
         return Ok(vec![all(vec![src, maps, af, enc, meta, args![out]])]);
     }

@@ -4,12 +4,15 @@ import { move, opened } from "./motion.js";
 import { lib, loadLibrary, music } from "./music.js";
 
 const KEEP = [["best", "Original sound"], ["mp3", "MP3"], ["m4a", "M4A"], ["flac", "FLAC"], ["wav", "WAV"], ["opus", "Opus"], ["mp4", "Video (MP4)"]];
+/** How much louder to save songs, in dB. Artist pages use it too. */
+export const LOUDER = [[0, "As it is"], [3, "A little louder (up to 3 dB)"], [6, "Louder (+6 dB)"], [9, "Much louder (+9 dB)"]];
+export const louderNote = (o) => !!o.louder && h("p", { class: "dim small" }, `Turned up with the peaks held back so it doesn't crackle. ${o.format === "best" || o.format === "mp4" ? "The song has to be compressed once more, so it's no longer an exact copy of the original. " : ""}Songs that are already loud gain less, and can sound flatter.`);
 const isLink = (t) => /^https?:\/\/\S+$/i.test(t.trim());
 const views = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : `${n}`) + " plays";
 
 export class Grab {
   constructor() {
-    this.o = { format: "best", abitrate: 320, height: 1080, proper: true, trim: false, library: true, link: true, ...S.settings.ui?.grab };
+    this.o = { format: "best", abitrate: 320, height: 1080, proper: true, trim: false, library: true, link: true, louder: 0, ...S.settings.ui?.grab };
     this.found = null; this.sel = new Set(); this.jobs = new Map(); this.tool = null;
     this.q = h("input", { type: "text", placeholder: "Song and artist, or paste a link", "aria-label": "Song and artist, or a link", spellcheck: false, oninput: () => this.kindOf(), onkeydown: (e) => { if (e.key === "Enter") this.look(); }, onpaste: () => setTimeout(() => { if (isLink(this.q.value)) this.look(); }) });
     this.goB = btn("Find", "search", () => this.look(), "main");
@@ -118,8 +121,8 @@ export class Grab {
   }
   panel() {
     const o = this.o, set = (x) => { Object.assign(o, x); this.save(); this.panel(); this.foot(); }, v = o.format === "mp4";
-    const note = { best: "Exactly what the site streams, with nothing re-encoded. The best sounding choice.", flac: "A bigger file with the same sound. Streaming sites send compressed audio, and FLAC can't add back what was lost.", wav: "A bigger file with the same sound. Streaming sites send compressed audio, and WAV can't add back what was lost." }[o.format];
-    this.pan.replaceChildren(panel("Save as", true, field("Format", select(o.format, KEEP, (x) => set({ format: x }))), ["mp3", "m4a", "opus"].includes(o.format) && field("Quality", select(o.abitrate, [[320, "320 kbps"], [256, "256 kbps"], [192, "192 kbps"], [128, "128 kbps"]], (x) => set({ abitrate: +x }))), v && field("Up to", select(o.height, [[4320, "Best there is"], [2160, "4K"], [1440, "1440p"], [1080, "1080p"], [720, "720p"], [480, "480p"]], (x) => set({ height: +x }))), note && h("p", { class: "dim small" }, note)),
+    const note = { best: !o.louder && "Exactly what the site streams, with nothing re-encoded. The best sounding choice.", flac: "A bigger file with the same sound. Streaming sites send compressed audio, and FLAC can't add back what was lost.", wav: "A bigger file with the same sound. Streaming sites send compressed audio, and WAV can't add back what was lost." }[o.format];
+    this.pan.replaceChildren(panel("Save as", true, field("Format", select(o.format, KEEP, (x) => set({ format: x }))), ["mp3", "m4a", "opus"].includes(o.format) && field("Quality", select(o.abitrate, [[320, "320 kbps"], [256, "256 kbps"], [192, "192 kbps"], [128, "128 kbps"]], (x) => set({ abitrate: +x }))), v && field("Up to", select(o.height, [[4320, "Best there is"], [2160, "4K"], [1440, "1440p"], [1080, "1080p"], [720, "720p"], [480, "480p"]], (x) => set({ height: +x }))), note && h("p", { class: "dim small" }, note), !v && field("Loudness", select(o.louder, LOUDER, (x) => set({ louder: +x }))), !v && louderNote(o)),
       ...(v ? [] : [panel("On arrival", true, check("Match with Apple", o.proper, (x) => set({ proper: x }), "Proper title, album, year and a sharp square cover when the song is recognised"), check("Cut parts that aren't music", o.trim, (x) => set({ trim: x }), "Intros and talking that SponsorBlock users have marked, on YouTube"), check("Keep the link in the comment", o.link, (x) => set({ link: x })), check("Add to the Player's library", o.library, (x) => set({ library: x })))]));
   }
   foot() {
@@ -130,7 +133,7 @@ export class Grab {
   async grab(only) {
     const l = only || [...this.sel]; if (!l.length) return;
     const busy = l.filter((x) => !["waiting", "running"].includes(x.job?.state)), o = this.o;
-    const { jobs: made } = await api("grab", { items: busy.map((x) => ({ url: x.url, title: x.title })), options: { format: o.format, abitrate: o.abitrate, height: o.height, proper: o.proper, trim: o.trim, library: o.library, source: o.link, country: S.pages.tags?.u?.country || "US" } });
+    const { jobs: made } = await api("grab", { items: busy.map((x) => ({ url: x.url, title: x.title })), options: { format: o.format, abitrate: o.abitrate, height: o.height, proper: o.proper, trim: o.trim, library: o.library, louder: o.format === "mp4" ? 0 : o.louder, source: o.link, country: S.pages.tags?.u?.country || "US" } });
     made.forEach((j, i) => { const x = busy[i], id = j.id ?? j; this.jobs.set(id, x); x.job = jobs.get(id) || (j.id ? j : { id, state: "waiting", progress: 0 }); this.sel.delete(x); x.el?.classList.remove("sel"); if (x.el) x.el.lastChild.checked = false; this.mark(x); });
     this.foot();
   }
