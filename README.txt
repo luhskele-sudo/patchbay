@@ -1,4 +1,4 @@
-PATCHBAY 3.6.0, SOURCE
+PATCHBAY 3.7.0, SOURCE
 
 Not needed to use Patchbay. This is what Patchbay.exe is built from.
 

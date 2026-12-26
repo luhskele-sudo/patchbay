@@ -249,6 +249,15 @@ fn api(name: &str, b: &Value) -> Res<Value> {
             *j.refer.lock().unwrap() = Some(s(text(b, "id")));
             json!({"job": q.add(j)})
         }
+        "songcover" => {                              // the song's own cover, as a picture like any other
+            let i = one()?.get();
+            let out = tmp("cover", ".png");
+            match tags::open(&i.path).ok().and_then(|t| tags::picture(&t)) {
+                Some((d, m)) => { let out = out.with_extension(match m.as_str() { "image/png" => "png", "image/webp" => "webp", "image/gif" => "gif", _ => "jpg" }); fs::write(&out, d)?; register(&out.to_string_lossy(), true)? }
+                None => { let Some(c) = i.cover else { say!("This song has no cover") }; let out = out.to_string_lossy(); jobs::run_ff(&["-i", &i.path, "-map", &format!("0:{c}"), "-frames:v", "1", "-update", "1", &out], 0.0, &|_| {}, None)?; register(&out, true)? }
+            }
+        }
+        "songvideo" => json!({"job": q.add(jobs::song_video(&one()?, &get(text(b, "pic"))?, at(b, "params"))?)}),
         "join" => json!({"job": q.add(jobs::join(ids(b)?, at(b, "params"))?)}),
         "matchplan" => {                               // what 'Match original' would do, for the list
             let f = one()?; let i = f.get();
@@ -304,7 +313,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
 
 // ---------------------------------------------------------------- the interface itself, built in
 macro_rules! ui { ($($n:literal),* $(,)?) => { &[$(($n, include_bytes!(concat!("../ui/", $n)))),*] } }
-static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "px.js", "pxdoc.js", "pxpaint.js", "pxpixels.js", "pxpsd.js", "pxtools.js", "quality.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "moving.js", "drums.js", "film.js", "lyriccard.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
+static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "px.js", "pxdoc.js", "pxpaint.js", "pxpixels.js", "pxpsd.js", "pxtools.js", "quality.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "moving.js", "songvideo.js", "drums.js", "film.js", "lyriccard.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
 
 fn mime(p: &str) -> &'static str {
     match ext_of(p).as_str() { "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8", "txt" => "text/plain; charset=utf-8", "js" => "text/javascript; charset=utf-8", "woff2" => "font/woff2", "svg" => "image/svg+xml", "png" => "image/png", "jpg" => "image/jpeg", "ico" => "image/x-icon", "gif" => "image/gif", "webp" => "image/webp", "apng" => "image/apng",

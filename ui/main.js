@@ -8,6 +8,7 @@ import { Grab } from "./grab.js";
 import { PlayerPage } from "./listen.js";
 import { Convert, Join } from "./convert.js";
 import { Editor } from "./editor.js";
+import { SongVideo } from "./songvideo.js";
 import { Pixels } from "./px.js";
 import { Duo, Studio } from "./studio.js";
 import { Tags } from "./tags.js";
@@ -15,15 +16,16 @@ import { Spectrum, strictBox } from "./spectrum.js";
 import { Details } from "./details.js";
 import { lookNow, openUpdate, startUpdates } from "./update.js";
 
-// two pages have a second side to them: Audio has the Studio, and Video can put clips together
+// two pages have more than one side: Audio has the Studio, and Video can put clips together and turn songs into videos
 function soundPage() {
   const quick = new Editor("audio", { label: "Studio", icon: "layers", title: "Several tracks, more cuts, effects and beats", run: async (f, slice) => { duo.swap(studio); if (f) await studio.accept([f]); if (slice && studio.built) studio.setTool("slice"); } }), studio = new Studio(() => duo.swap(quick));
   const duo = new Duo("audio", quick, studio, (files, now) => (now === studio || files.filter((f) => f.acodec).length > 1 ? studio : quick));
   return duo;
 }
 function videoPage() {
-  const one = new Editor("video", { label: "Join clips", icon: "layers", title: "Put several videos together into one file", run: (f) => { duo.swap(join); if (f) return join.accept([f]); } }), join = new Join(() => duo.swap(one));
-  const duo = new Duo("video", one, join, (files, now) => (now === join || files.filter((f) => f.kind === "video").length > 1 ? join : one));
+  const one = new Editor("video", { label: "Join clips", icon: "layers", title: "Put several videos together into one file", run: (f) => { duo.swap(join); if (f) return join.accept([f]); } },
+    { label: "Song to video", icon: "music", title: "Put a picture or a video behind a song and save it as a video", run: (f) => { duo.swap(song); if (f) return song.accept([f]); } }), join = new Join(() => duo.swap(one)), song = new SongVideo(() => duo.swap(one));
+  const duo = new Duo("video", one, join, (files, now) => (now === song || (now !== join && files.some((f) => f.kind === "audio")) ? song : now === join || files.filter((f) => f.kind === "video").length > 1 ? join : one), song);
   return duo;
 }
 
@@ -115,7 +117,7 @@ addEventListener("keydown", (e) => {
 for (const k of ["keydown", "keyup"]) addEventListener(k, (e) => { if (e.key === "Alt") e.preventDefault(); });
 const veil = document.querySelector(".dropveil");
 let deep = 0;
-const DROP = { convert: "Drop to add to the list", audio: "Drop to edit the sound", video: "Drop to edit the video", gif: "Drop to make a GIF", image: "Drop to edit the picture", tags: "Drop songs, or a picture for the cover", spectrum: "Drop one file, or two to compare", details: "Drop to read the details", player: "Drop to play", grab: "Drop a link" };
+const DROP = { convert: "Drop to add to the list", audio: "Drop to edit the sound", video: "Drop a video to edit it, or a song to make it one", gif: "Drop to make a GIF", image: "Drop to edit the picture", tags: "Drop songs, or a picture for the cover", spectrum: "Drop one file, or two to compare", details: "Drop to read the details", player: "Drop to play", grab: "Drop a link" };
 const veiled = (on) => {
   veil.firstChild.textContent = document.querySelector("dialog[open].wide2") ? "Drop a picture to use it as the cover" : document.querySelector("dialog[open].lcard") ? "Drop a picture to use it as the background" : document.querySelector("dialog[open].mvd") ? "Drop a GIF or a video for the moving cover" : (S.pages[S.tab]?.now?.drop || S.pages[S.tab]?.drop || DROP[S.tab]);
   veil.classList.toggle("on", on); document.body.classList.toggle("dragging", on);

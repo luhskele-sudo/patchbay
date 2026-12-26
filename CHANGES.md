@@ -1,5 +1,10 @@
 # What's new in Patchbay
 
+## 3.7.0
+- **Video:** turn a song into a video. Press Song to video, or drop a song on the page, and choose what is shown while it plays: a picture, a GIF or a video. A song with a cover starts with that.
+- **Video:** the result can be an MP4, MOV, MKV, WebM, AVI or WMV, up to 2160p, in the picture's own shape or wide, tall, square, 4:5 or 4:3. What is left over around the picture is a blurred copy of it, a colour of your choice, or cropped away.
+- **Video:** a video that is shorter than the song starts again or holds its last frame, or the song can end with it. Trim the song on the timeline and fade sound and picture together. The preview shows it all before you export.
+
 ## 3.6.0
 - **Studio:** a slice tool. Press Slice or C, then draw a line down over a clip to cut it exactly there. One line can cut several tracks, and a label shows the time. S still cuts at the playhead.
 - **Studio:** drag a clip below the last track and it gets a track of its own. Straight down keeps its place in time, and lines show where its ends fall against the other tracks.

@@ -18,7 +18,7 @@ const EQ_PRESETS = {
   "Clearer voice": [-9, -7, -3, -1, 0, 2, 4, 4, 1.5, 0], Warm: [1, 2, 3, 2.5, 1, 0, -1, -2, -2.5, -3], "Loud and bright": [5, 4, 1.5, -1, -2, -1, 1.5, 3.5, 4.5, 5],
   "Old radio": [-15, -15, -9, -1, 4, 6, 4, -4, -14, -15], Podcast: [-12, -5, 1, 1.5, -1.5, 0, 2.5, 3, 1, -1], "Bass cut": [-15, -12, -7, -3, 0, 0, 0, 0, 0, 0],
 };
-const base = () => ({
+export const base = () => ({
   start: 0, end: 0, mode: "keep", fadeIn: 0, fadeOut: 0, curve: "smooth", speed: 1, vinyl: false, pitch: 0, eq: Array(10).fill(0), gain: 0,
   normalize: false, reverb: 0, mono: false, denoise: false, reverse: false, rotate: 0, flipH: false, flipV: false, crop: null, bright: 1, contrast: 1, sat: 1,
   captions: [], width: 0, height: 0, fps: 0, mute: false,
@@ -32,8 +32,8 @@ const OUT = { // export choices, kept while the window is open
 const LOSSY = ["mp3", "m4a", "opus", "ogg", "aac", "wma"];
 
 export class Editor {
-  constructor(kind, more) {
-    this.kind = kind; this.more = more; this.o = OUT[kind];
+  constructor(kind, ...more) {
+    this.kind = kind; [this.more] = this.mores = more; this.o = OUT[kind];
     this.el = h("section", { class: "page", "data-tab": kind, "aria-label": COPY[kind].name });
     this.empty();
     const loop = () => { if (S.tab === kind && this.f) this.tick(); requestAnimationFrame(loop); };
@@ -45,8 +45,9 @@ export class Editor {
     opened(this.el, false);
     this.el.replaceChildren(h("div", { class: "body", style: { "grid-row": "1/3", "padding-top": "20px" } },
       emptyState({ title: c.title, text: c.text, tone: this.kind, left: c.left, right: c.right,
-        buttons: [btn(this.kind === "gif" ? "Choose a video or pictures" : this.kind === "image" ? "Choose a picture" : "Choose a file", "folder-open", choose, "main"), this.more && btn(this.more.label, this.more.icon, attempt(() => this.more.run()), "", { title: this.more.title })] })));
+        buttons: [btn(this.kind === "gif" ? "Choose a video or pictures" : this.kind === "image" ? "Choose a picture" : "Choose a file", "folder-open", choose, "main"), this.mores.map((m) => btn(m.label, m.icon, attempt(() => m.run()), "", { title: m.title }))].flat() })));
   }
+  fresh() { return base(); }
   async choose() { await this.accept(await pick(COPY[this.kind].kinds, "Choose a file")); }
   async accept(files) {
     const ok = files.filter((f) => COPY[this.kind].kinds.includes(f.kind));
@@ -82,7 +83,7 @@ export class Editor {
     if (this.kind === "audio" && f.kind === "video" && !f.acodec) return toast(`${f.name} has no sound`, true);
     this.close();
     const my = (this.token = {});
-    this.f = f; this.p = base(); this.p.end = f.duration || 0;
+    this.f = f; this.p = this.fresh(); this.p.end = f.duration || 0;
     if (this.kind === "gif") this.p.end = Math.min(f.duration, f.duration <= 8 ? f.duration : 4);
     this.p.tags = null; this.cover = null; this.o.lossless = false;
     if (this.kind === "gif") this.o.width = Math.min(f.w, 480);
@@ -122,10 +123,7 @@ export class Editor {
     const { kind, f } = this, still = kind === "image", pic = kind !== "audio";
     const getP = () => this.p, setP = (x) => this.set(x), commit = () => this.commit();
     this.syncs = [];
-    this.undoB = iconBtn("Undo (Ctrl+Z)", "undo-2", () => this.step(-1)); this.redoB = iconBtn("Redo (Ctrl+Y)", "redo-2", () => this.step(1));
-    const head = h("div", { class: "head" }, this.face = h("div", { class: "th" }), h("div", { class: "t" }, h("h1", { title: f.name }, f.name), h("div", { class: "dim small" }, describe(f))),
-      this.undoB, this.redoB, this.more && btn(this.more.label, this.more.icon, attempt(() => { this.player?.pause(); return this.more.run(this.f); }), "", { title: this.more.title }), btn("Open another", "folder-open", attempt(() => this.choose())), btn("Clear", "x", () => this.clear(), "ghost", { title: "Close this file and go back to the start" }));
-    this.lookUp();
+    const head = this.header(btn("Open another", "folder-open", attempt(() => this.choose())));
     this.view = h("div", { class: pic ? "stage" + (still ? " checker" : "") : "tl big", style: {} });
     const inner = h("div", { style: { position: "absolute", inset: 0 } });
     this.view.append(inner);
@@ -149,6 +147,14 @@ export class Editor {
     this.el.replaceChildren(head, body, h("aside", { class: "side glass" }, this.panels, this.foot));
     this.drawFoot();
   }
+  header(open) {
+    const { f } = this;
+    this.undoB = iconBtn("Undo (Ctrl+Z)", "undo-2", () => this.step(-1)); this.redoB = iconBtn("Redo (Ctrl+Y)", "redo-2", () => this.step(1));
+    const head = h("div", { class: "head" }, this.face = h("div", { class: "th" }), h("div", { class: "t" }, h("h1", { title: f.name }, f.name), h("div", { class: "dim small" }, describe(f))),
+      this.undoB, this.redoB, this.mores.map((m) => btn(m.label, m.icon, attempt(() => { this.player?.pause(); return m.run(this.f); }), "nm", { title: m.title || m.label })), open, btn("Clear", "x", () => this.clear(), "ghost", { title: "Close this file and go back to the start" }));
+    this.lookUp();
+    return head;
+  }
   // the small picture in the header, which also lights the window
   lookUp() {
     const { f } = this, id = this.cover === "none" ? null : this.cover || (f.kind !== "audio" || f.cover ? f.id : null), src = id && url(`/thumb/${id}`);
@@ -161,10 +167,10 @@ export class Editor {
     this.playB = h("button", { class: "playb", type: "button", title: "Play or pause (Space)", onclick: () => P.toggle() }, icon("play"));
     this.clk = h("div", { class: "clock" });
     const loop = iconBtn("Repeat the selection", "repeat", () => { P.loop = !P.loop; loop.setAttribute("aria-pressed", P.loop); }, "ghost", { "aria-pressed": "true" });
-    const mode = this.kind === "gif" ? null : segmented(this.p.mode, [["keep", "Keep selection"], ["cut", "Cut it out"]], (v) => { this.set({ mode: v }); this.commit(); }, "What happens to the selection");
+    const mode = this.kind === "gif" || this.plain ? null : segmented(this.p.mode, [["keep", "Keep selection"], ["cut", "Cut it out"]], (v) => { this.set({ mode: v }); this.commit(); }, "What happens to the selection");
     if (mode) { mode.style.minWidth = "226px"; this.syncs.push(() => mode.set(this.p.mode)); }
     return h("div", { class: "trans" }, iconBtn("Back to the start", "skip-back", () => P.seek(P.range[0])), this.playB, loop, this.clk, h("div", { class: "sp" }),
-      this.kind === "video" && iconBtn("Save this frame as a picture", "camera", attempt(() => this.frame())), mode,
+      this.kind === "video" && !this.plain && iconBtn("Save this frame as a picture", "camera", attempt(() => this.frame())), mode,
       this.kind === "audio" && btn("Slice", "slice", attempt(() => { P.pause(); return this.more.run(this.f, true); }), "cutb", { title: "Opens this in the Studio with the slice tool, where you can cut it into clips and move them around" }),
       this.followB = iconBtn("Follow the playhead. Turns itself off when you zoom or move the view while playing", "locate", () => this.tl.follow(), "ghost fol", { "aria-pressed": "true" }),
       iconBtn("Zoom out", "zoom-out", () => this.tl.zoom(1.6)), iconBtn("Zoom in (or scroll where you want to zoom)", "zoom-in", () => this.tl.zoom(.6)));

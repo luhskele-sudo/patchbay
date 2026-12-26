@@ -304,6 +304,24 @@ pub fn export_video(f: &File, p: &Value) -> Res<Job> {
         soft_fallback(j, &|soft| Ok(media::video_cmd(&i, &p, &fm, out, measured, soft)?.0), dur, lo)
     }))
 }
+/// A song with a picture or a video behind it.
+pub fn song_video(song: &File, pic: &File, p: &Value) -> Res<Job> {
+    let fmt = s(text(p, "format"));
+    if !media::VIDEO_OUT.contains(&fmt.as_str()) || fmt == "gif" { say!("Unknown video format") }
+    let (i, v) = (song.get(), pic.get());
+    if !i.sound() { say!("{} has no sound", i.name) }
+    if v.kind == "audio" { say!("Choose a picture or a video to go with the song") }
+    let mut p = p.clone();
+    // a still arrives drawn exactly as the preview shows it
+    if v.kind == "image" { p["still"] = json!(media::save_png(text(&p, "still"))?) }
+    let (src, fm) = (song.clone(), fmt.clone());
+    Ok(Job::new(song, "video", &fmt, "", false, move |j, out| {
+        let i = src.get();
+        let (_, dur, copied) = media::song_video_cmd(&i, &v, &p, &fm, out, false)?;
+        if copied { j.note("The sound was copied untouched") }
+        soft_fallback(j, &|soft| Ok(media::song_video_cmd(&i, &v, &p, &fm, out, soft)?.0), dur, 0.0)
+    }))
+}
 pub fn export_gif(f: &File, p: &Value) -> Res<Job> {
     let fmt = if at(p, "format").is_null() { s("gif") } else { s(text(p, "format")) };
     if !["gif", "webp", "apng", "mp4"].contains(&fmt.as_str()) { say!("Unknown format") }

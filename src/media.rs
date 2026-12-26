@@ -566,8 +566,8 @@ pub fn sat_matrix(s: f64) -> [f64; 9] {
 }
 pub fn data_url(d: &str) -> Option<Vec<u8>> { use base64::Engine; base64::engine::general_purpose::STANDARD.decode(d.split_once(',')?.1).ok() }
 /// Store a data: URL drawn by the editor.
-fn save_png(d: &str) -> Res<String> {
-    let Some(b) = data_url(d).filter(|_| d.starts_with("data:image/png;base64,")) else { say!("A caption couldn't be read") };
+pub fn save_png(d: &str) -> Res<String> {
+    let Some(b) = data_url(d).filter(|_| d.starts_with("data:image/png;base64,")) else { say!("A picture couldn't be read") };
     let f = tmp("cap", ".png");
     fs::write(&f, b)?;
     Ok(f.to_string_lossy().into_owned())
@@ -622,6 +622,68 @@ pub fn video_cmd(info: &Info, p: &Value, fmt: &str, out: &str, measured: Option<
         if fmt != "webm" && !aud.iter().any(|x| x == "-ar") { push(&mut aud, &["-ar", "48000"]) }
     }
     Ok(([e.args(), maps, venc(fmt, p, info, soft), aud, args!["-map_metadata", "0", out]].concat(), e.dur))
+}
+
+/// A song with a still or a video behind it. The last value says whether the sound could be kept as it is.
+pub fn song_video_cmd(song: &Info, pic: &Info, p: &Value, fmt: &str, out: &str, soft: bool) -> Res<(Args, f64, bool)> {
+    let mut e = Edit::new(song, p, None)?;
+    // every ordinary player knows these pairs; MP3 inside an MP4 is the one that trips some up
+    let same = matches!((fmt, song.ac()), ("mp4" | "mov" | "mkv", "aac") | ("webm" | "mkv", "opus" | "vorbis") | ("mkv", "mp3" | "flac"));
+    let copy = same && clean_edit(p) && e.start < 0.005 && e.end > song.duration - 0.005;
+    let sound = if copy { e.inputs = args!["-i", song.path]; s("0:a:0") } else { e.audio("[aout]")? };
+    let side = |k: &str| int_or(p, k, 1080).clamp(16, 4096) / 2 * 2;
+    let (w, h) = (side("w"), side("h"));
+    let n = e.n;
+    // AVI and WMV can't say how their colours are meant, and players then expect the older kind
+    let old = fmt == "avi" || fmt == "wmv";
+    let label = if old { "smpte170m" } else { "bt709" };
+    let to_yuv = |f: &mut Args| f.extend(args![format!("scale=out_color_matrix={label}:out_range=tv"), "format=yuv420p", format!("setparams=range=tv:colorspace={label}")]);
+    let mut f: Args = vec![];
+    let mut from_v = format!("[{n}:v:0]");
+    if pic.kind == "image" {
+        // drawn once and then repeated, which is far quicker than reading it for every frame
+        e.inputs.extend(args!["-framerate", 30, "-i", text(p, "still")]);
+        to_yuv(&mut f);
+        f.extend(args!["loop=loop=-1:size=1:start=0", "setpts=N/(30*TB)"]);
+    } else {
+        let looped = text(p, "after") != "hold";
+        if looped { e.inputs.extend(args!["-stream_loop", -1]) }
+        let at = num_in(p, "from", 0.0, 0.0, (pic.duration - 0.05).max(0.0));
+        if at > 0.0 { e.inputs.extend(args!["-ss", format!("{at:.4}")]) }
+        e.inputs.extend(args!["-an", "-i", pic.path]);
+        let fps = if pic.fps < 20.0 { 30.0 } else { pic.fps.min(60.0) };
+        let c = Some(text(p, "color")).filter(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())).map_or(s("0x000000"), |c| format!("0x{}", &c[1..]));
+        f.extend(args!["setpts=PTS-STARTPTS", format!("fps={}", g(fps))]);
+        if !looped { push(&mut f, &["tpad=stop_mode=clone:stop=-1"]) }
+        if is_rgb(pic) {                                       // GIFs can be see-through
+            e.graph.push(format!("{from_v}{},format=rgba[g];color=c={c}:s={}x{}:r={}[u];[u][g]overlay=format=gbrp[k]", f.join(","), pic.w, pic.h, g(fps)));
+            (from_v, f) = (s("[k]"), vec![]);
+            to_yuv(&mut f);
+        } else { f.extend(color_prep(pic)) }
+        if pic.sar { f.extend(args![format!("scale={}:{}", pic.w, pic.h), "setsar=1"]) }
+        match text(p, "fit") {
+            "fill" => f.extend(args![format!("scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos"), format!("crop={w}:{h}")]),
+            "color" => f.extend(args![format!("scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"), format!("pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={c}")]),
+            "blur" => {
+                let (bw, bh, sigma) = ((w + 7) / 8, (h + 7) / 8, w.min(h) as f64 / 200.0);
+                let m = (sigma * 3.0).ceil() as i64;
+                let (mw, mh) = (bw + m * 2, bh + m * 2);
+                e.graph.push(format!("{from_v}{},split[p0][p1];[p0]scale={mw}:{mh}:force_original_aspect_ratio=increase,crop={mw}:{mh},gblur=sigma={sigma:.3},crop={bw}:{bh},scale={w}:{h},format=yuv420p,lutyuv=y='16+(val-16)*0.75':u='128+(val-128)*0.75':v='128+(val-128)*0.75'[p2];[p1]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[p3]", if f.is_empty() { s("null") } else { f.join(",") }));
+                (from_v, f) = (s("[p2][p3]"), args!["overlay=(W-w)/2:(H-h)/2"]);
+            }
+            _ => f.push(format!("scale={w}:{h}:flags=lanczos")),
+        }
+        push(&mut f, &["setsar=1", "format=yuv420p"]);
+        if old && !is_rgb(pic) && matrix(pic) != label { f.push(format!("scale=in_color_matrix={}:out_color_matrix={label}", matrix(pic))); f.push(format!("setparams=colorspace={label}")) }
+    }
+    e.n += 1;
+    if e.fin > 0.0 { f.push(format!("fade=t=in:st=0:d={:.4}", e.fin)) }
+    if e.fout > 0.0 { f.push(format!("fade=t=out:st={:.4}:d={:.4}", e.dur - e.fout, e.fout)) }
+    e.graph.push(format!("{from_v}{}[vout]", f.join(",")));
+    let mut aud = if copy { args!["-c:a", "copy"] } else { vaudio(fmt, &with(p, &[("abitrate", json!(if fmt == "wmv" || fmt == "webm" { 256 } else { 320 }))]), &Info { channels: 2, ..song.clone() }) };
+    if !copy && fmt != "webm" && song.rate < 44100 { push(&mut aud, &["-ar", "48000"]) }
+    let dur = e.dur;
+    Ok(([e.args(), args!["-map", "[vout]", "-map", sound], venc(fmt, p, pic, soft), aud, meta_args(song), args!["-t", format!("{dur:.4}"), out]].concat(), dur, copy))
 }
 
 /// Loudness of the finished sound, read back with parse_loudness.

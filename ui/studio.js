@@ -693,7 +693,7 @@ export class Studio {
 
 /** Two pages that share one place in the sidebar. Only the one in front carries the page's name, so the rest of the app sees a single page. */
 export class Duo {
-  constructor(tab, a, b, route) { Object.assign(this, { tab, a, b, route, now: a }); b.el.dataset.tab = "-"; this.els = [a.el, b.el]; }
+  constructor(tab, a, b, route, ...more) { Object.assign(this, { tab, a, b, route, now: a }); this.els = [a, b, ...more].map((p) => p.el); for (const e of this.els.slice(1)) e.dataset.tab = "-"; }
   swap(to) {
     if (this.now === to) return;
     const was = this.now; was.leave?.(); was.el.dataset.tab = "-"; was.el.classList.remove("on"); this.now = to; to.el.dataset.tab = this.tab; to.el.classList.toggle("on", S.tab === this.tab);

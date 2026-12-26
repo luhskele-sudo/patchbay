@@ -1133,3 +1133,7 @@ body.idle .filmt{opacity:0}
 .card .cp.vp{top:0;translate:none;inset:0;margin:auto;right:0;height:46px;width:46px;pointer-events:none}.card .vcv{position:relative;display:block}.vlen{position:absolute;right:8px;bottom:8px;padding:2px 7px;border-radius:7px;background:rgb(0 0 0/.72);color:#fff;font-size:12px;font-weight:600;line-height:1.4;font-style:normal;font-variant-numeric:tabular-nums;pointer-events:none}.card[data-vid].on>b{color:var(--tone)}
 .card[data-vid] .cm{left:6px;right:auto;top:6px}
 .snote{display:grid;gap:9px}
+/* a song turned into a video */
+.svno{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;color:var(--dim);text-align:center;padding:20px}.svno svg.i{width:34px;height:34px}.svno .btn svg.i{width:17px;height:17px}
+.svp{display:flex;gap:12px;align-items:center}.svp .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1240px){.page:not(.stu)>.head>.btn.nm{font-size:0;gap:0;padding:0 9px}}
