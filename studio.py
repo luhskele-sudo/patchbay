@@ -8,7 +8,7 @@ for k,(n,d) in enumerate([('a söng',9),('b %1',7)]):
 def win(): return win32gui.FindWindow(None,'Patchbay')
 def key(k): u.keybd_event(k,0,0,0); time.sleep(.05); u.keybd_event(k,0,2,0); time.sleep(.5)
 async def main():
-    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); print(v); ok('version',v=='3.0.1',v); time.sleep(1)
+    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); print(v); ok('version',v=='3.6.0',v); time.sleep(1)
     await p.js(f'await c.api("settings",{{outMode:"folder",outDir:{json.dumps(O)}}});await c.api("libadd",{{path:{json.dumps(M)}}})'); await p.until('(await c.api("library")).songs.length',2)
     n=await p.js('c.go("audio");const l=(await c.api("library")).songs,f=[];for(const s of [...l].sort((a,b)=>a.name<b.name?-1:1))f.push(await c.api("libopen",{id:s.id}));await S.pages.audio.accept(f);const s=S.pages.audio.b;return JSON.stringify([S.pages.audio.now===s,s.P.rate,s.P.tracks.map(t=>t.clips.map(c=>[c.name,c.at,c.len]))])'); ok('two songs open the Studio',json.loads(n)==[True,44100,[[['a söng',0,9],['b %1',9,7]]]],n); time.sleep(1); shot('1.png')
     exp='const s=S.pages.audio.b;s.o={format:"%s",depth:"16",abitrate:320,normalize:false,part:false};s.drawFoot();await s.export();return 1'
