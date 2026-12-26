@@ -33,7 +33,7 @@ async def main():
     a=await at('[r.left+s.x(12),r.top+55]'); u.SetCursorPos(*a); time.sleep(.3); wheel(6,120); time.sleep(1.2); v=await st(); m=json.loads(await J('[s.time(s.mx)]'))[0]; ok('zoom stays at the mouse while it plays',abs(m-12)<.1 and v['v1']-v['v0']<6 and not v['f'] and v['t']<v['v0'],(m,v)); shot('t1.png')
     key(0x46); key(0x43); a=await at('[r.left+s.x(5),r.top+8]'); b=await at('[r.left+s.x(5),r.top+72]'); drag(a,b); v=await st(); c=sorted(v['tr'][0]); ok('slice tool cuts where the line is',len(c)==3 and abs(c[1][0]-5)<.05 and abs(c[1][1]-c[1][0])<1e-6,v)
     key(0x56); a=await at('[r.left+s.x(7),r.top+55]'); b=await at('[r.left+s.x(7),r.top+55+s.th]'); drag(a,b); v=await st(); ok('clip dropped below gets a track, same time',len(v['tr'])==2 and len(v['tr'][1])==1 and abs(v['tr'][1][0][0]-c[1][0])<1e-6,v); shot('t2.png')
-    u.keybd_event(0x12,0,0,0); wheel(4,120); u.keybd_event(0x12,0,2,0); time.sleep(.5); w=await st(); ok('Alt and scroll makes tracks taller',w['th']>v['th']+20,(v['th'],w['th']))
+    u.keybd_event(0x12,0,0,0); wheel(4,120); u.keybd_event(0x12,0,2,0); time.sleep(.5); shot('alt.png'); w=await asyncio.wait_for(st(),8); ok('Alt and scroll makes tracks taller',w['th']>v['th']+20,(v['th'],w['th']))
     a=await at('[r.left+s.x(3),r.top+60]'); click(a); time.sleep(.6); v=await st(); ok('still plays and seeks',v['play'] and 3.1<v['t']<4.6 and json.loads(await J('s.live.level(s.live.ana)'))>.01,v); key(0x20); v=await st(); ok('stops',not v['play']); quit()
 try: asyncio.run(main())
 except Exception: traceback.print_exc(); bad+=1; shot('err.png')
