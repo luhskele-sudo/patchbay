@@ -4,7 +4,7 @@
 - **Studio:** a slice tool. Press Slice or C, then draw a line down over a clip to cut it exactly there. One line can cut several tracks, and a label shows the time. S still cuts at the playhead.
 - **Studio:** drag a clip below the last track and it gets a track of its own. Straight down keeps its place in time, and lines show where its ends fall against the other tracks.
 - **Studio:** jump around while the mix plays. Click a clip's waveform, or drag along the ruler and hear it as you go. Clicking a clip's name only selects it.
-- **Studio:** Alt + scroll makes the tracks taller or shorter.
+- **Studio:** Alt + scroll makes the tracks taller or shorter. Letting go of Alt no longer freezes the window for a moment on Windows.
 - **Studio and Audio:** zooming stays where your mouse is while a song plays. The view no longer jumps back to the playhead, unless you turn Follow back on. The middle mouse button drags the view.
 - **Audio:** a Slice button opens the song in the Studio with the slice tool ready.
 

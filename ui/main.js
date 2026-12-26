@@ -111,6 +111,8 @@ addEventListener("keydown", (e) => {
   if (onRange || (e.key === " " && t.matches("button,input,summary"))) return;
   if (S.pages[S.tab]?.key?.(e)) e.preventDefault();
 });
+// Alt is a helper key on the timelines. Windows would otherwise open the window's hidden menu when it's let go, and everything would wait for that menu
+for (const k of ["keydown", "keyup"]) addEventListener(k, (e) => { if (e.key === "Alt") e.preventDefault(); });
 const veil = document.querySelector(".dropveil");
 let deep = 0;
 const DROP = { convert: "Drop to add to the list", audio: "Drop to edit the sound", video: "Drop to edit the video", gif: "Drop to make a GIF", image: "Drop to edit the picture", tags: "Drop songs, or a picture for the cover", spectrum: "Drop one file, or two to compare", details: "Drop to read the details", player: "Drop to play", grab: "Drop a link" };
