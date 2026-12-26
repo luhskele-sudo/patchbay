@@ -37,4 +37,4 @@ async def main():
     a=await at('[r.left+s.x(3),r.top+60]'); click(a); time.sleep(.6); v=await st(); ok('still plays and seeks',v['play'] and 3.1<v['t']<4.6 and json.loads(await J('s.live.level(s.live.ana)'))>.01,v); key(0x20); v=await st(); ok('stops',not v['play']); quit()
 try: asyncio.run(main())
 except Exception: traceback.print_exc(); bad+=1; shot('err.png')
-print('BAD',bad); sys.exit(bad>0)
+subprocess.run(['taskkill','/f','/im','Patchbay.exe']); print('BAD',bad); sys.exit(bad>0)

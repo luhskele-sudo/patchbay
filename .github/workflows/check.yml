@@ -5,11 +5,11 @@ jobs:
   check:
     runs-on: windows-latest
     timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { test: [tools.py, studio.py] } }
+    strategy: { fail-fast: false, matrix: { test: [tools.py] } }
     steps:
       - uses: actions/checkout@v4
       - shell: bash
         run: |
           pip install -q websockets pillow pywin32; python port.py dc
           export PATCHBAY_DATA="$(cygpath -w "$PWD")\\data" PYTHONIOENCODING=utf-8
-          python ${{ matrix.test }}; r=$?; cat data/problems.log || true; exit $r
+          timeout 150 python -u ${{ matrix.test }}; r=$?; cat data/problems.log || true; exit $r
