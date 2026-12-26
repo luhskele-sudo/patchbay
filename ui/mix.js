@@ -205,7 +205,7 @@ export class Live extends Desk {
       if (this.c.state !== "running") await this.c.resume();
       if (this.turn !== turn) return;
       const keep = this.playing && !fresh;
-      this.playing = true; if (!keep) { this.at = from; this.cut(); }
+      this.playing = true; if (!keep) { this.at = from; clearInterval(this.tm); this.cut(); this.laps = []; }    // the playhead waits at the new spot, not the old one
       await this.tune(!keep);
       const quiet = this.lap(0, from, this.limit(from));                    // get the first seconds ready before anything starts
       await Promise.all(this.P.tracks.flatMap((t) => t.clips.filter((c) => c.kind === "audio" && c.at < from + 2 && c.at + c.len > from).map(async (c) => { const s = await stemOf(this.P, c), i = Math.max(0, Math.floor((c.in + Math.max(0, from - c.at)) / PIECE)); await piece(s, i); if ((i + 1) * PIECE < s.dur) await piece(s, i + 1); })));

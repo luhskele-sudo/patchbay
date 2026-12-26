@@ -118,6 +118,7 @@ export class Editor {
 
   // ---------------------------------------------------------------- layout
   build() {
+    this._fo = null;
     const { kind, f } = this, still = kind === "image", pic = kind !== "audio";
     const getP = () => this.p, setP = (x) => this.set(x), commit = () => this.commit();
     this.syncs = [];
@@ -164,7 +165,9 @@ export class Editor {
     if (mode) { mode.style.minWidth = "226px"; this.syncs.push(() => mode.set(this.p.mode)); }
     return h("div", { class: "trans" }, iconBtn("Back to the start", "skip-back", () => P.seek(P.range[0])), this.playB, loop, this.clk, h("div", { class: "sp" }),
       this.kind === "video" && iconBtn("Save this frame as a picture", "camera", attempt(() => this.frame())), mode,
-      iconBtn("Zoom out", "zoom-out", () => this.tl.zoom(1.6)), iconBtn("Zoom in (or scroll on the timeline)", "zoom-in", () => this.tl.zoom(.6)));
+      this.kind === "audio" && btn("Slice", "slice", attempt(() => { P.pause(); return this.more.run(this.f, true); }), "cutb", { title: "Opens this in the Studio with the slice tool, where you can cut it into clips and move them around" }),
+      this.followB = iconBtn("Follow the playhead. Turns itself off when you zoom or move the view while playing", "locate", () => this.tl.follow(), "ghost fol", { "aria-pressed": "true" }),
+      iconBtn("Zoom out", "zoom-out", () => this.tl.zoom(1.6)), iconBtn("Zoom in (or scroll where you want to zoom)", "zoom-in", () => this.tl.zoom(.6)));
   }
   times() {
     const D = this.f.duration;
@@ -528,6 +531,7 @@ export class Editor {
     if (this.player) {
       const on = this.player.playing;
       if (on !== this._on) { this._on = on; this.playB.replaceChildren(icon(on ? "pause" : "play")); this.playB.classList.toggle("on", on); }
+      const fo = this.tl.following; if (fo !== this._fo) { this._fo = fo; this.followB.setAttribute("aria-pressed", fo); }
       const s = clock(this.player.t, 2);
       if (s !== this._s) { this._s = s; this.clk.replaceChildren(s, h("span", {}, ` / ${clock(this.f.duration, 2)}`)); }
     }

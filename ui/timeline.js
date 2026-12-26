@@ -12,7 +12,7 @@ export class Timeline {
     this.c.setAttribute("aria-label", "Timeline. Use the Start and End boxes to trim with the keyboard");
     box.replaceChildren(this.c);
     this.g = this.c.getContext("2d");
-    this.v0 = 0; this.v1 = D; this.hover = null; this.dirty = true;
+    this.v0 = 0; this.v1 = D; this.hover = null; this.dirty = true; this.chase = true; this.away = false;
     this.ro = new ResizeObserver(() => { this.dirty = true; });
     this.ro.observe(box);
     this.c.addEventListener("pointerdown", (e) => this.down(e));
@@ -20,6 +20,7 @@ export class Timeline {
     this.c.addEventListener("pointerleave", () => { this.hover = null; this.dirty = true; });
     this.c.addEventListener("dblclick", (e) => this.dbl(e));
     this.c.addEventListener("wheel", (e) => this.wheel(e), { passive: false });
+    this.c.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });      // the middle button moves the view
   }
   destroy() { this.ro.disconnect(); }
   setPeaks(buf, pps) { this.peaks = buf.byteLength ? new Uint8Array(buf) : null; this.pps = pps; this.dirty = true; }
@@ -28,15 +29,24 @@ export class Timeline {
   t(x) { return this.v0 + (x / this.W) * (this.v1 - this.v0); }
   zoom(k, at) {
     const span = this.v1 - this.v0, n = clamp(span * k, Math.min(.05, this.D), this.D);
-    at ??= clamp(this.player.t, this.v0, this.v1);
+    at ??= (this.hover && this.t(this.hover.x)) ?? (!this.player.playing && this.sees() ? this.player.t : this.v0 + span / 2);
+    this.hold();
     const f = (at - this.v0) / span;
     this.v0 = clamp(at - f * n, 0, this.D - n); this.v1 = this.v0 + n; this.dirty = true;
+  }
+  sees() { const t = this.player.t; return t >= this.v0 && t <= this.v1; }
+  /** The view was moved by hand while playing, so it stays put instead of running after the playhead. */
+  hold() { if (this.player.playing) this.away = true; }
+  get following() { return this.chase && !this.away; }
+  follow() {
+    this.chase = !this.following; this.away = false; this.dirty = true;
+    if (this.chase && !this.sees()) this.pan(this.player.t - this.v0 - (this.v1 - this.v0) * .05);
   }
   pan(dt) { const s = this.v1 - this.v0; this.v0 = clamp(this.v0 + dt, 0, this.D - s); this.v1 = this.v0 + s; this.dirty = true; }
   wheel(e) {
     e.preventDefault();
     const s = this.v1 - this.v0;
-    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) this.pan(((e.deltaX || e.deltaY) / this.W) * s);
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { this.hold(); this.pan(((e.deltaX || e.deltaY) / this.W) * s); }
     else this.zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0025), this.t(e.offsetX));
   }
   // where the fades sit in source time
@@ -57,7 +67,13 @@ export class Timeline {
     return "seek";
   }
   down(e) {
-    if (e.button) return;
+    if (e.button === 1) {
+      e.preventDefault(); this.c.setPointerCapture(e.pointerId); this.drag = "hand"; this.hx = e.offsetX; this.c.style.cursor = "grabbing";
+      const up = () => { this.c.removeEventListener("pointerup", up); this.c.removeEventListener("pointercancel", up); this.drag = null; this.c.style.cursor = ""; this.dirty = true; };
+      this.c.addEventListener("pointerup", up); this.c.addEventListener("pointercancel", up);
+      return;
+    }
+    if (e.button || this.drag) return;
     this.c.setPointerCapture(e.pointerId);
     this.drag = e.shiftKey ? "select" : this.hit(e.offsetX, e.offsetY);
     this.anchor = this.t(e.offsetX); this.sx = e.offsetX; this.sv = this.v0;
@@ -77,7 +93,8 @@ export class Timeline {
     const f = this.fades(), min = .02;
     switch (this.drag) {
       case "seek": this.player.seek(t); break;
-      case "scroll": this.pan(this.sv + ((x - this.sx) / this.W) * this.D - this.v0); break;
+      case "hand": this.hold(); this.pan(((this.hx - x) / this.W) * (this.v1 - this.v0)); this.hx = x; break;
+      case "scroll": this.hold(); this.pan(this.sv + ((x - this.sx) / this.W) * this.D - this.v0); break;
       case "start": this.set({ start: Math.min(t, p.end - min) }); if (!this.player.playing) this.player.seek(this.p().start); break;
       case "end": this.set({ end: Math.max(t, p.start + min) }); if (!this.player.playing) this.player.seek(this.p().end); break;
       case "select": { const a = Math.min(t, this.anchor), b = Math.max(t, this.anchor); if (b - a > min) this.set({ start: Math.max(0, a), end: b }); break; }
@@ -93,8 +110,9 @@ export class Timeline {
   draw() {
     const t = this.player.t;
     if (!this.dirty && t === this.last) return;
-    // follow the playhead when zoomed in
-    if (this.player.playing && !this.drag && t !== this.last && (t > this.v1 || t < this.v0)) this.pan(t - this.v0 - (this.v1 - this.v0) * .05);
+    // follow the playhead when zoomed in, unless the view was moved by hand
+    if (this.player.playing !== this.was) { this.was = this.player.playing; if (this.was) this.away = !this.sees(); }
+    if (this.player.playing && this.following && !this.drag && t !== this.last && (t > this.v1 || t < this.v0)) this.pan(t - this.v0 - (this.v1 - this.v0) * .05);
     this.last = t; this.dirty = false;
     const r = this.box.getBoundingClientRect(), dpr = devicePixelRatio || 1;
     const W = (this.W = r.width), H = (this.H = r.height), g = this.g;

@@ -1,5 +1,13 @@
 # What's new in Patchbay
 
+## 3.6.0
+- **Studio:** a slice tool. Press Slice or C, then draw a line down over a clip to cut it exactly there. One line can cut several tracks, and a label shows the time. S still cuts at the playhead.
+- **Studio:** drag a clip below the last track and it gets a track of its own. Straight down keeps its place in time, and lines show where its ends fall against the other tracks.
+- **Studio:** jump around while the mix plays. Click a clip's waveform, or drag along the ruler and hear it as you go. Clicking a clip's name only selects it.
+- **Studio:** Alt + scroll makes the tracks taller or shorter.
+- **Studio and Audio:** zooming stays where your mouse is while a song plays. The view no longer jumps back to the playhead, unless you turn Follow back on. The middle mouse button drags the view.
+- **Audio:** a Slice button opens the song in the Studio with the slice tool ready.
+
 ## 3.5.0
 - **Player:** moving covers for your own songs. Right-click one or more songs, choose Add moving cover, then pick a GIF, an animated WebP, a video or a YouTube link. For videos you choose which part loops, up to 30 seconds.
 - **Player:** the cover moves in the big view and the small player, and pauses with the song. Songs whose cover is already a GIF move by themselves. "Moving covers" in the view's options turns it off.

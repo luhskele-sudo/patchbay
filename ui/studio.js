@@ -5,7 +5,7 @@ import { CURVES, EFFECTS, PLAIN, active } from "./fx.js";
 import { Live, endOf, fadesOf, gainAt, heard, newClip, newProject, newTrack, render, ring, stemNow, stemOf, stepLen, tempo, uid } from "./mix.js";
 import { level, menu, opened, setLight } from "./motion.js";
 
-const TONES = ["audio", "image", "spectrum", "player", "tags", "gif", "video", "details"], TH = 84, SNAP = 8, NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const TONES = ["audio", "image", "spectrum", "player", "tags", "gif", "video", "details"], SNAP = 8, LOW = 34, TALL = 320, NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FORMATS = [["mp3", "MP3"], ["m4a", "M4A"], ["flac", "FLAC"], ["wav", "WAV"], ["opus", "Opus"], ["ogg", "OGG"], ["aiff", "AIFF"], ["alac", "ALAC"], ["aac", "AAC"], ["wma", "WMA"]], LOSSY = ["mp3", "m4a", "opus", "ogg", "aac", "wma"];
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const stem = (n) => n.replace(/\.[^.]+$/, ""), copy = (x) => JSON.parse(JSON.stringify(x));
@@ -18,14 +18,14 @@ export class Studio {
     this.quick = quick; this.drop = "Drop to add to the mix";
     this.el = h("section", { class: "page stu", "data-tab": "-", "aria-label": "Studio" });
     this.o = { format: "mp3", abitrate: 320, depth: "24", normalize: false, part: false };
-    this.files = {}; this.reset(newProject());
+    this.files = {}; this.th = 84; this.tool = "move"; this.chase = true; this.reset(newProject());
     this.empty();
     const loop = () => { if (S.tab === "audio" && this.on && this.built) this.tick(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
   reset(P) {
     this.live?.close(); this.live = null;
-    this.P = P; this.sel = new Set(); this.tsel = null; this.v0 = 0; this.v1 = 30; this.hist = [JSON.stringify(P)]; this.hi = 0; this.top = 0; this.head = 0;
+    this.P = P; this.sel = new Set(); this.tsel = null; this.v0 = 0; this.v1 = 30; this.hist = [JSON.stringify(P)]; this.hi = 0; this.top = 0; this.head = 0; this.aim = null; this.away = false; this.knife = null;
   }
   empty() {
     this.built = false; setLight("audio", null); level(); opened(this.el, false);
@@ -80,7 +80,7 @@ export class Studio {
     const d = this.dropAt; this.dropAt = null;
     if (!d || !this.built || performance.now() - d.when > 4000) return null;
     const r = this.cv.getBoundingClientRect(); if (d.x < r.left || d.x > r.right || d.y < r.top || d.y > r.bottom) return null;
-    return { track: this.P.tracks[Math.floor((d.y - r.top + this.top) / TH)], t: Math.max(0, this.time(d.x - r.left)) };
+    return { track: this.P.tracks[Math.floor((d.y - r.top + this.top) / this.th)], t: Math.max(0, this.time(d.x - r.left)) };
   }
   wait(text) {
     const w = h("div", { class: "busy" }, h("p", {}, text)), into = this.built ? this.arr : this.el.querySelector(".body");
@@ -100,7 +100,7 @@ export class Studio {
 
   // ---------------------------------------------------------------- layout
   build() {
-    this.built = true; this._s = this._on = this._t = null; opened(this.el); setLight("audio", null); level();
+    this.built = true; this._s = this._on = this._t = this._fo = null; opened(this.el); setLight("audio", null); level();
     const undo = this.undoB = iconBtn("Undo (Ctrl+Z)", "undo-2", () => this.step(-1)), redo = this.redoB = iconBtn("Redo (Ctrl+Y)", "redo-2", () => this.step(1));
     this.nameI = h("input", { type: "text", class: "sxname", placeholder: "Untitled mix", "aria-label": "Project name", maxLength: 80, value: this.P.name, onchange: () => { this.P.name = this.nameI.value.trim(); this.commit(); }, onkeydown: (e) => { if (e.key === "Enter" || e.key === "Escape") this.nameI.blur(); } });
     this.sub = h("div", { class: "dim small" });
@@ -116,9 +116,10 @@ export class Studio {
     this.snapB = iconBtn("Snap to the beat and to other clips. Hold Alt to move freely (N)", "magnet", () => { this.P.snap = !this.P.snap; this.commit(); this.show(); }, "ghost");
     this.bpmI = h("input", { type: "text", inputMode: "decimal", "aria-label": "Tempo", onchange: () => { const v = parseFloat(this.bpmI.value.replace(",", ".")); if (v >= 30 && v <= 300) this.setTempo(v); this.show(); }, onkeydown: (e) => { if (e.key === "Enter") this.bpmI.blur(); } });
     const bar = h("div", { class: "trans" }, iconBtn("Back to the start (Home)", "skip-back", attempt(() => this.seek(0))), this.playB, this.loopB, this.clickB, this.clk, this.meter, h("div", { class: "sp" }),
-      this.cutB = btn("Split", "scissors", () => this.split(), "nm", { title: "Cut the clip at the playhead (S)" }), h("label", { class: "sxbpm", title: "Tempo of the grid and the beats" }, this.bpmI, "BPM"), this.snapB,
-      iconBtn("Zoom out", "zoom-out", () => this.zoom(1.6), "ghost zm"), iconBtn("Zoom in (or scroll on the tracks)", "zoom-in", () => this.zoom(.6), "ghost zm"), iconBtn("Show all of it (F)", "maximize-2", () => this.fit()));
-    this.ruler = h("canvas", { class: "sxr", "aria-label": "Time. Click to move the playhead" });
+      this.sliceB = btn("Slice", "slice", () => this.setTool(this.tool === "slice" ? "move" : "slice"), "nm", { title: "Slice tool (C). Draw a line down over the clips to cut them there. V or Esc goes back to moving. S cuts at the playhead", "aria-pressed": "false" }), h("label", { class: "sxbpm", title: "Tempo of the grid and the beats" }, this.bpmI, "BPM"), this.snapB,
+      this.followB = iconBtn("Follow the playhead. Turns itself off when you zoom or move the view while playing", "locate", () => this.follow(), "ghost zm"),
+      iconBtn("Zoom out (-)", "zoom-out", () => this.zoom(1.6), "ghost zm"), iconBtn("Zoom in (+), or scroll where you want to zoom. Alt + scroll makes tracks taller", "zoom-in", () => this.zoom(.6), "ghost zm"), iconBtn("Show all of it (F)", "maximize-2", () => this.fit()));
+    this.ruler = h("canvas", { class: "sxr", "aria-label": "Time. Click or drag to move the playhead, also while playing" });
     this.heads = h("div", { class: "sxhs" }); this.cv = h("canvas", { "aria-label": "Tracks" }); this.over = h("canvas", { class: "sxo" });
     this.view = h("div", { class: "sxv" }, this.cv, this.over);
     this.scroll = h("div", { class: "sxs", onscroll: () => { this.top = this.scroll.scrollTop; this.dirty = true; } }, this.heads, this.view);
@@ -127,7 +128,7 @@ export class Studio {
     this.panels = h("div", { class: "panels" }); this.foot = h("div", { class: "foot" });
     this.el.replaceChildren(head, h("div", { class: "body" }, bar, this.arr, this.drum), h("aside", { class: "side glass" }, this.panels, this.foot));
     this.ro?.disconnect(); this.ro = new ResizeObserver(() => { this.dirty = true; }); this.ro.observe(this.arr);
-    this.wire(); this.redraw(); this.drawFoot();
+    this.wire(); this.setTool(this.tool); this.setTall(this.th); this.redraw(); this.drawFoot();
   }
   /** Everything that depends on which tracks and clips there are. */
   redraw() { if (!this.built) return; this.drawHeads(); this.drawPanels(); this.drawDrum(); this.show(); }
@@ -149,7 +150,7 @@ export class Studio {
       const f = () => v.style.setProperty("--f", `${((+v.value + 36) / 48) * 100}%`); f();
       const put = () => { t.vol = +v.value <= -36 ? -90 : +v.value; v.title = `${t.vol <= -90 ? "Silent" : `${t.vol} dB`}. Double-click for normal`; f(); this.live?.tune(); this.commit(); };
       v.oninput = put; v.ondblclick = () => { v.value = 0; put(); };
-      return h("div", { class: "sxh" + (t.id === this.tsel ? " on" : ""), "data-id": t.id, style: { height: `${TH}px`, "--k": `var(--${TONES[i % TONES.length]})` }, onpointerdown: () => { if (this.tsel !== t.id) { this.tsel = t.id; this.mark(); this.drawPanels(); } }, oncontextmenu: (e) => { e.preventDefault(); this.trackMenu(t, e.clientX, e.clientY); } },
+      return h("div", { class: "sxh" + (t.id === this.tsel ? " on" : ""), "data-id": t.id, style: { "--k": `var(--${TONES[i % TONES.length]})` }, onpointerdown: () => { if (this.tsel !== t.id) { this.tsel = t.id; this.mark(); this.drawPanels(); } }, oncontextmenu: (e) => { e.preventDefault(); this.trackMenu(t, e.clientX, e.clientY); } },
         h("div", { class: "r" }, nm, flag("mute", "M", "Mute"), flag("solo", "S", "Hear only this")), h("div", { class: "r" }, v, h("button", { type: "button", class: "sxf fx", title: "Effects for this track", "aria-pressed": active(t.fx).length > 0, onclick: () => { this.tsel = t.id; this.mark(); this.drawPanels(true); } }, "FX")), h("div", { class: "sxm" }, h("i")));
     }));
     this.view.style.height = ""; this.scroll.style.setProperty("--n", P.tracks.length);
@@ -177,8 +178,7 @@ export class Studio {
   }
   clipPanel() {
     const got = this.picked, c = got[0]?.c;
-    this.cutB.disabled = false;
-    if (!c) return panel("Clip", true, h("p", { class: "dim small" }, "Click a clip to change it. Drag it to move it, drag its ends to trim, and drag the dots in its top corners to fade."));
+    if (!c) return panel("Clip", true, h("p", { class: "dim small" }, "Click a clip to change it. Drag it to move it, also to a track below, drag its ends to trim, and drag the dots in its top corners to fade. Click its waveform to play from there."));
     const each = (fn, how) => { for (const x of this.picked) fn(x.c, x.t); this.dirty = true; this.commit(); this.later(how); }, longest = Math.max(1, Math.min(30, Math.ceil(c.len)));
     const vol = slider({ label: "Volume", min: -36, max: 18, step: .5, def: 0, unit: "dB", get: () => c.gain, set: (v) => each((x) => { x.gain = v; }) });
     const fin = slider({ label: "Fade in", min: 0, max: longest, step: .1, def: 0, unit: "s", get: () => c.fi, set: (v) => each((x) => { x.fi = Math.min(v, x.len); }) });
@@ -289,13 +289,18 @@ export class Studio {
     for (const c of t.clips) { c.at = x; x += c.len - Math.min(t.lap || 0, c.len / 2 - .01); }
     this.dirty = true; this.commit(); this.show(); this.later(); if (!quiet) this.fit();
   }
+  /** Cut one clip in two and give back the id of the right half. */
+  cut(t, c, at) {
+    const cut = Math.round((at - c.at) * this.P.rate) / this.P.rate, b = copy(c);
+    b.id = uid(); b.at = c.at + cut; b.in = c.in + cut; b.len = c.len - cut; b.fi = 0; c.len = cut; c.fo = 0; c.fi = Math.min(c.fi, cut); b.fo = Math.min(b.fo, b.len);
+    t.clips.push(b);
+    return b.id;
+  }
   split(at = this.t) {
     const some = this.picked.some(({ c }) => at > c.at + .01 && at < c.at + c.len - .01), made = [];
     for (const t of this.P.tracks) for (const c of [...t.clips]) {
       if (!(at > c.at + .01 && at < c.at + c.len - .01) || (some && !this.sel.has(c.id))) continue;
-      const cut = Math.round((at - c.at) * this.P.rate) / this.P.rate, b = copy(c);
-      b.id = uid(); b.at = c.at + cut; b.in = c.in + cut; b.len = c.len - cut; b.fi = 0; c.len = cut; c.fo = 0; c.fi = Math.min(c.fi, cut); b.fo = Math.min(b.fo, b.len);
-      t.clips.push(b); made.push(b.id);
+      made.push(this.cut(t, c, at));
     }
     if (!made.length) return toast("Move the playhead over a clip first");
     this.sel = new Set(made); this.redraw(); this.commit(); this.live?.again();
@@ -406,31 +411,76 @@ export class Studio {
 
   // ---------------------------------------------------------------- playing
   engine() { if (!this.live || this.live.c.state === "closed") { this.live = new Live(this.P); this.live.at = this.head; this.live.click.on = !!this.clicks; } return this.live; }
-  get t() { return this.live ? this.live.t : this.head; }
+  get t() { return this.aim ?? (this.live ? this.live.t : this.head); }
   async toggle() { const L = this.engine(); if (L.playing) return L.pause(); await L.play(L.at >= endOf(this.P) - .01 && !this.P.loop?.on ? 0 : L.at); }
-  async seek(t) { t = Math.max(0, t); this.head = t; this.dirty2 = true; if (this.live) await this.live.seek(t); }
+  async seek(t) { t = Math.max(0, t); clearTimeout(this.sk); this.sk = null; this.aim = null; this.head = t; this.dirty2 = true; if (this.live) await this.live.seek(t); }
 
   // ---------------------------------------------------------------- the tracks, drawn
   x(t) { return ((t - this.v0) / (this.v1 - this.v0)) * this.W; }
   time(x) { return this.v0 + (x / this.W) * (this.v1 - this.v0); }
   get most() { return Math.max(20, endOf(this.P) * 1.25 + 4); }
-  fit() { this.v0 = 0; this.v1 = Math.max(8, endOf(this.P) * 1.04); this.dirty = true; }
+  fit() { this.away = false; this.v0 = 0; this.v1 = Math.max(8, endOf(this.P) * 1.04); this.dirty = true; }
   zoom(k, at) {
-    const span = this.v1 - this.v0, max = Math.max(this.most, 8), n = clamp(span * k, .04, max); at ??= clamp(this.t, this.v0, this.v1);
+    const span = this.v1 - this.v0, max = Math.max(this.most, 8), n = clamp(span * k, .04, max);
+    at ??= this.over.matches(":hover") && this.mx != null ? this.time(this.mx) : !this.live?.playing && this.sees() ? this.t : this.v0 + span / 2;
+    this.hold();
     const f = (at - this.v0) / span; this.v0 = clamp(at - f * n, 0, Math.max(0, max - n)); this.v1 = this.v0 + n; this.dirty = true;
+  }
+  sees() { const t = this.t; return t >= this.v0 && t <= this.v1; }
+  /** The view was moved by hand while playing, so it stays put instead of running after the playhead. */
+  hold() { if (this.live?.playing) this.away = true; }
+  get following() { return this.chase && !this.away; }
+  follow() {
+    this.chase = !this.following; this.away = false; this.dirty = true;
+    if (this.chase && !this.sees()) this.pan(this.t - this.v0 - (this.v1 - this.v0) * .05);
+  }
+  setTool(k) {
+    this.tool = k; this.knife = null; this.dirty2 = true; this.sliceB.setAttribute("aria-pressed", k === "slice");
+    this.over.style.cursor = k === "slice" ? "crosshair" : "default";
+  }
+  /** Height of the tracks. What's at `y` on the screen stays there. */
+  setTall(v, y = 0) {
+    v = clamp(Math.round(v), LOW, TALL); const top = ((this.top + y) * v) / this.th - y; this.th = v;
+    this.scroll.style.setProperty("--th", `${v}px`); this.scroll.classList.toggle("low", v < 70); this.scroll.classList.toggle("tiny", v < 44);
+    this.scroll.scrollTop = top; this.top = this.scroll.scrollTop; this.dirty = true;
+  }
+  /** What the slice tool would cut: a moment, over the tracks from one row to another. */
+  blade(e, from) {
+    const row = (y) => clamp(Math.floor((y + this.top) / this.th), 0, this.P.tracks.length - 1), a = row(from ?? e.offsetY), b = row(e.offsetY);
+    return { t: this.snap(clamp(this.time(e.offsetX), 0, endOf(this.P)), null, e.altKey), r0: Math.min(a, b), r1: Math.max(a, b), y: e.offsetY, empty: from == null && e.offsetY + this.top > this.P.tracks.length * this.th };
+  }
+  under1({ t, r0, r1, empty }) { return empty ? [] : this.P.tracks.slice(r0, r1 + 1).flatMap((k) => k.clips.filter((c) => t > c.at + .01 && t < c.at + c.len - .01).map((c) => ({ t: k, c }))); }
+  slice(e) {
+    const cv = this.over, from = e.offsetY; cv.setPointerCapture(e.pointerId); this.drag = "slice";
+    const see = (m) => { this.knife = { ...this.blade(m, from), on: true }; this.dirty2 = true; };
+    see(e); cv.onpointermove = see;
+    const done = (ok) => {
+      cv.onpointermove = cv.onpointerup = cv.onpointercancel = null; this.drag = null; const k = this.knife; this.knife = null; this.dirty2 = true;
+      const got = ok && k && from + this.top < this.P.tracks.length * this.th ? this.under1(k) : [];
+      if (!got.length) return;
+      for (const { t, c } of got) this.cut(t, c, k.t);
+      this.redraw(); this.commit(); this.live?.again();
+    };
+    cv.onpointerup = () => done(true); cv.onpointercancel = () => done(false);
+  }
+  /** The middle mouse button takes hold of the view. */
+  hand(e) {
+    const cv = this.over; let x = e.offsetX, y = e.offsetY; e.preventDefault(); cv.setPointerCapture(e.pointerId); this.drag = "hand"; cv.style.cursor = "grabbing";
+    cv.onpointermove = (m) => { this.hold(); this.pan(((x - m.offsetX) / this.W) * (this.v1 - this.v0)); this.scroll.scrollTop += y - m.offsetY; x = m.offsetX; y = m.offsetY; };
+    cv.onpointerup = cv.onpointercancel = () => { cv.onpointermove = cv.onpointerup = cv.onpointercancel = null; this.drag = null; this.setTool(this.tool); };
   }
   pan(d) { const s = this.v1 - this.v0; this.v0 = clamp(this.v0 + d, 0, Math.max(0, this.most - s * .4)); this.v1 = this.v0 + s; this.dirty = true; }
   grid() { const P = this.P, b = 60 / P.bpm, px = this.W / (this.v1 - this.v0); return [b / 4, b / 2, b, b * 4, b * 16, b * 64, b * 256].find((s) => s * px > 13) || b * 1024; }
   snap(t, skip, free) {
     if (!this.P.snap || free) return t;
-    const P = this.P, g = this.grid(), px = this.W / (this.v1 - this.v0), c = [P.beat + Math.round((t - P.beat) / g) * g, 0, this.t];
+    const P = this.P, g = this.grid(), px = this.W / (this.v1 - this.v0), c = [P.beat + Math.round((t - P.beat) / g) * g, 0]; if (!this.live?.playing) c.push(this.t);    // a moving playhead is nothing to snap to
     for (const k of P.tracks) for (const x of k.clips) if (!skip?.has(x.id)) c.push(x.at, x.at + x.len);
     let best = t, d = SNAP / px; for (const x of c) if (x >= 0 && Math.abs(x - t) < d) { d = Math.abs(x - t); best = x; }
     return best;
   }
   hit(x, y) {
-    const i = Math.floor((y + this.top) / TH), t = this.P.tracks[i]; if (!t) return { i };
-    const yy = y + this.top - i * TH, l = [...t.clips].sort((a, b) => (this.sel.has(a.id) - this.sel.has(b.id)) || a.at - b.at).reverse();
+    const i = Math.floor((y + this.top) / this.th), t = this.P.tracks[i]; if (!t) return { i };
+    const yy = y + this.top - i * this.th, l = [...t.clips].sort((a, b) => (this.sel.has(a.id) - this.sel.has(b.id)) || a.at - b.at).reverse();
     for (const c of l) {
       const a = this.x(c.at), b = this.x(c.at + c.len); if (x < a - 5 || x > b + 5) continue;
       const wide = b - a > 46;
@@ -443,29 +493,38 @@ export class Studio {
   }
   wire() {
     const cv = this.over;
-    cv.addEventListener("wheel", (e) => { e.preventDefault(); const s = this.v1 - this.v0; if (e.altKey) this.scroll.scrollTop += e.deltaY; else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) this.pan(((e.deltaX || e.deltaY) / this.W) * s); else this.zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0025), this.time(e.offsetX)); }, { passive: false });
+    cv.addEventListener("wheel", (e) => { e.preventDefault(); const s = this.v1 - this.v0; if (e.altKey) this.setTall(this.th * Math.exp(-clamp(e.deltaY || e.deltaX, -120, 120) * .0022), e.offsetY); else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { this.hold(); this.pan(((e.deltaX || e.deltaY) / this.W) * s); } else this.zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0025), this.time(e.offsetX)); }, { passive: false });
     this.ruler.addEventListener("wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0025), this.time(e.offsetX)); }, { passive: false });
     this.arr.addEventListener("dragover", (e) => { this.dropAt = { x: e.clientX, y: e.clientY, when: performance.now() }; });
     this.ruler.onpointerdown = (e) => {
       if (e.button) return; this.ruler.setPointerCapture(e.pointerId);
       const free = e.altKey, a = this.snap(Math.max(0, this.time(e.offsetX)), null, free), L = this.P.loop, near = (t) => L && Math.abs(this.x(t) - e.offsetX) < 7, end = near(L?.a) ? "a" : near(L?.b) ? "b" : null, mode = e.shiftKey ? "new" : end;
-      if (!mode) this.seekSoon(this.time(e.offsetX));
+      let went = false; if (!mode) this.seekSoon(this.time(e.offsetX), true);
       this.ruler.onpointermove = (m) => {
         const t = Math.max(0, this.time(m.offsetX));
-        if (!mode) return this.seekSoon(t);
+        if (!mode) { if (m.offsetX !== e.offsetX) went = true; if (went) this.seekSoon(t, true); return; }
         const s = this.snap(t, null, m.altKey);
         if (mode === "new") { if (Math.abs(s - a) > .02) this.P.loop = { a: Math.min(a, s), b: Math.max(a, s), on: true }; } else if (mode === "a") L.a = Math.min(s, L.b - .05); else L.b = Math.max(s, L.a + .05);
         this.show();
       };
-      this.ruler.onpointerup = this.ruler.onpointercancel = () => { this.ruler.onpointermove = null; this.ruler.onpointerup = null; if (mode) { this.commit(); this.live?.again(); } };
+      this.ruler.onpointerup = this.ruler.onpointercancel = () => { this.ruler.onpointermove = null; this.ruler.onpointerup = this.ruler.onpointercancel = null; if (!mode) { if (went) attempt(() => this.seek(this.head))(); else { this.holds = false; if (this.sk == null) this.aim = null; } } if (mode) { this.commit(); this.live?.again(); } };
     };
     this.ruler.ondblclick = () => { if (this.P.loop) { this.P.loop = null; this.commit(); this.show(); this.live?.again(); } };
-    cv.addEventListener("pointermove", (e) => { if (this.drag) return; const g = this.hit(e.offsetX, e.offsetY).on; cv.style.cursor = { in: "ew-resize", out: "ew-resize", fi: "pointer", fo: "pointer", body: "grab" }[g] || "default"; });
+    cv.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
+    cv.addEventListener("pointerleave", () => { this.mx = null; if (this.knife && !this.drag) { this.knife = null; this.dirty2 = true; } });
+    cv.addEventListener("pointermove", (e) => { this.mx = e.offsetX; if (this.drag) return; if (this.tool === "slice") { this.knife = this.blade(e); this.dirty2 = true; return; } const g = this.hit(e.offsetX, e.offsetY).on; cv.style.cursor = { in: "ew-resize", out: "ew-resize", fi: "pointer", fo: "pointer", body: "grab" }[g] || "default"; });
     cv.addEventListener("contextmenu", (e) => { e.preventDefault(); const g = this.hit(e.offsetX, e.offsetY); if (!g.c) { if (g.t) this.trackMenu(g.t, e.clientX, e.clientY); return; } if (!this.sel.has(g.c.id)) { this.sel = new Set([g.c.id]); this.tsel = g.t.id; this.redraw(); } this.clipMenu(g, this.time(e.offsetX), e.clientX, e.clientY); });
     cv.addEventListener("pointerdown", (e) => this.down(e));
-    cv.addEventListener("dblclick", (e) => { const g = this.hit(e.offsetX, e.offsetY); if (g.on === "fi" || g.on === "fo") { g.c[g.on] = 0; this.commit(); this.redraw(); this.later(); } else if (!g.c) this.seekSoon(this.time(e.offsetX)); });
+    cv.addEventListener("dblclick", (e) => { if (this.tool === "slice") return; const g = this.hit(e.offsetX, e.offsetY); if (g.on === "fi" || g.on === "fo") { g.c[g.on] = 0; this.commit(); this.redraw(); this.later(); }; });
   }
-  seekSoon(t) { this.head = Math.max(0, t); this.dirty2 = true; if (!this.live?.playing) { if (this.live) this.live.at = this.head; return; } clearTimeout(this.sk); this.sk = setTimeout(attempt(() => this.live.seek(this.head)), 40); }
+  /** Move the playhead with the mouse. While playing, the sound follows along; `held` keeps the playhead under the mouse until it's let go. */
+  seekSoon(t, held) {
+    this.head = Math.max(0, t); this.dirty2 = true;
+    if (!this.live?.playing) { this.aim = null; if (this.live) this.live.at = this.head; return; }
+    this.aim = this.head; this.holds = held;
+    this.sk ??= setTimeout(attempt(() => { this.sk = null; const p = this.live?.playing && this.live.seek(this.head); if (!this.holds) this.aim = null; return p; }), held && performance.now() - (this.sked || 0) < 140 ? 140 : 15);
+    this.sked = performance.now();
+  }
   clipMenu({ t, c }, at, x, y) {
     const i = [...t.clips].sort((a, b) => a.at - b.at).indexOf(c), swap = (d) => { const l = t.clips.sort((a, b) => a.at - b.at); [l[i], l[i + d]] = [l[i + d], l[i]]; let p = Math.min(...l.map((q) => q.at)); for (const q of l) { q.at = p; p += .001; } this.line(t); };
     menu(x, y, [{ label: "Split here", icon: "scissors", run: () => this.split(this.snap(at)) }, { label: "Copy", icon: "copy", key: "Ctrl+C", run: () => this.copyIt() }, { label: "Repeat after itself", icon: "list-plus", key: "Ctrl+D", run: () => this.dup() }, null,
@@ -474,25 +533,34 @@ export class Studio {
   copyIt() { const g = this.picked; if (g.length) this.clip = g.map(({ t, c }) => ({ track: t.id, c: copy(c) })); }
   paste() { if (!this.clip) return; const a = Math.min(...this.clip.map((x) => x.c.at)), to = this.t; this.put(this.clip.map((x) => ({ track: x.track, c: { ...x.c, at: to + x.c.at - a } }))); }
   down(e) {
+    if (this.drag) return;
+    if (e.button === 1) return this.hand(e);
     if (e.button) return;
+    if (this.tool === "slice") return this.slice(e);
     const cv = this.over, P = this.P, g = this.hit(e.offsetX, e.offsetY), x0 = e.offsetX, y0 = e.offsetY, t0 = this.time(x0), multi = e.ctrlKey || e.metaKey || e.shiftKey;
     cv.setPointerCapture(e.pointerId); this.drag = g.on || "box";
     if (g.c) {
       if (multi) { this.sel.has(g.c.id) ? this.sel.delete(g.c.id) : this.sel.add(g.c.id); } else if (!this.sel.has(g.c.id)) this.sel = new Set([g.c.id]);
       this.tsel = g.t.id; this.mark(); this.drawPanels(); this.drawDrum();
     } else if (!multi && this.sel.size) { this.sel.clear(); if (g.t) this.tsel = g.t.id; this.mark(); this.drawPanels(); this.drawDrum(); }
-    const held = this.picked.map(({ t, c }) => ({ c, row: P.tracks.indexOf(t), at: c.at, in: c.in, len: c.len })), was = { ...g.c }, solo = !multi && g.c && this.sel.size > 1; let moved = false, kept = new Set(this.sel);
+    const held = this.picked.map(({ t, c }) => ({ c, row: P.tracks.indexOf(t), at: c.at, in: c.in, len: c.len })), was = { ...g.c }, solo = !multi && g.c && this.sel.size > 1; let moved = false, kept = new Set(this.sel), extra = null;
+    if (g.on === "body") this.scroll.classList.add("moving");
     const full = g.c?.kind === "audio" ? this.full(g.c) : Infinity;
     cv.onpointermove = (m) => {
-      const dx = m.offsetX - x0, dy = m.offsetY - y0; if (!moved && Math.hypot(dx, dy) < 4) return; moved = true; this.dirty = true;
+      const dx = m.offsetX - x0, dy = m.offsetY - y0; if (!moved && Math.hypot(dx, dy) < 4) return; moved = true; this.dirty = true; this.edge = g.c && g.on === "body" ? { m, d: m.offsetY > this.scroll.clientHeight - 14 ? 1 : m.offsetY < 14 && this.top > 0 ? -1 : 0 } : null;
       const t = this.time(m.offsetX), d = t - t0, c = g.c;
       if (g.on === "body") {
         cv.style.cursor = "grabbing";
         const lead = held.find((q) => q.c === c); if (!lead) return;
         let to = Math.max(0, lead.at + d); const s1 = this.snap(to, this.sel, m.altKey), s2 = this.snap(to + c.len, this.sel, m.altKey) - c.len; to = Math.abs(s1 - to) && Math.abs(s2 - to) ? (Math.abs(s1 - to) <= Math.abs(s2 - to) ? s1 : s2) : s1 !== to ? s1 : s2;
+        // one lane past the last track is on offer too, and becomes a track when a clip lands on it
+        const n = P.tracks.length - (extra ? 1 : 0), rows = clamp(Math.floor((m.offsetY + this.top) / this.th) - lead.row, -Math.min(...held.map((q) => q.row)), n - Math.max(...held.map((q) => q.row)));
+        if (m.shiftKey || (rows && !m.altKey && Math.abs(this.x(t0) - m.offsetX) < 9)) to = lead.at;      // straight up or down keeps its place in time
         const k = Math.max(to - lead.at, -Math.min(...held.map((q) => q.at))); for (const q of held) q.c.at = q.at + k;
-        const rows = clamp(Math.floor((m.offsetY + this.top) / TH) - lead.row, -Math.min(...held.map((q) => q.row)), P.tracks.length - 1 - Math.max(...held.map((q) => q.row)));
+        this.guide = [c.at, c.at + c.len];
+        const more = held.some((q) => q.row + rows === n); if (more && !extra) { extra = newTrack(`Track ${n + 1}`); P.tracks.push(extra); this.drawHeads(); this.live?.tune(); }
         for (const q of held) { const into = P.tracks[q.row + rows]; if (!into.clips.includes(q.c)) { for (const z of P.tracks) z.clips = z.clips.filter((v) => v !== q.c); into.clips.push(q.c); if (q.c === c) { this.tsel = into.id; this.mark(); } } }
+        if (extra && !more) { P.tracks = P.tracks.filter((q) => q !== extra); extra = null; this.drawHeads(); }
       } else if (g.on === "in") {
         const lo = c.kind === "audio" ? was.at - was.in : 0, n = clamp(this.snap(t, this.sel, m.altKey), Math.max(0, lo), was.at + was.len - .02); c.at = n; c.in = was.in + n - was.at; c.len = was.len - (n - was.at);
         if (c.kind === "beat") { const p = c.steps * stepLen(P); c.in = ((c.in % p) + p) % p; }
@@ -500,19 +568,23 @@ export class Studio {
       } else if (g.on === "out") { c.len = clamp(this.snap(t, this.sel, m.altKey) - c.at, .02, c.kind === "audio" ? full - c.in : 1e5); c.fo = Math.min(c.fo, c.len); }
       else if (g.on === "fi") { c.fi = clamp(t - c.at, 0, c.len - c.fo); this.syncs?.[1]?.sync(); }
       else if (g.on === "fo") { c.fo = clamp(c.at + c.len - t, 0, c.len - c.fi); this.syncs?.[2]?.sync(); }
-      else { this.box = [Math.min(t0, t), Math.max(t0, t), Math.min(y0, m.offsetY) + this.top, Math.max(y0, m.offsetY) + this.top]; const [a, b, u, v] = this.box; this.sel = new Set(multi ? kept : []); P.tracks.forEach((q, i) => { if ((i + 1) * TH > u && i * TH < v) for (const z of q.clips) if (z.at < b && z.at + z.len > a) this.sel.add(z.id); }); }
+      else { this.box = [Math.min(t0, t), Math.max(t0, t), Math.min(y0, m.offsetY) + this.top, Math.max(y0, m.offsetY) + this.top]; const [a, b, u, v] = this.box; this.sel = new Set(multi ? kept : []); P.tracks.forEach((q, i) => { if ((i + 1) * this.th > u && i * this.th < v) for (const z of q.clips) if (z.at < b && z.at + z.len > a) this.sel.add(z.id); }); }
     };
     cv.onpointerup = cv.onpointercancel = () => {
-      cv.onpointermove = cv.onpointerup = cv.onpointercancel = null; const box = this.drag === "box"; this.drag = null; this.box = null; this.dirty = true;
-      if (!moved) { if (!g.c) this.seekSoon(t0); else if (solo) { this.sel = new Set([g.c.id]); this.drawPanels(); this.drawDrum(); } return; }
+      cv.onpointermove = cv.onpointerup = cv.onpointercancel = null; const box = this.drag === "box"; this.drag = null; this.box = this.edge = this.guide = null; this.dirty = true; this.scroll.classList.remove("moving"); cv.style.cursor = g.on === "body" ? "grab" : cv.style.cursor;
+      if (!moved) { if (!g.c || (g.on === "body" && !multi && this.onWave(y0))) this.seekSoon(t0); if (solo) { this.sel = new Set([g.c.id]); this.drawPanels(); this.drawDrum(); } return; }
       this.drawPanels(); this.drawDrum(); this.show(); if (!box) { this.commit(); this.live?.again(); }
     };
   }
+  /** Below a clip's name, where a click jumps to that spot. The name itself only selects. */
+  onWave(y) { return this.th < 60 || (y + this.top) % this.th > 23; }
   size(cv, w, hh) { const r = devicePixelRatio || 1; if (cv.width !== Math.round(w * r) || cv.height !== Math.round(hh * r)) { cv.width = Math.round(w * r); cv.height = Math.round(hh * r); } const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, hh); return g; }
   tick() {
     const L = this.live, t = this.t, on = !!L?.playing;
-    if (on !== this._on) { this._on = on; this.playB.replaceChildren(icon(on ? "pause" : "play")); this.playB.classList.toggle("on", on); if (!on) this.meters(true); }
-    if (on) { this.head = t; const s = this.v1 - this.v0; if (!this.drag && (t > this.v1 || t < this.v0) && t !== this._t) { this.v0 = Math.max(0, t - s * .05); this.v1 = this.v0 + s; this.dirty = true; } this.meters(); }
+    if (on !== this._on) { this._on = on; this.playB.replaceChildren(icon(on ? "pause" : "play")); this.playB.classList.toggle("on", on); if (!on) this.meters(true); else this.away = !this.sees(); }
+    if (this.edge?.d) { const was = this.scroll.scrollTop; this.scroll.scrollTop += this.edge.d * 7; if (this.scroll.scrollTop !== was) { this.top = this.scroll.scrollTop; this.over.onpointermove?.(this.edge.m); } }
+    const fo = this.following; if (fo !== this._fo) { this._fo = fo; this.followB.setAttribute("aria-pressed", fo); }
+    if (on) { this.head = t; const s = this.v1 - this.v0; if (this.following && !this.drag && this.aim == null && (t > this.v1 || t < this.v0) && t !== this._t) { this.v0 = Math.max(0, t - s * .05); this.v1 = this.v0 + s; this.dirty = true; } this.meters(); }
     if (this.dirty) { this.dirty = false; this.paint(); this.dirty2 = true; }
     if (this.dirty2 || t !== this._t) { this.dirty2 = false; this.paintOver(t); }
     this._t = t;
@@ -525,7 +597,7 @@ export class Studio {
     for (const el of this.heads.children) { const x = L?.chains.get(el.dataset.id); put(el.lastChild, off || !x ? 0 : L.level(x.ana), el.dataset.id); }
   }
   paint() {
-    const P = this.P, box = this.view.getBoundingClientRect(), W = (this.W = box.width), H = this.scroll.clientHeight; if (!W || !H) return;
+    const P = this.P, TH = this.th, box = this.view.getBoundingClientRect(), W = (this.W = box.width), H = this.scroll.clientHeight; if (!W || !H) return;
     this.view.style.height = `${H}px`;
     const col = { text: css("--text"), dim: css("--dim"), line: css("--line"), ctl: css("--ctl2"), tone: css("--audio"), ink: css("--ink"), solid: css("--solid"), bad: css("--bad") }, tones = TONES.map((t) => css(`--${t}`));
     // ruler: beats when they're readable, and the time above
@@ -538,16 +610,20 @@ export class Studio {
     for (let k = Math.ceil((this.v0 - P.beat) / gs); ; k++) { const t = P.beat + k * gs; if (t > this.v1) break; const x = Math.round(this.x(t)), big = Math.abs(((t - P.beat) / bar) - Math.round((t - P.beat) / bar)) < 1e-3; g.globalAlpha = big ? .75 : .32; g.fillStyle = col.ctl; g.fillRect(x, 0, 1, Math.min(H, P.tracks.length * TH - this.top)); }
     g.globalAlpha = 1;
     P.tracks.forEach((t, i) => { const y = i * TH - this.top; if (y > H || y < -TH) return; const k = heard(P, t); for (const c of [...t.clips].sort((a, b) => a.at - b.at)) this.clipOn(g, t, c, y + 4, TH - 9, k ? tones[i % tones.length] : col.dim, col, W); });
+    if (this.drag === "body") {
+      const y = P.tracks.length * TH - this.top;
+      if (y < H - 12) { g.save(); g.strokeStyle = g.fillStyle = col.dim; g.globalAlpha = .55; g.setLineDash([6, 5]); g.beginPath(); g.roundRect(4, y + 5, W - 8, TH - 11, 9); g.stroke(); g.font = "560 12.5px UI, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.globalAlpha = .9; g.fillText("Drop here for a new track", W / 2, y + TH / 2); g.restore(); }
+    }
     if (!P.tracks.length) { g.fillStyle = col.dim; g.font = "14px UI, sans-serif"; g.textAlign = "center"; g.fillText("Drop songs here", W / 2, H / 2); g.textAlign = "left"; }
   }
   clipOn(g, t, c, y, H, tone, col, W) {
     const a = this.x(c.at), b = this.x(c.at + c.len); if (b < 0 || a > W) return;
     const on = this.sel.has(c.id), w = Math.max(2, b - a), f = fadesOf(this.P, t, c), loud = 10 ** (c.gain / 20);
     g.save(); g.beginPath(); g.roundRect(a + .5, y, w - 1, H, Math.min(9, w / 3)); g.fillStyle = tone; g.globalAlpha = on ? .34 : .2; g.fill(); g.globalAlpha = on ? 1 : .5; g.strokeStyle = on ? col.text : tone; g.lineWidth = on ? 1.75 : 1; g.stroke(); g.clip();
-    const x0 = Math.max(0, Math.floor(a)), x1 = Math.min(W, Math.ceil(b)), top = y + 19, mid = (top + y + H) / 2, amp = (y + H - top) / 2 - 3;
+    const x0 = Math.max(0, Math.floor(a)), x1 = Math.min(W, Math.ceil(b)), cap = H < 38 ? 2 : 19, top = y + cap, mid = (top + y + H) / 2, amp = (y + H - top) / 2 - (cap > 2 ? 3 : 2);
     g.globalAlpha = 1; g.fillStyle = tone;
     if (c.kind === "beat") {
-      const rows = ROWS.map(([r]) => r).filter((r) => c.rows[r]?.some(Boolean)), d = stepLen(this.P), px = (d / (this.v1 - this.v0)) * W, rh = Math.min(7, (H - 22) / Math.max(1, rows.length));
+      const rows = ROWS.map(([r]) => r).filter((r) => c.rows[r]?.some(Boolean)), d = stepLen(this.P), px = (d / (this.v1 - this.v0)) * W, rh = Math.min(H > 130 ? 14 : 7, (H - cap - 3) / Math.max(1, rows.length));
       const k0 = Math.floor((this.time(x0) - c.at + c.in) / d), k1 = Math.ceil((this.time(x1) - c.at + c.in) / d);
       const by = px > .8 ? 1 : Math.ceil(.8 / px); for (let k = k0 - (k0 % by); k <= k1; k += by) rows.forEach((r, j) => { const v = c.rows[r][((k % c.steps) + c.steps) % c.steps]; if (v) { g.globalAlpha = v < 1 ? .5 : 1; g.fillRect(this.x(c.at - c.in + k * d), top + j * rh, Math.max(1, px - 1.2), Math.max(1.5, rh - 1.5)); } });
       const p = c.steps * d; g.globalAlpha = .4; if (p / (this.v1 - this.v0) * W > 24) for (let q = Math.ceil(c.in / p) * p; q < c.in + c.len; q += p) g.fillRect(this.x(c.at - c.in + q), y, 1, H);
@@ -565,7 +641,7 @@ export class Studio {
       }
     }
     // name, fades and their dots
-    g.globalAlpha = .95; g.fillStyle = col.text; g.font = "600 11.5px UI, sans-serif"; g.textBaseline = "middle"; if (w > 34) { g.save(); g.beginPath(); g.rect(a, y, w - 8, 20); g.clip(); g.fillText(c.name + (c.kind === "audio" && c.speed !== 1 ? `  ${+c.speed.toFixed(2)}×` : ""), on && w > 46 ? Math.max(0, clamp(this.x(c.at + c.fi), a + 12, b - 12) + 12) : Math.max(a, 0) + 9, y + 11); g.restore(); }
+    g.globalAlpha = .95; g.fillStyle = col.text; g.font = "600 11.5px UI, sans-serif"; g.textBaseline = "middle"; if (w > 34 && cap > 2) { g.save(); g.beginPath(); g.rect(a, y, w - 8, 20); g.clip(); g.fillText(c.name + (c.kind === "audio" && c.speed !== 1 ? `  ${+c.speed.toFixed(2)}×` : ""), on && w > 46 ? Math.max(0, clamp(this.x(c.at + c.fi), a + 12, b - 12) + 12) : Math.max(a, 0) + 9, y + 11); g.restore(); }
     g.strokeStyle = col.text; g.lineWidth = 1.5; g.globalAlpha = .75;
     const curve = (p, q) => { if (this.x(q) - this.x(p) < 3) return; g.beginPath(); for (let k = 0; k <= 24; k++) { const s = p + ((q - p) * k) / 24, v = gainAt(f, c, clamp(s, 1e-6, c.len - 1e-6)); g[k ? "lineTo" : "moveTo"](this.x(c.at + s), y + H - 2 - v * (H - 6)); } g.stroke(); };
     if (f.fi > .01) curve(0, f.fi); if (f.fo > .01) curve(c.len - f.fo, c.len);
@@ -577,8 +653,22 @@ export class Studio {
     const g = this.size(this.over, W, H), x = this.x(t); g.fillStyle = css("--text");
     if (x >= -1 && x <= W + 1) { g.shadowColor = "rgba(0,0,0,.5)"; g.shadowBlur = 5; g.fillRect(x - 1, 0, 2, H); g.shadowBlur = 0; }
     if (this.box) { const [a, b, u, v] = this.box; g.globalAlpha = .16; g.fillRect(this.x(a), u - this.top, this.x(b) - this.x(a), v - u); g.globalAlpha = 1; }
+    if (this.guide) { g.save(); g.globalAlpha = .7; g.setLineDash([3, 4]); g.strokeStyle = css("--text"); g.lineWidth = 1; for (const q of this.guide) { const k = Math.round(this.x(q)) + .5; g.beginPath(); g.moveTo(k, 0); g.lineTo(k, H); g.stroke(); } g.restore(); this.flag(g, this.guide[0], 14, W); }
+    if (this.knife && !this.knife.empty) {
+      const n = this.knife, k = this.x(n.t), a = n.r0 * this.th - this.top, b = (n.r1 + 1) * this.th - this.top - 1, got = this.under1(n), bad = css("--bad");
+      g.save(); g.lineWidth = n.on ? 2 : 1.5; g.strokeStyle = css("--text"); g.globalAlpha = .55; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(k, a); g.lineTo(k, b); g.stroke();
+      g.setLineDash([]); g.globalAlpha = 1; g.strokeStyle = bad;
+      for (const t of new Set(got.map((q) => q.t))) { const y = this.P.tracks.indexOf(t) * this.th - this.top; g.beginPath(); g.moveTo(k, y + 3); g.lineTo(k, y + this.th - 4); g.stroke(); }
+      g.restore(); if (got.length) this.flag(g, n.t, clamp(n.y - 22, 12, H - 12), W);
+    }
     if (!this.pin) { this.pin = h("i", { class: "sxpin" }); } if (!this.pin.isConnected) this.arr.append(this.pin);
     this.pin.hidden = x < -1 || x > W + 1; this.pin.style.transform = `translateX(${x}px)`;
+  }
+
+  /** A small label with the exact time beside a line. */
+  flag(g, t, y, W) {
+    const s = clock(t, 3), k = this.x(t); g.save(); g.font = "600 11.5px UI, sans-serif"; g.textBaseline = "middle"; const w = g.measureText(s).width + 12, x = k + 8 + w > W ? k - 8 - w : k + 8;
+    g.fillStyle = css("--text"); g.beginPath(); g.roundRect(x, y - 10, w, 20, 7); g.fill(); g.fillStyle = css("--solid"); g.fillText(s, x + 6, y + .5); g.restore();
   }
 
   key(e) {
@@ -591,11 +681,11 @@ export class Studio {
     }
     const beat = 60 / this.P.bpm;
     switch (k) {
-      case " ": attempt(() => this.toggle())(); return true; case "s": this.split(); return true; case "delete": case "backspace": this.remove(); return true;
+      case " ": attempt(() => this.toggle())(); return true; case "s": this.split(); return true; case "c": this.setTool(this.tool === "slice" ? "move" : "slice"); return true; case "v": this.setTool("move"); return true; case "+": case "=": this.zoom(.6); return true; case "-": case "_": this.zoom(1.6); return true; case "delete": case "backspace": this.remove(); return true;
       case "arrowleft": attempt(() => this.seek(this.t - (e.shiftKey ? beat : 1)))(); return true; case "arrowright": attempt(() => this.seek(this.t + (e.shiftKey ? beat : 1)))(); return true;
       case "home": attempt(() => this.seek(0))(); return true; case "end": attempt(() => this.seek(endOf(this.P)))(); return true;
       case "l": this.loop(); return true; case "k": this.metro(); return true; case "n": this.snapB.click(); return true; case "f": this.fit(); return true;
-      case "m": if (this.track) this.heads.querySelector(`[data-id="${this.track.id}"] .mute`)?.click(); return true; case "escape": if (this.sel.size) { this.sel.clear(); this.redraw(); } return true;
+      case "m": if (this.track) this.heads.querySelector(`[data-id="${this.track.id}"] .mute`)?.click(); return true; case "escape": if (this.tool === "slice") this.setTool("move"); else if (this.sel.size) { this.sel.clear(); this.redraw(); } return true;
     }
     return false;
   }
