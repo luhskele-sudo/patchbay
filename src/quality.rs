@@ -46,24 +46,32 @@ pub fn is_lossless(i: &Info) -> bool {
 }
 
 /// Levels in dB for each of 1025 steps, from moments across the file:
-/// the average, and the level held for the chosen share of the song.
-fn spectrum(i: &Info, share: f64) -> Res<Option<(Vec<f64>, Vec<f64>)>> {
+/// the average, the level held for the chosen share of the song, and the average of the
+/// levels themselves from four times as many moments, which is what shows Opus's line.
+fn spectrum(i: &Info, share: f64) -> Res<Option<(Vec<f64>, Vec<f64>, Vec<f64>)>> {
     let d = i.duration.max(0.1);
     let mut p = ff_cmd(&["-v", "error", "-i", &i.path, "-map", "0:a:0", "-ac", "2", "-f", "f32le", "-"])?.stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
     let mut o = std::io::BufReader::with_capacity(1 << 18, p.stdout.take().unwrap());
-    let every = N.max((d * i.rate as f64 / 96.0) as usize) * 8;
+    let (gap, mut at_n) = ((d * i.rate as f64 / 96.0) as usize, 0usize);
+    let (every, main) = if gap >= 4 * N { (gap / 4 * 8, 4) } else { (N.max(gap) * 8, 1) };
     let fft = Fft::new();
     let half = N / 2 + 1;
     let (mut total, mut each): (Vec<f64>, Vec<Vec<f32>>) = (vec![0.0; half], vec![]);
+    let (mut usual, mut heard) = (vec![0.0; half], 0usize);
     let mut buf = vec![0u8; N * 8];
     while o.read_exact(&mut buf).is_ok() {
         let x: Vec<f32> = buf.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
         if x.iter().fold(0f32, |m, v| m.max(v.abs())) > 0.004 {             // leave out near silence
             let z = fft.run(&(0..N).map(|k| (x[2 * k] as f64 * fft.win[k], x[2 * k + 1] as f64 * fft.win[k])).collect::<Vec<_>>());
             let e: Vec<f64> = (0..half).map(|k| { let (a, b) = (z[k], z[(N - k) % N]); a.0 * a.0 + a.1 * a.1 + b.0 * b.0 + b.1 * b.1 }).collect();       // left and right together
-            total.iter_mut().zip(&e).for_each(|(t, v)| *t += v);
-            each.push(e.into_iter().map(|v| v as f32).collect());
+            usual.iter_mut().zip(&e).for_each(|(t, v)| *t += (10.0 * (v / ((N * N) as f64 / 4.0) + 1e-15).log10()).max(-120.0));
+            heard += 1;
+            if at_n % main == 0 {
+                total.iter_mut().zip(&e).for_each(|(t, v)| *t += v);
+                each.push(e.into_iter().map(|v| v as f32).collect());
+            }
         }
+        at_n += 1;
         let skip = (every - N * 8) as u64;
         if std::io::copy(&mut (&mut o).take(skip), &mut std::io::sink())? < skip { break }
     }
@@ -74,7 +82,7 @@ fn spectrum(i: &Info, share: f64) -> Res<Option<(Vec<f64>, Vec<f64>)>> {
     let at = (used - 1).min((used as f64 * (1.0 - share / 100.0)) as usize);
     let full = (N * N) as f64 / 4.0;
     let held = (0..half).map(|k| { let mut v: Vec<f32> = each.iter().map(|e| e[k]).collect(); v.sort_by(f32::total_cmp); 10.0 * (v[at] as f64 / full + 1e-15).log10() }).collect();
-    Ok(Some((total.iter().map(|t| 10.0 * (t / used as f64 / full + 1e-15).log10()).collect(), held)))
+    Ok(Some((total.iter().map(|t| 10.0 * (t / used as f64 / full + 1e-15).log10()).collect(), held, usual.iter().map(|t| t / heard as f64).collect())))
 }
 
 /// True if left and right play the same sound, however many channels the file has. What a codec adds to a mono song stays about 60 dB below it; real stereo is rarely 30 below.
@@ -119,15 +127,40 @@ pub fn edges(db: &[f64], rate: f64) -> (Option<f64>, Option<f64>) {
     (Some(cut), (last.0 - main.0 > 700.0).then(|| settle(last.0)))
 }
 
+/// Opus codes 15.6 to 20 kHz as one band and mostly guesses what is in it, which leaves a small step
+/// at 15.6 kHz that stays when the file is converted again. Same steps as opusLine in quality.js.
+pub fn opus_line(db: &[f64], rate: f64) -> Option<f64> {
+    const LINE: f64 = 15600.0;
+    if rate < 40000.0 { return None }
+    let bin = rate / 2.0 / (db.len() - 1) as f64;
+    let gap = (bin * 1.3).max(25.0);
+    let mean = |a: f64, b: f64| { let v = &db[(a / bin).ceil() as usize..=(b / bin) as usize]; v.iter().map(|x| x.max(-120.0)).sum::<f64>() / v.len() as f64 };
+    if mean(LINE + 100.0, LINE + 700.0) < -108.0 { return None }
+    let mid = |mut v: Vec<f64>| { v.sort_by(f64::total_cmp); let h = v.len() / 2; if v.len() % 2 == 1 { v[h] } else { (v[h - 1] + v[h]) / 2.0 } };
+    let drop = |w: f64| {
+        let (mut at, mut near) = (-99f64, vec![]);
+        for d in (-900..=900i32).step_by(20) {
+            let f = LINE + d as f64;
+            let v = mean(f - w, f - gap) - mean(f + gap, f + w);
+            if d.abs() <= 40 { at = at.max(v) } else if d.abs() >= 140 { near.push(v) }
+        }
+        let (m, top) = (mid(near.clone()), near.iter().all(|v| at >= *v));
+        (at - m, (mid(near.iter().map(|v| (v - m).abs()).collect()) * 1.48).max(0.05), top)
+    };
+    let (a, b) = (drop(200.0), drop(600.0));
+    (a.2 && a.0 >= 2.0 && a.0 >= a.1 * 2.5 && b.0 >= 1.5).then_some(LINE)
+}
+
 #[derive(Default, Clone, Debug)]
-pub struct Judged { share: f64, pub full: Option<f64>, pub solid: Option<f64>, pub trace: Option<f64>, pub top: f64 }
+pub struct Judged { share: f64, pub full: Option<f64>, pub solid: Option<f64>, pub trace: Option<f64>, pub top: f64, pub opus: Option<f64> }
 /// What was found out about a file, kept until the settings ask for something else.
 pub fn measure(i: &Info, kept: &Mutex<Option<Judged>>) -> Res<Judged> {
     let share = num(&json!({"s": setting("share")}), "s", 50.0);
     let mut k = kept.lock().unwrap();
     if let Some(j) = k.as_ref().filter(|j| j.share == share) { return Ok(j.clone()) }
     let mut j = Judged { share, ..Default::default() };
-    if let Some((avg, held)) = spectrum(i, share)? {
+    if let Some((avg, held, usual)) = spectrum(i, share)? {
+        j.opus = opus_line(&usual, i.rate as f64);
         (j.full, j.trace) = edges(&avg, i.rate as f64);
         j.solid = match (edges(&held, i.rate as f64).0, j.full) { (Some(s), Some(f)) => Some(s.min(f)), (Some(s), None) => Some(s), (None, f) => f };
         j.top = (1..avg.len()).rev().find(|n| avg[*n] > -100.0).unwrap_or(0) as f64 * i.rate as f64 / N as f64;

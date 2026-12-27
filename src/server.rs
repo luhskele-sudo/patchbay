@@ -275,7 +275,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
             if i.sound() { for x in at(b, "formats").as_array().map_or(&[][..], |a| a).iter().filter_map(|x| x.as_str()) { o.insert(s(x), quality::Plan::json(quality::plan(&i, &f.judged, x)?)); } }
             json!({"plans": o})
         }
-        "qualitycheck" => { let f = one()?; let j = quality::measure(&f.get(), &f.judged)?; json!({"full": j.full, "solid": j.solid, "trace": j.trace, "top": j.top}) }
+        "qualitycheck" => { let f = one()?; let j = quality::measure(&f.get(), &f.judged)?; json!({"full": j.full, "solid": j.solid, "trace": j.trace, "top": j.top, "opus": j.opus}) }
         "loudness" => { let i = one()?.get(); json!({"lufs": media::parse_loudness(&jobs::run_ff(&media::measure_cmd(&i, None)?, i.duration, &|_| {}, None)?)}) }
         "jobpair" => { let j = job_file(b)?; let i = j.src.as_ref().unwrap().get(); json!({"files": [register(&i.path, i.uploaded)?, register(&j.out().unwrap(), false)?]}) }      // a finished file next to what it was made from
         "details" => json!({"groups": details::read(&one()?.get().path)?, "exiftool": details::exiftool().is_some()}),

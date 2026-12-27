@@ -19,7 +19,7 @@ fn go(v: &Value) -> Res<Value> {
         "join" => { let i = at(v, "paths").as_array().unwrap().iter().map(|x| media::probe(x.as_str().unwrap())).collect::<Res<Vec<_>>>()?; let r = media::join_cmd(&i, p, fmt, out)?; json!([r.0, r.1]) }
         "peaks" => { let i = info(v)?; let r = media::peaks(&i.path, i.duration)?; use base64::Engine; json!([base64::engine::general_purpose::STANDARD.encode(r.0), r.1]) }
         "room" => { let r = media::reverb_ir()?; json!([r.0.to_string_lossy(), r.1]) }
-        "quality" => { let i = info(v)?; let k = Default::default(); let j = quality::measure(&i, &k)?; let mut o = json!({"full": j.full, "solid": j.solid, "trace": j.trace, "top": j.top}); for f in ["mp3", "m4a", "opus", "ogg", "wma", "flac"] { o[f] = quality::Plan::json(quality::plan(&i, &k, f)?) } o }
+        "quality" => { let i = info(v)?; let k = Default::default(); let j = quality::measure(&i, &k)?; let mut o = json!({"full": j.full, "solid": j.solid, "trace": j.trace, "top": j.top, "line": j.opus}); for f in ["mp3", "m4a", "opus", "ogg", "wma", "flac"] { o[f] = quality::Plan::json(quality::plan(&i, &k, f)?) } o }
         "settings" => env::save_settings(p)?,
         "row" => Value::Object(tags::row(text(v, "path"))?),
         "write" => { let c = match text(v, "cover") { "" => tags::Cover::Keep, "none" => tags::Cover::Remove, f => tags::Cover::Put(std::sync::Arc::new(tags::cover_bytes(f, int_or(v, "limit", 0) as u32)?)) }; let path = text(v, "path"); let b = tags::write(path, p, &c, int_or(v, "limit", 0) as u32, on(v, "clear"), on(v, "keep"))?; if on(v, "back") { tags::save(&b, path)? } json!({}) }

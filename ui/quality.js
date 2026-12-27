@@ -8,7 +8,7 @@ export const GUIDES = {
 export const GUIDE_NAME = { mp3: "MP3", aac: "AAC, M4A", vorbis: "OGG Vorbis", opus: "Opus" };
 const LOSSLESS = /^(flac|alac|ape|wavpack|tta|truehd|mlp|wmalossless|pcm_.*|dsd.*)$/;
 export const isLossless = (f) => LOSSLESS.test(f.acodec || "");
-export const guideFor = (f) => (f.acodec === "aac" ? "aac" : f.acodec === "opus" ? "opus" : f.acodec === "vorbis" ? "vorbis" : "mp3");
+export const guideFor = (f, opus) => (opus ? "opus" : f.acodec === "aac" ? "aac" : f.acodec === "opus" ? "opus" : f.acodec === "vorbis" ? "vorbis" : "mp3");
 export const claimed = (f) => f.abitrate || (f.kind === "audio" ? f.bitrate : 0) || 0;
 const band = (g, khz) => GUIDES[g].find(([a, b]) => khz >= a && khz < b);
 
@@ -31,6 +31,31 @@ export function edges(db, rate) {
   const main = found.find((x) => x[1] >= 15 && x[0] >= 10000) || found.at(-1), cut = settle(main[0]);
   return cut >= 20600 ? none : { cut, trace: found.at(-1)[0] - main[0] > 700 ? settle(found.at(-1)[0]) : null };
 }
+// Opus codes everything from 15.6 to 20 kHz as one band, and at YouTube's bitrates mostly guesses what is in it.
+// That leaves a small sudden step in level at 15.6 kHz, which stays when the file is converted again.
+// db: each frequency's level in dB, averaged over the song. Gives 15600 if the step is there and nothing near it looks the same.
+export const OPUS_LINE = 15600;
+export function opusLine(db, rate) {
+  const bin = rate / 2 / (db.length - 1), cum = new Float64Array(db.length + 1), gap = Math.max(25, bin * 1.3);
+  if (rate < 40000) return null;
+  for (let i = 0; i < db.length; i++) cum[i + 1] = cum[i] + Math.max(db[i], -120);
+  const mean = (a, b) => { const i = Math.ceil(a / bin), j = Math.floor(b / bin) + 1; return (cum[j] - cum[i]) / (j - i); };
+  if (mean(OPUS_LINE + 100, OPUS_LINE + 700) < -108) return null;
+  const mid = (v) => { v = [...v].sort((a, b) => a - b); const h = v.length >> 1; return v.length % 2 ? v[h] : (v[h - 1] + v[h]) / 2; };
+  const drop = (w) => {                           // the step at the line, and what counts as normal around it
+    let at = -99; const near = [];
+    for (let d = -900; d <= 900; d += 20) { const f = OPUS_LINE + d, v = mean(f - w, f - gap) - mean(f + gap, f + w); if (Math.abs(d) <= 40) at = Math.max(at, v); else if (Math.abs(d) >= 140) near.push(v); }
+    const m = mid(near); return { step: at - m, noise: Math.max(.05, mid(near.map((v) => Math.abs(v - m))) * 1.48), top: at >= Math.max(...near) };
+  };
+  const a = drop(200), b = drop(600);
+  return a.top && a.step >= 2 && a.step >= a.noise * 2.5 && b.step >= 1.5 ? OPUS_LINE : null;
+}
+// The average level in dB of each frequency, from the worker's counts.
+export function usual(m) {
+  const out = new Float32Array(m.bins).fill(-140);
+  if (m.heard) for (let k = 0; k < m.bins; k++) { let s = 0; for (let l = 0; l < 141; l++) s += m.hist[k * 141 + l] * (l - 140); out[k] = s / m.heard; }
+  return out;
+}
 // The level each frequency holds for a given share of the song, from the worker's counts.
 export function held(m, share) {
   const out = new Float32Array(m.bins), need = m.heard * (share / 100);
@@ -46,7 +71,8 @@ export function reach(db, rate) {
 }
 const KH = (hz) => `${(hz / 1000).toFixed(1)} kHz`;
 
-export function verdict(f, cut, top, trace, strict) {
+export function verdict(f, cut, top, trace, strict, opus) {
+  if (opus) return viaOpus(f, cut, top, trace);
   // strict: { solid, full }. Bursts above the solid part are described, not hidden.
   const v = judge(f, cut, top, trace), s = strict;
   if (!s?.solid) return v;
@@ -56,6 +82,12 @@ export function verdict(f, cut, top, trace, strict) {
   const as = band("mp3", s.solid / 1000)[2], rest = `Higher sounds, up to ${KHZ(high)}, are only there some of the time.`;
   if (v.mood === "bad") return { mood: "bad", title: `Solid quality of about ${as} kbps`, text: `${isLossless(f) ? `This is a ${f.ext.toUpperCase()}` : `It says ${claimed(f)} kbps`}, but most of the song stops at ${KHZ(s.solid)}. ${rest} That can mean it was converted up, or that the music or the encoder rarely uses the top.` };
   return { ...v, text: `Most of the song stops at ${KHZ(s.solid)}. ${rest}` };
+}
+function viaOpus(f, cut, top, trace) {
+  const at = KHZ(OPUS_LINE), br = claimed(f), why = `There is a faint line at ${at}, where Opus begins its highest band. The highs above it are mostly approximated.`;
+  if (f.acodec === "opus") { const v = judge(f, cut, top, trace); return { ...v, text: `${v.text} ${why}` }; }
+  const from = "YouTube serves most of its music as Opus, usually at 130 to 160 kbps.", over = isLossless(f) || br > 200;
+  return { mood: over ? "bad" : "ok", title: over ? "Converted up from Opus" : "Converted from Opus", text: `${isLossless(f) ? `This is a ${f.ext.toUpperCase()}` : br ? `It says ${br} kbps` : "It has been encoded again"}, but the sound was Opus before. ${why} ${from}${over ? " The extra size adds no quality." : ""}`, note: "The line shows the sound went through Opus. It can't show how good the song was before that." };
 }
 function judge(f, cut, top, trace) {
   const br = claimed(f), name = { mp3: "MP3", aac: "AAC", opus: "Opus", vorbis: "OGG" }[f.acodec] || f.ext.toUpperCase(), khz = (cut || 0) / 1000;

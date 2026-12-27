@@ -1,7 +1,7 @@
 // The Spectrum page: what a file's sound contains, alone or against another file.
 import { S, api, attempt, btn, busy, bytes, check, clamp, clock, describe, emptyState, field, go, h, icon, iconBtn, modal, panel, pick, segmented, select, slider, toast, url } from "./core.js";
 import { move, opened, setLight } from "./motion.js";
-import { GUIDES, GUIDE_NAME, claimed, KHZ, edges, guideFor, held, reach, verdict } from "./quality.js";
+import { GUIDES, GUIDE_NAME, claimed, KHZ, edges, guideFor, held, OPUS_LINE, opusLine, reach, usual, verdict } from "./quality.js";
 
 const PAL = {
   heat: [[0, 0, 0, 0], [.14, 0, 0, 54], [.3, 70, 0, 120], [.45, 160, 0, 120], [.6, 238, 10, 40], [.72, 255, 90, 0], [.85, 255, 214, 20], [1, 255, 255, 236]],
@@ -34,7 +34,7 @@ const PAD = { l: 52, r: 58, t: 26, b: 24 };
 export class Spectrum {
   constructor() {
     const u = S.settings.ui?.spectrum || {};
-    this.u = { n: 2048, win: "hann", pal: "heat", floor: -120, bar: true, line: true, log: false, thr: 12, match: true, avg: true, ...u };
+    this.u = { n: 2048, win: "hann", pal: "heat", floor: -120, bar: true, line: true, opus: true, log: false, thr: 12, match: true, avg: true, ...u };
     this.s = [null, null]; this.view = null; this.mode = "stack"; this.hi = false; this.off = 0; this.ch = "m"; this.split = .5; this.guide = "auto"; this.hear = 0;
     this.el = h("section", { class: "page", "data-tab": "spectrum", "aria-label": "Spectrum" });
     this.empty();
@@ -105,7 +105,7 @@ export class Spectrum {
       await Promise.all(fs.map(async (x, i) => {
         const m = await this.run(i, 0, x.f.duration, Math.max(20, Math.ceil(x.f.duration / spc)), (v) => { p[i] = v; bar.style.width = `${((p[0] + p[1]) / fs.length) * 100}%`; });
         if (this.token !== my) return;
-        x.m = m; const e = edges(m.avg, m.rate); x.full = e.cut; x.trace = e.trace; x.top = reach(m.avg, m.rate); this.judge(x);
+        x.m = m; const e = edges(m.avg, m.rate); x.full = e.cut; x.trace = e.trace; x.top = reach(m.avg, m.rate); x.opus = opusLine(usual(m), m.rate); this.judge(x);
       }));
       if (this.token !== my) return;
       if (this.two) { this.align(); this.level(); }
@@ -199,7 +199,7 @@ export class Spectrum {
       panel("Display", false, h("div", { class: "two" }, field("Channel", select(this.ch, [["m", "Both"], ["l", "Left"], ["r", "Right"], ["s", "Difference (side)"]], (v) => { this.ch = v; attempt(() => this.analyse())(); })), field("Colours", select(this.u.pal, [["heat", "Heat"], ["ocean", "Ocean"], ["grey", "Greyscale"]], set("pal"))),
         field("Detail", select(this.u.n, [[1024, "Sharper in time"], [2048, "Balanced"], [4096, "Sharper in pitch"], [8192, "Finest pitch"]], redo("n"))), field("Window", select(this.u.win, [["hann", "Hann"], ["hamming", "Hamming"], ["blackman", "Blackman-Harris"]], redo("win"))),
         field("Frequency scale", select(this.u.log ? "1" : "0", [["0", "Even"], ["1", "Musical"]], (v) => set("log")(v === "1"))), field("Quality bar for", select(this.guide, [["auto", "This file's type"], ...Object.entries(GUIDE_NAME)], (v) => { this.guide = v; this.draw(); }))),
-        slider({ label: "Quietest level shown", min: -160, max: -50, step: 5, def: -120, unit: "dB", get: () => this.u.floor, set: set("floor") }), check("Quality bar", this.u.bar, set("bar")), check("Cut-off line", this.u.line, set("line"), "Traces where the sound stops, a few seconds at a time. A jump often means parts from different sources"), check("Average level graph", this.u.avg, (v) => { set("avg")(v); this.avb.hidden = !v; this.draw(); })));
+        slider({ label: "Quietest level shown", min: -160, max: -50, step: 5, def: -120, unit: "dB", get: () => this.u.floor, set: set("floor") }), check("Quality bar", this.u.bar, set("bar")), check("Cut-off line", this.u.line, set("line"), "Traces where the sound stops, a few seconds at a time. A jump often means parts from different sources"), check("Opus line", this.u.opus, set("opus"), "Marks the faint line at 15.6 kHz that Opus leaves behind, also in files made from it later. YouTube uses Opus"), check("Average level graph", this.u.avg, (v) => { set("avg")(v); this.avb.hidden = !v; this.draw(); })));
     opened(this.el);
     this.el.replaceChildren(h("div", { class: "head" }, h("div", { class: "slots" }, slot(0), this.two && slot(1)), btn("Open", "folder-open", attempt(() => this.choose(0))), this.two ? btn("Stop comparing", null, attempt(async () => { this.stop(true); this.s[1] = null; this.view = null; this.z = [null, null]; this.build(); this.info(); this.draw(); }), "ghost") : btn("Compare with", "columns-2", attempt(() => this.choose(1))), btn("Clear", "x", () => this.clear(), "ghost", { title: "Close everything and go back to the start" })),
       h("div", { class: "body" }, this.two && h("div", { class: "trans", style: { "padding-top": 0 } }, mode, this.hiB), this.box, h("div", { class: "trans" }, this.playB, this.abB, this.read, h("div", { class: "sp" }), iconBtn("Zoom out", "zoom-out", () => this.zoom(2)), iconBtn("Zoom in (or scroll on the picture)", "zoom-in", () => this.zoom(.5)), btn("Whole song", null, () => { this.view = null; this.z = [null, null]; this.draw(); }, "ghost")), this.avb),
@@ -214,12 +214,12 @@ export class Spectrum {
   }
   info() {
     if (!this.loaded) return;
-    const V = this.files.map((x) => verdict(x.f, x.cut, x.top, x.trace, { on: S.settings.strict, solid: x.solid, full: x.full })), db = (v) => (v > 0 ? `${(20 * Math.log10(v)).toFixed(1)} dB` : "Silent");
+    const V = this.files.map((x) => verdict(x.f, x.cut, x.top, x.trace, { on: S.settings.strict, solid: x.solid, full: x.full }, x.opus)), db = (v) => (v > 0 ? `${(20 * Math.log10(v)).toFixed(1)} dB` : "Silent");
     this.vd.replaceChildren(...this.files.map((x, i) => {
       const cs = [...new Set(x.line.map((l) => l[2]).filter(Boolean).map((v) => Math.round(v / 500)))], jump = cs.length > 1 && Math.max(...cs) - Math.min(...cs) >= 3;
       return h("div", { class: "vd " + V[i].mood, style: { "--c": rgb(i ? B_COL : A_COL) } }, h("div", { class: "row" }, this.two && h("b", { class: "ab" }, i ? "B" : "A"), icon(V[i].mood === "bad" ? "triangle-alert" : "check"), h("b", {}, V[i].title)), h("p", { class: "small" }, V[i].text), V[i].note ? h("p", { class: "small dim" }, V[i].note) : jump && !S.settings.strict && h("p", { class: "small dim" }, "The cut-off changes during the song. Parts may come from different sources, or the encoder dropped the highest sounds where it ran short of bits."));
     }), h("p", { class: "dim small" }, "A cut-off is strong evidence, not proof. Quiet or old recordings can stop early by themselves."));
-    const rows = [["Highest edge", (x) => (x.full ? `${(x.full / 1000).toFixed(2)} kHz` : "None found")], ["Solid up to", (x) => (x.solid ? `${(x.solid / 1000).toFixed(2)} kHz` : "The top")], ["Faint traces to", (x) => (x.trace ? `${(x.trace / 1000).toFixed(1)} kHz` : x.top > (x.full || x.m.rate) + 700 ? `${(x.top / 1000).toFixed(1)} kHz` : "None")], ["Codec", (x) => x.f.acodec.toUpperCase().replace("PCM_", "PCM ")], ["Bitrate", (x) => (claimed(x.f) ? `${claimed(x.f)} kbps` : "")], ["Sample rate", (x) => `${x.f.rate / 1000} kHz`],
+    const rows = [["Highest edge", (x) => (x.full ? `${(x.full / 1000).toFixed(2)} kHz` : "None found")], ["Solid up to", (x) => (x.solid ? `${(x.solid / 1000).toFixed(2)} kHz` : "The top")], ["Opus line", (x) => (x.opus ? `${(x.opus / 1000).toFixed(1)} kHz` : "None found")], ["Faint traces to", (x) => (x.trace ? `${(x.trace / 1000).toFixed(1)} kHz` : x.top > (x.full || x.m.rate) + 700 ? `${(x.top / 1000).toFixed(1)} kHz` : "None")], ["Codec", (x) => x.f.acodec.toUpperCase().replace("PCM_", "PCM ")], ["Bitrate", (x) => (claimed(x.f) ? `${claimed(x.f)} kbps` : "")], ["Sample rate", (x) => `${x.f.rate / 1000} kHz`],
       ["Length", (x) => clock(x.m.seconds, 2)], ["Loudness", (x) => (x.lufs === undefined ? "Measuring" : x.lufs == null ? "" : `${x.lufs.toFixed(1)} LUFS`)], ["Peak", (x) => db(Math.max(...x.m.stats.peak))], ["Average level", (x) => db(Math.max(...x.m.stats.rms))], ["Clipped spots", (x) => (x.m.stats.clip ? x.m.stats.clip.toLocaleString() : "None")], ["Stereo", (x) => (x.f.channels === 1 ? "Mono" : x.m.stats.mono ? "Both sides identical" : "Yes")], ["File size", (x) => bytes(x.f.size)]];
     this.facts.replaceChildren(h("div", { class: "facts" + (this.two ? " two2" : "") }, this.two && [h("span"), h("b", { style: { color: rgb(A_COL) } }, "A"), h("b", { style: { color: rgb(B_COL) } }, "B")], rows.map(([l, f]) => { const v = this.files.map(f); return [h("span", { class: "dim" }, l), ...v.map((t) => h("span", { class: this.two && v[0] !== v[1] ? "df" : "" }, t || "Unknown"))]; })));
     if (this.two && this.cmp) this.offS.sync();
@@ -372,6 +372,7 @@ export class Spectrum {
       const who = this.two && this.mode === "stack" ? [i] : this.two ? [0, 1] : [0];
       if (this.u.bar) this.bar(g, p, v, who);
       if (this.u.line && this.mode !== "diff") who.forEach((k) => this.cutline(g, p, v, k));
+      if (this.u.opus && this.mode !== "diff") this.opusmark(g, p, v, who.filter((k) => this.s[k].opus));
       g.font = "600 12px UI, sans-serif"; g.textBaseline = "alphabetic"; g.textAlign = "left";
       const nm = (k, x, m) => { g.fillStyle = this.two ? rgb(k ? B_COL : A_COL) : "#fff"; let t = this.s[k].f.name; while (t.length > 8 && g.measureText(t).width > m) t = t.slice(0, -2); g.fillText((this.two ? `${k ? "B" : "A"}  ` : "") + (t === this.s[k].f.name ? t : t + "…"), x, p.y - 8); };
       if (who.length === 1) nm(who[0], p.x, p.w - 40); else { nm(0, p.x, p.w * .46); nm(1, p.x + p.w * .5, p.w * .46); }
@@ -400,7 +401,7 @@ export class Spectrum {
   }
   // the bar beside the kHz scale: which bitrate usually reaches this high
   bar(g, p, v, who) {
-    const x = this.s[who[0]], G = this.guide === "auto" ? guideFor(x.f) : this.guide, B = GUIDES[G], X = PAD.l + 4, w = this.barW - 14, n = B.length;
+    const x = this.s[who[0]], G = this.guide === "auto" ? guideFor(x.f, x.opus) : this.guide, B = GUIDES[G], X = PAD.l + 4, w = this.barW - 14, n = B.length;
     let tag = null;
     // a block too thin for its label gets a floating one, and the label it would cover steps aside
     const thin = x.cut && B.map(([a, b]) => [clamp(this.fy(Math.min(b * 1000, v.f1), p, v), p.y, p.y + p.h), clamp(this.fy(a * 1000, p, v), p.y, p.y + p.h), a, b]).find(([y0, y1, a, b]) => x.cut / 1000 >= a && x.cut / 1000 < b && y1 - y0 <= 11), near = (y) => thin && Math.abs(y - (thin[0] + thin[1]) / 2) < 15;
@@ -423,6 +424,19 @@ export class Spectrum {
     let up = true;
     for (const [a, b, c] of x.line) { if (!c) { up = true; continue; } const y = this.fy(c, p, v), X = (t) => p.x + ((t + o - v.t0) / (v.t1 - v.t0)) * p.w; g[up ? "moveTo" : "lineTo"](X(a), y); g.lineTo(X(b), y); up = false; }
     g.stroke(); g.restore();
+  }
+  // points at Opus's faint line from both ends, so the line itself stays visible
+  opusmark(g, p, v, who) {
+    const y = Math.round(this.fy(OPUS_LINE, p, v)) + .5;
+    if (!who.length || y < p.y + 4 || y > p.y + p.h - 4) return;
+    const label = `${who.length < 2 && this.two && this.mode === "split" ? `${who[0] ? "B" : "A"}: ` : ""}Opus line, ${KHZ(OPUS_LINE)}`;
+    g.save(); g.font = "600 11px UI, sans-serif"; g.textBaseline = "middle"; g.textAlign = "left";
+    const w = g.measureText(label).width + 16, x = p.x + p.w - w - 8, up = y + 25 > p.y + p.h, ty = up ? y - 24 : y + 6;
+    g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.shadowColor = "#000"; g.shadowBlur = 3;
+    g.beginPath(); g.moveTo(p.x, y); g.lineTo(p.x + 22, y); g.moveTo(p.x + p.w - 22, y); g.lineTo(p.x + p.w, y); g.stroke();
+    g.lineWidth = 1; g.globalAlpha = .75; g.setLineDash([1, 7]); g.beginPath(); g.moveTo(p.x + 26, y); g.lineTo(p.x + p.w - 26, y); g.stroke();
+    g.globalAlpha = 1; g.shadowBlur = 0; g.fillStyle = "rgba(10,11,14,.82)"; g.beginPath(); g.roundRect(x, ty, w, 18, 9); g.fill();
+    g.fillStyle = "#fff"; g.fillText(label, x + 8, ty + 9.5); g.restore();
   }
   average() {
     if (!this.u.avg) return;
@@ -553,7 +567,7 @@ export class Spectrum {
     const add = async (fs) => {
       const nw = fs.filter((f) => f.acodec).map((f) => ({ f })); rows.push(...nw); show();
       let i = 0;
-      await Promise.all([0, 1, 2].map(async () => { while (live && i < nw.length) { const r = nw[i++]; try { const q = await api("qualitycheck", { id: r.f.id }); r.cut = S.settings.strict ? q.solid : q.full; r.v = verdict(r.f, r.cut, q.top, q.trace, { on: S.settings.strict, solid: q.solid, full: q.full }); } catch (e) { r.err = e.message; } if (live) show(); } }));
+      await Promise.all([0, 1, 2].map(async () => { while (live && i < nw.length) { const r = nw[i++]; try { const q = await api("qualitycheck", { id: r.f.id }); r.cut = S.settings.strict ? q.solid : q.full; r.v = verdict(r.f, r.cut, q.top, q.trace, { on: S.settings.strict, solid: q.solid, full: q.full }, q.opus); } catch (e) { r.err = e.message; } if (live) show(); } }));
     };
     const { pickFolder } = await import("./core.js");
     const d = modal("Check many files", h("div", { class: "row wrap" }, btn("Add songs", "plus", attempt(async () => add(await pick(["audio"], "Choose songs to check"))), "main"), btn("Add a folder", "folder", attempt(async () => add(await pickFolder()))), check("Only suspicious", false, (v) => { bad = v; show(); }), note), box,
