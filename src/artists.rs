@@ -1,5 +1,5 @@
 //! Artist pages for the Player: who they are, their songs, albums and singles, as YouTube Music lists them. Saving is Grab's job.
-use crate::{env::*, finder, grab::agent, images, jobs::hub, media::re, say, util::*};
+use crate::{env::*, finder, grab::{self, agent}, images, jobs::hub, media::re, say, util::*};
 use serde_json::{json, Value};
 use sha1::Digest;
 use std::{collections::HashMap, fs, path::PathBuf, sync::{Mutex, OnceLock}, time::Duration};
@@ -25,11 +25,15 @@ fn ask(what: &str, more: &[(&str, &str)]) -> Res<Value> {
     for (k, v) in more { if !v.is_empty() { b[*k] = json!(v) } }
     let r = agent().post(format!("{SITE}{what}?prettyPrint=false")).config().timeout_global(Some(Duration::from_secs(25))).http_status_as_error(false).build()
         .header("Content-Type", "application/json").header("Origin", "https://music.youtube.com").header("User-Agent", format!("Patchbay/{VERSION}")).send(b.to_string());
+    #[cfg(feature = "testing")]
+    if let Err(e) = &r { eprintln!("{what}: {e:?}") }
     let Ok(r) = r else { say!("Couldn't reach YouTube Music. Check your internet connection") };
     match r.status().as_u16() { 200 => {} 400 | 404 => say!("YouTube Music doesn't have that page any more"), 403 | 429 | 503 => say!("YouTube Music is asking for a break. Wait a minute and try again"), c => say!("YouTube Music answered with an error ({c})") }
     let t = r.into_body().into_with_config().limit(40_000_000).read_to_vec().map_err(|_| Fail::Msg(s("YouTube Music's answer was cut off. Try again")))?;
     serde_json::from_slice(&t).map_err(|_| Fail::Msg(s("YouTube Music sent an answer Patchbay couldn't read")))
 }
+/// The same, with a second try when the first one is lost on the way.
+fn sure(what: &str, more: &[(&str, &str)]) -> Res<Value> { ask(what, more).or_else(|_| { std::thread::sleep(Duration::from_millis(400)); ask(what, more) }) }
 fn valid(id: &str) -> Res<()> { if id.is_empty() || id.len() > 90 || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_') { say!("That isn't an artist page") } Ok(()) }
 
 // ---------------------------------------------------------------- reading the answers
@@ -54,11 +58,11 @@ fn card(x: &Value) -> Value {
     let kind = bits.iter().find(|b| ["Album", "Single", "EP"].contains(b)).copied().unwrap_or("");
     json!({"id": text(at(at(x, "navigationEndpoint"), "browseEndpoint"), "browseId"), "v": text(at(at(x, "navigationEndpoint"), "watchEndpoint"), "videoId"), "t": runs(at(x, "title")), "sub": sub, "y": year, "kind": kind, "ex": explicit(at(x, "subtitleBadges")), "pic": picture(at(x, "thumbnailRenderer"))})
 }
-/// One song in a list. Songs that can't be played have no `v`.
+/// One song in a list. Songs that can't be played have no `v`. With `mv`, that `v` is its music video, which has a sound of its own.
 fn song(x: &Value) -> Value {
     let col = |i: usize| at(x, "flexColumns").get(i).map_or(s(""), |c| runs(first(c, "text")));
     let al = at(x, "flexColumns").get(3).map_or(s(""), |c| s(first(c, "browseId").as_str().unwrap_or("")));
-    json!({"v": text(at(x, "playlistItemData"), "videoId"), "t": col(0), "by": col(1), "plays": col(2), "al": col(3), "alid": al, "secs": at(x, "fixedColumns").get(0).map_or(0.0, |c| secs(&runs(first(c, "text")))), "n": runs(at(x, "index")), "ex": explicit(at(x, "badges")), "pic": picture(at(x, "thumbnail"))})
+    json!({"v": text(at(x, "playlistItemData"), "videoId"), "t": col(0), "by": col(1), "plays": col(2), "al": col(3), "alid": al, "secs": at(x, "fixedColumns").get(0).map_or(0.0, |c| secs(&runs(first(c, "text")))), "n": runs(at(x, "index")), "ex": explicit(at(x, "badges")), "pic": picture(at(x, "thumbnail")), "mv": every(x, "musicVideoType").iter().any(|k| *k == "MUSIC_VIDEO_TYPE_OMV")})
 }
 fn cards(v: &Value) -> Vec<Value> { every(v, "musicTwoRowItemRenderer").into_iter().map(card).filter(|c| on(c, "t") && (on(c, "id") || on(c, "v"))).collect() }
 fn songs(v: &Value) -> Vec<Value> { every(v, "musicResponsiveListItemRenderer").into_iter().map(song).filter(|c| on(c, "t")).collect() }
@@ -98,6 +102,18 @@ fn read_videos(id: &str) -> Res<Vec<Value>> {
     let l = whole(ask("browse", &[("browseId", id)])?, &songs, 500);
     Ok(l.into_iter().filter(|x| on(x, "v")).map(|x| json!({"id": "", "v": x["v"], "t": x["t"], "sub": x["by"], "y": "", "kind": "", "ex": x["ex"], "pic": x["pic"], "secs": x["secs"]})).collect())
 }
+/// Album pages lead to a song's music video when it has one. The album's own playlist holds the same entries with the songs themselves.
+fn sounds(page: &Value, l: &mut [Value]) {
+    let rows = |v: &Value| every(v, "musicResponsiveListItemRenderer").into_iter().map(|x| (s(text(at(x, "playlistItemData"), "playlistSetVideoId")), song(x))).collect::<Vec<_>>();
+    let Some(list) = every(page, "playlistId").into_iter().filter_map(|x| x.as_str()).find(|x| x.starts_with("OLAK5uy_")) else { return };
+    let Ok(v) = sure("browse", &[("browseId", &format!("VL{list}"))]) else { return };
+    let real: HashMap<String, Value> = whole(v, &|v| rows(v).into_iter().map(|(k, x)| json!({"k": k, "x": x})).collect(), 600).into_iter().map(|x| (s(text(&x, "k")), x["x"].clone())).collect();
+    let keys: Vec<(String, String)> = rows(page).into_iter().map(|(k, x)| (s(text(&x, "v")), k)).collect();
+    for x in l.iter_mut().filter(|x| on(x, "mv")) {
+        let Some(r) = keys.iter().find(|k| k.0 == text(x, "v") && !k.1.is_empty()).and_then(|k| real.get(&k.1)) else { continue };
+        if on(r, "v") && !on(r, "mv") { x["v"] = r["v"].clone(); x["mv"] = json!(false) }
+    }
+}
 fn read_album(id: &str) -> Res<Value> {
     let v = ask("browse", &[("browseId", id)])?;
     let h = first(&v, "musicResponsiveHeaderRenderer");
@@ -109,7 +125,55 @@ fn read_album(id: &str) -> Res<Value> {
     let by = runs(at(h, "straplineTextOne"));
     for (i, x) in l.iter_mut().enumerate() { if !on(x, "n") { x["n"] = json!(format!("{}", i + 1)) } if !on(x, "by") { x["by"] = json!(by) } }
     if l.is_empty() { say!("YouTube Music doesn't list any songs for that album") }
+    if l.iter().any(|x| on(x, "mv")) { sounds(&v, &mut l) }
     Ok(json!({"id": id, "t": runs(at(h, "title")), "by": by, "kind": kind, "y": year, "pic": picture(at(h, "thumbnail")), "about": runs(at(first(at(h, "description"), "musicDescriptionShelfRenderer"), "description")), "songs": l}))
+}
+
+// ---------------------------------------------------------------- the album version of a song
+/// Songs as albums have them, never videos.
+fn tracks(q: &str) -> Res<Vec<Value>> {
+    let v = sure("search", &[("query", q), ("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA==")])?;
+    Ok(every(&v, "musicResponsiveListItemRenderer").into_iter().map(|x| {
+        let mut c = song(x);
+        let about = s(text(&c, "by")); let bits: Vec<&str> = about.split(" • ").collect();              // artist, album, length
+        if let [by, al, len] = bits[..] { c["by"] = json!(by); c["al"] = json!(al); c["secs"] = json!(secs(len)) }
+        c
+    }).filter(|c| on(c, "v") && on(c, "t") && !on(c, "mv") && num(c, "secs", 0.0) > 0.0).collect())
+}
+fn plain_title(t: &str) -> String { finder::words(&re!(r"(?i)\s*[\(\[](feat|ft|with|prod)\b[^\)\]]*[\)\]]|\s+(feat|ft)\.?\s.*$").replace_all(t, "")) }
+fn people(t: &str) -> Vec<String> { re!(r"(?i)\s*(?:,|&|\bx\b|\band\b|\bfeat\b\.?|\bft\b\.?)\s*").split(t).map(finder::words).filter(|x| !x.is_empty()).collect() }
+/// The one with exactly this title, by the same artist. A video may be longer than its song, but hardly shorter.
+fn same<'a>(l: &'a [Value], title: &str, by: &str, len: f64) -> Option<&'a Value> {
+    let (t, who) = (plain_title(title), people(by));
+    if t.is_empty() { return None }
+    l.iter().find(|x| { let more = len - num(x, "secs", 0.0); plain_title(text(x, "t")) == t && people(text(x, "by")).iter().any(|p| who.contains(p)) && (len <= 0.0 || (more > -20.0 && more < 180.0)) })
+}
+/// For an official music video, the song it belongs to. Nothing for songs, covers, remixes and everything else.
+pub fn album_version(id: &str) -> Res<Option<Value>> {
+    if id.len() != 11 || valid(id).is_err() { return Ok(None) }
+    let v = sure("next", &[("videoId", id)])?;
+    let Some(x) = every(&v, "playlistPanelVideoRenderer").into_iter().find(|x| text(x, "videoId") == id) else { return Ok(None) };
+    if !every(x, "musicVideoType").iter().any(|k| *k == "MUSIC_VIDEO_TYPE_OMV") { return Ok(None) }
+    let (t, line) = (runs(at(x, "title")), runs(at(x, "longBylineText")));
+    let by = line.split(" • ").next().unwrap_or("");
+    let (who, name) = grab::split_title(&t, by);
+    let l = tracks(&format!("{by} {name}"))?;
+    let len = secs(&runs(at(x, "lengthText")));
+    Ok(same(&l, &name, by, len).or_else(|| same(&l, &name, &who, len)).cloned())
+}
+/// Album versions of what someone typed, at most three. Asking for a video, or for a version nobody has on an album, finds none.
+pub fn album_songs(q: &str) -> Res<Vec<Value>> {
+    let w = finder::words(q); let w: Vec<&str> = w.split(' ').filter(|x| !["official", "audio", "song", "by", "the", "a", "hq", "album", "version", "lyrics", "explicit"].contains(x)).collect();
+    if w.is_empty() || w.iter().any(|x| ["video", "mv"].contains(x)) { return Ok(vec![]) }
+    let all = w.iter().any(|x| ["slowed", "sped", "reverb", "remix", "live", "cover", "nightcore", "instrumental", "acoustic", "karaoke", "demo", "edit", "loop"].contains(x));
+    let mut l = tracks(q)?;
+    let hits = |x: &Value| { let has = finder::words(&format!("{} {} {}", text(x, "t"), text(x, "by"), text(x, "al"))); w.iter().filter(|a| has.split(' ').any(|b| b == **a)).count() };
+    // a slip of the keys is forgiven only when nothing fits completely
+    let least = if all || l.iter().any(|x| hits(x) == w.len()) { w.len() } else { (w.len() * 2).div_ceil(3) };
+    // copies by others, unless that's what was asked for
+    let copy = |x: &Value| { let has = finder::words(&format!("{} {} {}", text(x, "t"), text(x, "by"), text(x, "al"))); ["karaoke", "ringtone", "ringtones", "tribute", "originally performed", "made famous", "in the style of"].iter().any(|k| format!(" {has} ").contains(&format!(" {k} ")) && !k.split(' ').any(|p| w.contains(&p))) };
+    l.retain(|x| hits(x) >= least && !copy(x));
+    l.truncate(3); Ok(l)
 }
 
 // ---------------------------------------------------------------- pictures, kept so that favourites show without waiting
@@ -181,6 +245,15 @@ mod tests {
     use super::*;
     #[test]
     fn days() { assert_eq!(today(0.0), "19700101"); assert_eq!(today(1798044174.0), "20261223"); assert_eq!(today(1709164800.0), "20240229"); }
+    #[test]
+    fn versions() {
+        let l = [json!({"v": "1", "t": "On Nothing (Slowed)", "by": "Yeat", "secs": 150.0}), json!({"v": "2", "t": "ON NOTHING", "by": "Someone", "secs": 124.0}), json!({"v": "3", "t": "ON NOTHING", "by": "Yeat & Friend", "secs": 124.0}), json!({"v": "4", "t": "Stay With Me (feat. B)", "by": "Sam", "secs": 170.0})];
+        let f = |t: &str, by: &str, n: f64| same(&l, t, by, n).map(|x| text(x, "v").to_string());
+        assert_eq!(f("On Nothing", "Yeat", 130.0).as_deref(), Some("3")); assert_eq!(f("On Nothing", "Yeat", 90.0), None); assert_eq!(f("On Nothing", "Yeat", 900.0), None);
+        assert_eq!(f("On Nothing (Live)", "Yeat", 130.0), None); assert_eq!(f("On Nothing", "Nobody", 130.0), None);
+        assert_eq!(f("Stay", "Sam", 170.0), None); assert_eq!(f("Stay with me", "SAM", 175.0).as_deref(), Some("4"));
+        assert_eq!(people("Yeat, Don Toliver & Lil X"), ["yeat", "don toliver", "lil"]);
+    }
     #[test]
     fn small() {
         assert_eq!(secs("1:43"), 103.0); assert_eq!(secs("1:02:03"), 3723.0); assert_eq!(secs("5.9M plays"), 0.0);

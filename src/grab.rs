@@ -1,5 +1,5 @@
 //! Saving music from links, with yt-dlp. Patchbay fetches yt-dlp itself, checks it, and does the converting and tagging.
-use crate::{artists, env::*, finder, images, jobs::{hub, queue, Job}, library, media::{self, re}, say, tags, util::*};
+use crate::{artists, env::*, finder, images, jobs::{hub, queue, Job}, library, media::{self, re}, quality, say, tags, util::*};
 use serde_json::{json, Value};
 use sha2::Digest;
 use std::{fs, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, process::{Child, Stdio}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Arc, Mutex}, time::Duration};
@@ -264,13 +264,21 @@ fn find(b: &Value) -> Res<Value> {
     }
     if q.is_empty() { say!("Type a song, or paste a link") }
     let is = link(&q);
+    // the same song as its album has it, looked for at the same time
+    let one = re!(r"(?i)^https?://(?:[\w-]+\.)?(?:youtube\.com/(?:watch\?(?:\S*&)?v=|shorts/|live/)|youtu\.be/)([\w-]{11})").captures(&q).map(|m| s(&m[1]));
+    let (want, typed) = (on(b, "album"), q.clone());
+    let albums = std::thread::spawn(move || if !want { Ok(vec![]) } else if let Some(v) = one { artists::album_version(&v).map(|x| x.into_iter().collect()) } else if is { Ok(vec![]) } else { artists::album_songs(&typed) });
     let mut a = ["-J", "--flat-playlist", "--playlist-end", "300"].map(s).to_vec();
     if is { if re!(r"[?&]v=|youtu\.be/").is_match(&q) { a.push(s("--no-playlist")) } } else { q = format!("ytsearch{}:{q}", int_or(b, "n", 16).clamp(1, 40)) }
     a.extend([s("--"), q]);
     let mut o = String::new();
     run(&a, &|| mine.load(SeqCst), &mut |l| { o += l; o.push('\n') })?;
     let v: Value = serde_json::from_str(o.trim()).map_err(|_| Fail::Msg(s("The site's answer couldn't be read. Updating yt-dlp may help")))?;
-    let all: Vec<Value> = match at(&v, "entries").as_array() { Some(e) => e.iter().filter(|x| x.is_object() && !["[Private video]", "[Deleted video]"].contains(&text(x, "title"))).map(entry).collect(), None => vec![entry(&v)] };
+    let mut all: Vec<Value> = match at(&v, "entries").as_array() { Some(e) => e.iter().filter(|x| x.is_object() && !["[Private video]", "[Deleted video]"].contains(&text(x, "title"))).map(entry).collect(), None => vec![entry(&v)] };
+    let songs = albums.join().unwrap_or(Ok(vec![])).unwrap_or_else(|_| { if said.is_null() { said = json!("Couldn't check YouTube Music for the album version just now. Search again to try once more") } vec![] });
+    if is && !songs.is_empty() { if let Some(x) = all.first_mut() { x["mv"] = json!(true) } }
+    all.retain(|x| !songs.iter().any(|a| text(x, "url").contains(text(a, "v"))));
+    for a in songs.iter().rev() { all.insert(0, json!({"url": format!("https://music.youtube.com/watch?v={}", text(a, "v")), "title": a["t"], "by": a["by"], "secs": a["secs"], "art": a["pic"], "plays": a["plays"], "album": a["al"], "list": false, "live": false})) }
     if all.is_empty() { say!("Nothing was found") }
     Ok(json!({"found": all, "list": if is && at(&v, "entries").is_array() { json!({"title": text(&v, "title"), "by": tidy_name(if on(&v, "uploader") { text(&v, "uploader") } else { text(&v, "channel") })}) } else { Value::Null }, "said": said}))
 }
@@ -343,6 +351,10 @@ fn work(j: &Job, out: &str, url: &str, o: &Value) -> Res<()> {
 }
 fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
     let (fmt, video) = (text(o, "format"), text(o, "format") == "mp4");
+    // in a playlist, a music video makes way for the song itself
+    let swapped = (on(o, "swap") && !video).then(|| { j.busy("Looking for the album version"); let id = re!(r"(?:[?&]v=|youtu\.be/)([\w-]{11})").captures(url).map(|m| s(&m[1]))?; artists::album_version(&id).unwrap_or_else(|_| { j.also("Couldn't check for an album version"); None }) }).flatten().map(|x| format!("https://music.youtube.com/watch?v={}", text(&x, "v")));
+    let url = swapped.as_deref().unwrap_or(url);
+    if swapped.is_some() { j.also("The album version, not the music video") }
     let h = int_or(o, "height", 1080).clamp(144, 4320);
     let f = match fmt { "mp4" => format!("bv*[height<={h}][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b"), "m4a" => s("ba[acodec^=mp4a]/ba/b"), "opus" => s("ba[acodec=opus]/ba/b"), "mp3" => s("ba[acodec=mp3]/ba/b"), _ => s("ba/b") };
     let mut a = ["--no-playlist", "--newline", "--progress", "--no-simulate", "--progress-template", "download:PB|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(info.vcodec)s", "--no-mtime", "--retries", "5", "--fragment-retries", "10", "--concurrent-fragments", "4", "--write-info-json", "--write-thumbnail", "-f"].map(s).to_vec();
@@ -393,9 +405,10 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
             let l: String = std::iter::once(s("ffconcat version 1.0\n")).chain(k.iter().map(|x| format!("file '{}'\ninpoint {:.3}\noutpoint {:.3}\n", name_of(&got).replace('\'', ""), x.0, x.1))).collect();
             let (lf, cutf) = (tmp.join("parts.txt"), tmp.join(format!("cut.{}", ext_of(&got))));
             fs::write(&lf, l)?;
-            if j.ff(&["-f", "concat", "-safe", "0", "-i", &lf.to_string_lossy(), "-map", "0:a:0", "-c", "copy", &cutf.to_string_lossy()].map(s), left, 0.85, 0.88).is_ok() { src = cutf.to_string_lossy().into_owned(); j.note(format!("Cut {:.0} seconds that weren't music", i.duration - left)); i = media::probe(&src)?; i.duration = left }
+            if j.ff(&["-f", "concat", "-safe", "0", "-i", &lf.to_string_lossy(), "-map", "0:a:0", "-c", "copy", &cutf.to_string_lossy()].map(s), left, 0.85, 0.88).is_ok() { src = cutf.to_string_lossy().into_owned(); j.also(&format!("Cut {:.0} seconds that weren't music", i.duration - left)); i = media::probe(&src)?; i.duration = left }
         }
     }
+    if quality::mono(&i).unwrap_or(false) { j.mono.store(true, SeqCst); j.also("Mono, so left and right play the same sound") }
     let codec = i.acodec.clone().unwrap_or_default();
     let same = match codec.as_str() { "opus" => "opus", "vorbis" => "ogg", "aac" => "m4a", "mp3" => "mp3", "flac" => "flac", "alac" => "m4a", _ => "" };
     let to = if fmt == "best" { if same.is_empty() { "m4a" } else { same } } else { fmt };
@@ -416,7 +429,7 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
     if louder > 0.0 {
         let d = got.unwrap_or(0.0);
         if d < 0.5 { save(0.0)?; }                          // nothing gained, so the song stays as it came
-        j.note(format!("{}{}", j.noted().map_or(s(""), |n| n + ". "), if d < 0.5 { s("Already as loud as it can go, so its volume wasn't changed") } else { format!("{d:.1} dB louder") }));
+        j.also(&if d < 0.5 { s("Already as loud as it can go, so its volume wasn't changed") } else { format!("{d:.1} dB louder") });
     }
     // names, numbers and a cover
     j.busy("Tagging");
@@ -434,7 +447,7 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
     if art.is_none() { art = pic.and_then(|p| fs::read(p).ok()).and_then(|d| images::shrink(&d, 1200, true, 92).ok()) }
     if on(o, "source") { t["comment"] = json!(if on(&meta, "webpage_url") { text(&meta, "webpage_url") } else { url }) }
     let cover = art.map_or(tags::Cover::Keep, |d| tags::Cover::Put(Arc::new(d)));
-    if tags::can_tag(&made) { if tags::write(&made, &t, &cover, 0, false, false).is_ok() { j.note(format!("{}Tagged from {from}", j.noted().map_or(s(""), |n| n + ". "))) } }
+    if tags::can_tag(&made) { if tags::write(&made, &t, &cover, 0, false, false).is_ok() { j.also(&format!("Tagged from {from}")) } }
     if j.stopped() { return Err(Fail::Cancelled) }
     fs::rename(&made, out).or_else(|_| fs::copy(&made, out).map(|_| ()))?;
     j.name(&[text(&t, "artist"), text(&t, "title")].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" - "), media::file_ext(to));
@@ -450,16 +463,17 @@ fn bundle(j: &Job, out: &str, items: &[Value], o: &Value) -> Res<()> {
     r
 }
 fn bundle_in(j: &Job, out: &str, items: &[Value], o: &Value, tmp: &Path) -> Res<()> {
-    let (mut z, all, mut missed, mut why) = (Zip::new(out)?, items.len(), vec![], s(""));
+    let (mut z, all, mut missed, mut why, mut flat) = (Zip::new(out)?, items.len(), vec![], s(""), vec![]);
     for (i, it) in items.iter().enumerate() {
         j.part(&format!("Song {} of {all}", i + 1), i as f64 / all as f64, (i + 1) as f64 / all as f64);
         let (t, one) = (at(it, "tags"), tmp.join("song"));
         let title = if on(t, "title") { text(t, "title") } else { text(it, "title") };
         let got = match library::file(text(it, "have")) {
             Ok(p) if on(it, "have") => { let e = ext_of(&p); Ok((PathBuf::from(p), e)) }
-            _ => work(j, &one.to_string_lossy(), text(it, "url"), &with(o, &[("title", it["title"].clone()), ("tags", t.clone())])).map(|_| (one.clone(), j.unname().map_or(s("m4a"), |n| n.1))),
+            _ => work(j, &one.to_string_lossy(), text(it, "url"), &with(o, &[("title", it["title"].clone()), ("tags", t.clone()), ("swap", at(it, "swap").clone())])).map(|_| (one.clone(), j.unname().map_or(s("m4a"), |n| n.1))),
         };
         j.unname(); j.note("");
+        if j.mono.swap(false, SeqCst) && got.is_ok() { flat.push(s(title)) }
         if j.stopped() { return Err(Fail::Cancelled) }
         match got {
             Ok((p, e)) => {
@@ -476,7 +490,9 @@ fn bundle_in(j: &Job, out: &str, items: &[Value], o: &Value, tmp: &Path) -> Res<
         }
     }
     if z.n == 0 { return Err(Fail::Msg(why)) }
-    if !missed.is_empty() { j.note(format!("{} of {all} songs. Missing {}: {why}", z.n, if missed.len() > 3 { format!("{} and {} more", missed[..2].join(", "), missed.len() - 2) } else { missed.join(", ") })) }
+    let names = |l: &[String]| if l.len() > 3 { format!("{} and {} more", l[..2].join(", "), l.len() - 2) } else { l.join(", ") };
+    if !missed.is_empty() { j.also(&format!("{} of {all} songs. Missing {}: {why}", z.n, names(&missed))) }
+    if !flat.is_empty() { j.mono.store(true, SeqCst); j.also(&format!("In mono: {}", names(&flat))) }
     z.end()
 }
 
@@ -505,7 +521,7 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
             for it in at(b, "items").as_array().map_or(&[][..], |a| a).iter().take(3000) {
                 let (url, title) = (s(text(it, "url")), s(text(it, "title")));
                 if !link(&url) { say!("That isn't a web link") }
-                let o = with(&o, &[("title", json!(title)), ("tags", at(it, "tags").clone())]);
+                let o = with(&o, &[("title", json!(title)), ("tags", at(it, "tags").clone()), ("swap", at(it, "swap").clone())]);
                 let shelve = on(&o, "library") && fmt != "mp4";
                 let mut j = Job::fresh(if title.is_empty() { url.clone() } else { title.clone() }, if fmt == "mp4" { "video" } else { "audio" }, if fmt == "best" { "m4a" } else { fmt }, move |j, out| work(j, out, &url, &o));
                 if fmt == "best" { j.said = Some(s("original")) }

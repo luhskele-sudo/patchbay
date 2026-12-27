@@ -1,5 +1,10 @@
 # What's new in Patchbay
 
+## 3.9.0
+- **Artists:** songs on album and single pages now save and play the album version. YouTube Music gives the music video's address for songs that have one, so until now you got the video's sound, sometimes with a different mix or only in mono. Under Music videos, "Save only the sound" still gives the video's own sound.
+- **Grab:** album versions come first when you search. When you paste the link of an official music video, its album version is chosen instead, with the video right below it. In a playlist the album version takes the video's place, and the saved song says so. "Prefer the album version" turns this off, and saving as a video always saves the video itself.
+- **Artists and Grab:** a warning when a saved song is in mono, even when the file claims to be stereo.
+
 ## 3.8.0
 - **Video:** turn many songs into videos at once. Song to video now has a list: add as many songs as you like, or a whole folder, and press a song to see and trim it.
 - **Video:** use the same picture for all songs or one for each. Drop several pictures together and they are matched to the songs, by file name first and then in order.

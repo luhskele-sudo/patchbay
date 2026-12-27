@@ -12,7 +12,7 @@ const views = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n /
 
 export class Grab {
   constructor() {
-    this.o = { format: "best", abitrate: 320, height: 1080, proper: true, trim: false, library: true, link: true, louder: 0, ...S.settings.ui?.grab };
+    this.o = { format: "best", abitrate: 320, height: 1080, proper: true, trim: false, library: true, link: true, album: true, louder: 0, ...S.settings.ui?.grab };
     this.found = null; this.sel = new Set(); this.jobs = new Map(); this.tool = null;
     this.q = h("input", { type: "text", placeholder: "Song and artist, or paste a link", "aria-label": "Song and artist, or a link", spellcheck: false, oninput: () => this.kindOf(), onkeydown: (e) => { if (e.key === "Enter") this.look(); }, onpaste: () => setTimeout(() => { if (isLink(this.q.value)) this.look(); }) });
     this.goB = btn("Find", "search", () => this.look(), "main");
@@ -30,7 +30,13 @@ export class Grab {
     this.el.addEventListener("drop", (e) => { const u = e.dataTransfer.getData("text/uri-list").split("\n").find((l) => isLink(l)); if (u) { e.preventDefault(); this.ask(u.trim()); } });
     onNews("tool", (m) => { if (this.getB) { this.getB.querySelector(".l").textContent = `Getting yt-dlp, ${Math.round(m.p * 100)}%`; this.getB.style.setProperty("--p", m.p); } });
     onJob((j) => { const x = this.jobs.get(j.id); if (!x) return; const old = x.job; x.job = j; this.mark(x); if (j.state === "done" && old?.state !== "done") this.sel.delete(x), this.foot(); });
+    const going = new Set(); this.flat = [];       // songs in mono, told once and together
+    onJob((j) => { if (["waiting", "running"].includes(j.state)) return going.add(j.id); if (!going.delete(j.id) || j.state !== "done" || !j.mono) return; this.flat.push(j); clearTimeout(this.ftm); this.ftm = setTimeout(() => this.tellMono(), 1200); });
     this.draw();
+  }
+  tellMono() {
+    const l = this.flat.splice(0); if (!l.length) return;
+    toast(l.length > 1 ? `${l.length} downloads are in mono, so left and right play the same sound. The exports list says which` : l[0].kind === "zip" ? `Some songs in ${l[0].title} are in mono. The exports list says which` : `${l[0].name || l[0].title} is in mono, so left and right play the same sound. Another upload of it may sound wider`, true);
   }
   save() { clearTimeout(this.tm); this.tm = setTimeout(() => { S.settings.ui = { ...S.settings.ui, grab: this.o }; api("settings", { ui: S.settings.ui }).catch(() => {}); }, 300); }
   async enter() { if (!this.tool) { try { this.tool = await api("grabtool"); } catch { return; } this.draw(); if (this.tool.have) this.fresh(); } }
@@ -83,10 +89,10 @@ export class Grab {
     this.goB.disabled = true; this.note.hidden = true; this.el.classList.add("looking");
     if (this.found) this.list.replaceChildren(...Array.from({ length: 7 }, () => h("div", { class: "hit skel" }, h("i"), h("i"), h("i")))); else this.say("Looking");
     try {
-      const r = await api("grabfind", { q });
+      const r = await api("grabfind", { q, album: this.o.album && this.o.format !== "mp4" });
       if (my !== this.at) return;
-      this.found = r.found.map((x) => ({ ...x })); this.info = r.list; this.sel = new Set(isLink(q) ? this.found.filter((x) => !x.live && !x.list).slice(0, r.list ? 300 : 1) : []); this.last = null;
-      this.note.hidden = true; this.draw(); if (r.said) this.say(r.said);
+      this.found = r.found.map((x) => ({ ...x })); this.info = r.list; this.pair = isLink(q) && this.found[1]?.mv ? this.found.slice(0, 2) : null; this.sel = new Set(isLink(q) ? this.found.filter((x) => !x.live && !x.list).slice(0, r.list ? 300 : 1) : []); this.last = null;
+      this.note.hidden = true; this.draw(); if (r.said) this.say(r.said); else if (this.pair) this.say("This link is the music video, so the album version is chosen instead. Pick the video below it if you want its own sound.");
       this.list.scrollTop = 0; move(this.list, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 280 });
     } catch (e) { if (my === this.at) { if (this.found) this.draw(); this.say(e.message, true); } } finally { if (my === this.at) { this.goB.disabled = false; this.el.classList.remove("looking"); } }
   }
@@ -99,7 +105,7 @@ export class Grab {
         const box = h("input", { type: "checkbox", checked: this.sel.has(x), disabled: !!x.live || x.list, "aria-label": `Choose ${x.title}` });
         x.st = h("div", { class: "gst" });
         const r = x.el = h("div", { class: "hit" + (this.sel.has(x) ? " sel" : ""), onclick: (e) => { if (e.target.closest(".gst button,.hth")) return; e.preventDefault(); if (x.list) return this.ask(x.url); if (!x.live) this.pick(i, e); } },
-          h("button", { type: "button", class: "hth", "aria-label": `Open the page for ${x.title}`, title: "Open its page", onclick: () => open(x.url, "_blank", "noopener") }, icon("music-4"), im, icon("external-link")), h("div", { class: "a" }, h("b", { title: x.title }, x.title), h("span", { class: "dim" }, [x.by, x.views > 0 && views(x.views)].filter(Boolean).join(", "))), h("span", { class: "d dim" }, x.live ? "Live now" : x.list ? "Playlist" : x.secs ? clock(x.secs, 0) : ""), x.st, box);
+          h("button", { type: "button", class: "hth", "aria-label": `Open the page for ${x.title}`, title: "Open its page", onclick: () => open(x.url, "_blank", "noopener") }, icon("music-4"), im, icon("external-link")), h("div", { class: "a" }, h("b", { title: x.title }, x.title), h("span", { class: "dim" }, [x.album != null && h("em", { class: "alv" }, "Album version"), [x.by, x.album && x.album !== x.title && x.album, x.plays, x.views > 0 && views(x.views), x.mv && "music video"].filter(Boolean).join(", ")])), h("span", { class: "d dim" }, x.live ? "Live now" : x.list ? "Playlist" : x.secs ? clock(x.secs, 0) : ""), x.st, box);
         this.mark(x); return r;
       })].filter(Boolean));
   }
@@ -116,15 +122,17 @@ export class Grab {
     const run = ["waiting", "running"].includes(j.state);
     if (run) { if (!x.ring || x.ring.parentNode !== x.st) { x.lab = h("span", { class: "small dim" }); x.ring = h("button", { type: "button", class: "ring", "aria-label": `Stop saving ${x.title}`, title: "Stop", onclick: attempt(() => api("cancel", { job: j.id })) }, icon("x")); x.st.replaceChildren(x.lab, x.ring); } x.ring.style.setProperty("--p", j.progress); x.lab.textContent = j.state === "waiting" ? "Waiting" : j.step || "Working"; return; }
     x.ring = null;
-    x.st.replaceChildren(...(j.state === "done" ? [h("span", { class: "ok" }, icon("check")), j.kind === "audio" && iconBtn("Play", "play", attempt(async () => { const f = await api("useresult", { job: j.id }); if (f.error) throw new Error(f.error); const { songs } = await api("libfrom", { ids: [f.id] }); if (!lib.songs.has(songs[0].id)) lib.songs.set(songs[0].id, songs[0]); await music.start([songs[0].id], 0, false); })), iconBtn("Show in folder", "folder", attempt(() => api("reveal", { job: j.id, folder: true })))].filter(Boolean)
+    x.st.replaceChildren(...(j.state === "done" ? [j.mono && h("span", { class: "small mono", title: "Left and right play the same sound. Another upload of it may sound wider" }, "Mono"), h("span", { class: "ok" }, icon("check")), j.kind === "audio" && iconBtn("Play", "play", attempt(async () => { const f = await api("useresult", { job: j.id }); if (f.error) throw new Error(f.error); const { songs } = await api("libfrom", { ids: [f.id] }); if (!lib.songs.has(songs[0].id)) lib.songs.set(songs[0].id, songs[0]); await music.start([songs[0].id], 0, false); })), iconBtn("Show in folder", "folder", attempt(() => api("reveal", { job: j.id, folder: true })))].filter(Boolean)
       : [h("span", { class: "small bad", title: j.error || "" }, j.state === "failed" ? "Didn't work" : "Stopped"), iconBtn("Try again", "refresh-cw", attempt(() => this.grab([x])))]));
   }
   panel() {
     const o = this.o, set = (x) => { Object.assign(o, x); this.save(); this.panel(); this.foot(); }, v = o.format === "mp4";
     const note = { best: !o.louder && "Exactly what the site streams, with nothing re-encoded. The best sounding choice.", flac: "A bigger file with the same sound. Streaming sites send compressed audio, and FLAC can't add back what was lost.", wav: "A bigger file with the same sound. Streaming sites send compressed audio, and WAV can't add back what was lost." }[o.format];
-    this.pan.replaceChildren(panel("Save as", true, field("Format", select(o.format, KEEP, (x) => set({ format: x }))), ["mp3", "m4a", "opus"].includes(o.format) && field("Quality", select(o.abitrate, [[320, "320 kbps"], [256, "256 kbps"], [192, "192 kbps"], [128, "128 kbps"]], (x) => set({ abitrate: +x }))), v && field("Up to", select(o.height, [[4320, "Best there is"], [2160, "4K"], [1440, "1440p"], [1080, "1080p"], [720, "720p"], [480, "480p"]], (x) => set({ height: +x }))), note && h("p", { class: "dim small" }, note), !v && field("Loudness", select(o.louder, LOUDER, (x) => set({ louder: +x }))), !v && louderNote(o)),
-      ...(v ? [] : [panel("On arrival", true, check("Match with Apple", o.proper, (x) => set({ proper: x }), "Proper title, album, year and a sharp square cover when the song is recognised"), check("Cut parts that aren't music", o.trim, (x) => set({ trim: x }), "Intros and talking that SponsorBlock users have marked, on YouTube"), check("Keep the link in the comment", o.link, (x) => set({ link: x })), check("Add to the Player's library", o.library, (x) => set({ library: x })))]));
+    this.pan.replaceChildren(panel("Save as", true, field("Format", select(o.format, KEEP, (x) => { set({ format: x }); this.swapPair(); })), ["mp3", "m4a", "opus"].includes(o.format) && field("Quality", select(o.abitrate, [[320, "320 kbps"], [256, "256 kbps"], [192, "192 kbps"], [128, "128 kbps"]], (x) => set({ abitrate: +x }))), v && field("Up to", select(o.height, [[4320, "Best there is"], [2160, "4K"], [1440, "1440p"], [1080, "1080p"], [720, "720p"], [480, "480p"]], (x) => set({ height: +x }))), note && h("p", { class: "dim small" }, note), !v && field("Loudness", select(o.louder, LOUDER, (x) => set({ louder: +x }))), !v && louderNote(o)),
+      ...(v ? [] : [panel("On arrival", true, check("Prefer the album version", o.album, (x) => { set({ album: x }); if (this.found) this.look(); }, "Album versions come first, and stand in for official music videos. A video often has a different mix, or only mono sound"), check("Match with Apple", o.proper, (x) => set({ proper: x }), "Proper title, album, year and a sharp square cover when the song is recognised"), check("Cut parts that aren't music", o.trim, (x) => set({ trim: x }), "Intros and talking that SponsorBlock users have marked, on YouTube"), check("Keep the link in the comment", o.link, (x) => set({ link: x })), check("Add to the Player's library", o.library, (x) => set({ library: x })))]));
   }
+  /** Saving as a video means the video itself, and back again for sound. */
+  swapPair() { const [a, b] = this.pair || [], v = this.o.format === "mp4", from = v ? a : b, to = v ? b : a; if (!a || !this.sel.has(from) || this.sel.has(to)) return; this.note.hidden = true; this.sel.delete(from); this.sel.add(to); this.rows(); this.foot(); }
   foot() {
     const l = [...this.sel], n = l.length, t = l.reduce((a, x) => a + (x.secs || 0), 0);
     this.sum.replaceChildren(h("span", {}, n ? `${n} chosen` : "Choose something to save"), h("span", {}, t ? clock(t, 0) : ""));
@@ -133,7 +141,7 @@ export class Grab {
   async grab(only) {
     const l = only || [...this.sel]; if (!l.length) return;
     const busy = l.filter((x) => !["waiting", "running"].includes(x.job?.state)), o = this.o;
-    const { jobs: made } = await api("grab", { items: busy.map((x) => ({ url: x.url, title: x.title })), options: { format: o.format, abitrate: o.abitrate, height: o.height, proper: o.proper, trim: o.trim, library: o.library, louder: o.format === "mp4" ? 0 : o.louder, source: o.link, country: S.pages.tags?.u?.country || "US" } });
+    const { jobs: made } = await api("grab", { items: busy.map((x) => ({ url: x.url, title: x.title, swap: !!this.info && o.album })), options: { format: o.format, abitrate: o.abitrate, height: o.height, proper: o.proper, trim: o.trim, library: o.library, louder: o.format === "mp4" ? 0 : o.louder, source: o.link, country: S.pages.tags?.u?.country || "US" } });
     made.forEach((j, i) => { const x = busy[i], id = j.id ?? j; this.jobs.set(id, x); x.job = jobs.get(id) || (j.id ? j : { id, state: "waiting", progress: 0 }); this.sel.delete(x); x.el?.classList.remove("sel"); if (x.el) x.el.lastChild.checked = false; this.mark(x); });
     this.foot();
   }

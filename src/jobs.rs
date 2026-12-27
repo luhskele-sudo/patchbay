@@ -30,7 +30,7 @@ pub fn hub() -> &'static Hub { static H: OnceLock<Hub> = OnceLock::new(); H.get_
 pub enum St { Waiting, Running, Done, Failed, Cancelled }
 struct Now { state: St, progress: f64, step: String, error: String, out: String, size: u64, note: String, started: f64, finished: f64, sent: f64 }
 type Work = Box<dyn Fn(&Job, &str) -> Res<()> + Send + Sync>;
-pub struct Job { part: Mutex<(String, f64, f64)>, pub id: u64, pub title: String, pub kind: &'static str, pub fmt: String, pub src: Option<File>, from: u64, suffix: String, pub preview: bool, base: String, pub refer: Mutex<Option<String>>, work: Work, now: Mutex<Now>, stop: AtomicBool, proc: Mutex<Option<Arc<Mutex<Child>>>>, named: Mutex<Option<(String, String)>>, pub said: Option<String>, pub after: Option<Box<dyn Fn(&str) + Send + Sync>> }
+pub struct Job { part: Mutex<(String, f64, f64)>, pub id: u64, pub title: String, pub kind: &'static str, pub fmt: String, pub src: Option<File>, from: u64, suffix: String, pub preview: bool, base: String, pub refer: Mutex<Option<String>>, work: Work, now: Mutex<Now>, stop: AtomicBool, proc: Mutex<Option<Arc<Mutex<Child>>>>, named: Mutex<Option<(String, String)>>, pub mono: AtomicBool, pub said: Option<String>, pub after: Option<Box<dyn Fn(&str) + Send + Sync>> }
 impl Job {
     fn new(src: &File, kind: &'static str, fmt: &str, suffix: &str, preview: bool, work: impl Fn(&Job, &str) -> Res<()> + Send + Sync + 'static) -> Job {
         let i = src.get();
@@ -40,7 +40,7 @@ impl Job {
     pub fn fresh(title: String, kind: &'static str, fmt: &str, work: impl Fn(&Job, &str) -> Res<()> + Send + Sync + 'static) -> Job {
         static IDS: AtomicU64 = AtomicU64::new(1);
         Job { part: Mutex::new((s(""), 0.0, 1.0)), id: IDS.fetch_add(1, SeqCst), base: title.clone(), title, kind, fmt: s(fmt), src: None, from: 0, suffix: s(""), preview: false, refer: Mutex::new(None), work: Box::new(work),
-              now: Mutex::new(Now { state: St::Waiting, progress: 0.0, step: s(""), error: s(""), out: s(""), size: 0, note: s(""), started: 0.0, finished: 0.0, sent: 0.0 }), stop: AtomicBool::new(false), proc: Mutex::new(None), named: Mutex::new(None), said: None, after: None }
+              now: Mutex::new(Now { state: St::Waiting, progress: 0.0, step: s(""), error: s(""), out: s(""), size: 0, note: s(""), started: 0.0, finished: 0.0, sent: 0.0 }), stop: AtomicBool::new(false), proc: Mutex::new(None), named: Mutex::new(None), mono: AtomicBool::new(false), said: None, after: None }
     }
     pub fn stopped(&self) -> bool { self.stop.load(SeqCst) }
     /// What the job is doing right now, in a word or two.
@@ -51,11 +51,12 @@ impl Job {
     pub fn unname(&self) -> Option<(String, String)> { self.named.lock().unwrap().take() }
     /// Settle on a better name and type once they are known.
     pub fn name(&self, base: &str, ext: &str) { *self.named.lock().unwrap() = Some((s(base), s(ext))) }
-    pub fn noted(&self) -> Option<String> { Some(self.now.lock().unwrap().note.clone()).filter(|n| !n.is_empty()) }
+    /// Add to what is already noted.
+    pub fn also(&self, t: &str) { let mut n = self.now.lock().unwrap(); n.note = if n.note.is_empty() { s(t) } else { format!("{}. {t}", n.note) } }
     pub fn view(&self) -> Value {
         let n = self.now.lock().unwrap();
         json!({"id": self.id, "title": self.title, "kind": self.kind, "fmt": self.said.as_ref().unwrap_or(&self.fmt), "step": n.step, "state": match n.state { St::Waiting => "waiting", St::Running => "running", St::Done => "done", St::Failed => "failed", St::Cancelled => "cancelled" },
-               "progress": (n.progress * 1e4).round() / 1e4, "error": n.error, "name": name_of(&n.out), "size": n.size, "note": n.note, "preview": self.preview, "ref": *self.refer.lock().unwrap(),
+               "progress": (n.progress * 1e4).round() / 1e4, "error": n.error, "name": name_of(&n.out), "size": n.size, "note": n.note, "mono": self.mono.load(SeqCst), "preview": self.preview, "ref": *self.refer.lock().unwrap(),
                "took": if n.started > 0.0 { ((if n.finished > 0.0 { n.finished } else { now() } - n.started) * 10.0).round() / 10.0 } else { 0.0 }, "from": self.from})
     }
     fn push(&self) { hub().send(json!({"type": "job", "job": self.view()})) }

@@ -77,6 +77,21 @@ fn spectrum(i: &Info, share: f64) -> Res<Option<(Vec<f64>, Vec<f64>)>> {
     Ok(Some((total.iter().map(|t| 10.0 * (t / used as f64 / full + 1e-15).log10()).collect(), held)))
 }
 
+/// True if left and right play the same sound, however many channels the file has. What a codec adds to a mono song stays about 60 dB below it; real stereo is rarely 30 below.
+pub fn mono(i: &Info) -> Res<bool> {
+    let mut p = ff_cmd(&["-v", "error", "-i", &i.path, "-map", "0:a:0", "-ac", "2", "-f", "f32le", "-"])?.stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    let mut o = p.stdout.take().unwrap();
+    let (mut b, mut mid, mut side, mut n) = (vec![0u8; 1 << 18], 0f64, 0f64, 0u64);
+    loop {
+        let mut k = 0;
+        while k < b.len() { match o.read(&mut b[k..]) { Ok(0) | Err(_) => break, Ok(x) => k += x } }
+        for f in b[..k].chunks_exact(8) { let (l, r) = (f32::from_le_bytes(f[..4].try_into().unwrap()) as f64, f32::from_le_bytes(f[4..].try_into().unwrap()) as f64); mid += (l + r) * (l + r); side += (l - r) * (l - r); n += 1 }
+        if k < b.len() { break }
+    }
+    let _ = p.wait();
+    Ok(n > 0 && mid / n as f64 > 1e-7 && side < mid * 1e-4)                                                        // 40 dB, and not near silence
+}
+
 /// (cut, trace) in Hz. cut is where the music stops abruptly. trace is a second,
 /// much fainter edge above it: leftovers a later encoder added, not music.
 pub fn edges(db: &[f64], rate: f64) -> (Option<f64>, Option<f64>) {

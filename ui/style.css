@@ -1013,6 +1013,7 @@ body:has(.tray.any) .pickbar{bottom:calc(150px + var(--navb))}.picking .pickbar{
 .hit input[type=checkbox]::after,.hit input[type=checkbox]:active:not(:disabled)::after{left:8.5px;top:4.5px;width:7px;height:12px;border-radius:0;background:none;box-shadow:none;border:solid var(--onact);border-width:0 2px 2px 0;transform:rotate(42deg) scale(.4)!important;opacity:0;transition:transform .3s var(--spring),opacity .15s}
 .hit input[type=checkbox]:checked::after{opacity:1;transform:rotate(42deg)!important}
 .hit+.hit{margin-top:2px}
+.hit .alv{font-style:normal;font-weight:580;color:var(--text);margin-right:8px}.gst .mono{color:var(--bad);margin-right:4px}
 .gst{display:flex;align-items:center;justify-content:flex-end;gap:4px}.gst .ok svg{color:var(--good)}.gst .btn.icon{width:32px;height:32px}
 .ring{--p:0;width:32px;height:32px;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:var(--text);background:radial-gradient(closest-side,var(--room1) 82%,transparent 84%),conic-gradient(var(--tone) calc(var(--p)*360deg),var(--ctl2) 0);margin-left:6px}.ring svg{width:14px;height:14px}
 .getb{position:relative;overflow:hidden}.getb::before{content:"";position:absolute;inset:0;background:rgb(255 255 255/.24);transform-origin:0 0;transform:scaleX(var(--p,0));transition:transform .15s}

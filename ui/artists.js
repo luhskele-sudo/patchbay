@@ -341,7 +341,7 @@ export class Artists {
     const options = this.opts(), items = [], many = list.length > 1, dirs = new Set();
     for (const { d, songs } of list) {
       let dir = ""; if (many) { const b = d.y ? `${d.t} (${d.y})` : d.t; for (let k = 1; !dir || dirs.has(flat(dir)); k++) dir = k > 1 ? `${b} ${k}` : b; dirs.add(flat(dir)); }
-      for (const x of songs) { const o = this.own(x); items.push({ dir, url: web(x.v), title: x.t, n: parseInt(x.n) || d.songs.indexOf(x) + 1, have: o && !options.louder && ["best", lib.songs.get(o)?.e].includes(options.format) ? o : "", tags: await this.tagsFor({ ...x, alid: d.id }) }); }
+      for (const x of songs) { const o = this.own(x); items.push({ dir, url: web(x.v), swap: !!x.mv, title: x.t, n: parseInt(x.n) || d.songs.indexOf(x) + 1, have: o && !options.louder && ["best", lib.songs.get(o)?.e].includes(options.format) ? o : "", tags: await this.tagsFor({ ...x, alid: d.id }) }); }
     }
     if (!items.length) throw new Error("None of these songs can be saved");
     if (items.some((x) => !x.have) && !(await this.ready())) return;
@@ -395,7 +395,7 @@ export class Artists {
   }
   async save(l, fmt) {
     l = l.filter((x) => x.v && !busy(this.jobs.get(x.v))); if (!l.length || !(await this.ready())) return;
-    const items = await Promise.all(l.map(async (x) => ({ url: fmt ? `https://www.youtube.com/watch?v=${x.v}` : web(x.v), title: x.t || "", tags: fmt ? null : await this.tagsFor(x) })));
+    const items = await Promise.all(l.map(async (x) => ({ url: fmt ? `https://www.youtube.com/watch?v=${x.v}` : web(x.v), swap: !fmt && !!x.mv, title: x.t || "", tags: fmt ? null : await this.tagsFor(x) })));
     const { jobs: made } = await api("grab", { items, options: this.opts(fmt) });
     made.forEach((j, i) => { const id = j.id ?? j, v = l[i].v; this.byJob.set(id, v); this.jobs.set(v, jobs.get(id) || (j.id ? j : { id, state: "waiting", progress: 0 })); });
     this.marks();
