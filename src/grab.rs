@@ -414,14 +414,26 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
     let to = if fmt == "best" { if same.is_empty() { "m4a" } else { same } } else { fmt };
     if !media::AUDIO_OUT.contains(&to) { say!("Patchbay can't save as {to}") }
     let made = tmp.join(format!("done.{}", media::file_ext(to))).to_string_lossy().into_owned();
+    // without upscaling, a song never gets more kbps than it came with
+    let ask = if on(o, "abitrate") && fmt != "best" { int_or(o, "abitrate", 320) } else { 320 };
+    let most = (on(o, "noup") && !quality::is_lossless(&i)).then(|| {
+        let said = num(&meta, "abr", 0.0);
+        (if i.abitrate == 0 && i.kind == "video" && said > 0.0 { said } else { quality::source_rate(&i) }).max(32.0) as i64
+    }).filter(|m| *m <= ask);
     let save = |louder: f64| -> Res<Option<f64>> {
         if louder == 0.0 && to == same && !(to == "m4a" && codec == "alac") {
             j.ff(&["-i", &src, "-map", "0:a:0", "-vn", "-map_metadata", "-1", "-c", "copy", &made].map(s), i.duration, 0.88, 0.94)?;
             return Ok(None)
         }
-        let cmds = media::convert_cmds(&i, to, &json!({"abitrate": if on(o, "abitrate") && fmt != "best" { at(o, "abitrate").clone() } else { json!(320) }, "strip": true, "louder": louder}), &made, None, false)?;
-        let mut got = None;
-        for c in &cmds { got = media::gained(&j.ff(c, i.duration, 0.88, 0.94)?) }
+        let (mut got, mut rate) = (None, most.unwrap_or(ask));
+        for _ in 0..4 {
+            for c in &media::convert_cmds(&i, to, &json!({"abitrate": rate, "exact": most.is_some(), "strip": true, "louder": louder}), &made, None, false)? { got = media::gained(&j.ff(c, i.duration, 0.88, 0.94)?) }
+            // encoders aim for a rate and can land above it, so aim lower until the song fits
+            let (Some(m), true) = (most, quality::codec(to).is_some() && i.duration > 0.0) else { break };
+            let real = fs::metadata(&made)?.len() as f64 * 0.008 / i.duration;
+            if real <= m as f64 { break }
+            rate = (rate as f64 * m as f64 / real * 0.99) as i64;
+        }
         Ok(got)
     };
     let louder = num_in(o, "louder", 0.0, 0.0, 12.0);
@@ -431,6 +443,7 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
         if d < 0.5 { save(0.0)?; }                          // nothing gained, so the song stays as it came
         j.also(&if d < 0.5 { s("Already as loud as it can go, so its volume wasn't changed") } else { format!("{d:.1} dB louder") });
     }
+    if let Some(m) = most.filter(|_| quality::codec(to).is_some() && (to != same || got.map_or(false, |d| d >= 0.5))) { j.also(&format!("Kept at the source's {m} kbps")) }
     // names, numbers and a cover
     j.busy("Tagging");
     let mut art: Option<Vec<u8>> = None;
