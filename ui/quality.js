@@ -84,7 +84,7 @@ export function verdict(f, cut, top, trace, strict, opus) {
   return { ...v, text: `Most of the song stops at ${KHZ(s.solid)}. ${rest}` };
 }
 function viaOpus(f, cut, top, trace) {
-  const at = KHZ(OPUS_LINE), br = claimed(f), why = `There is a faint line at ${at}, where Opus begins its highest band. The highs above it are mostly approximated.`;
+  const at = KHZ(OPUS_LINE), br = claimed(f), why = `There is a faint line at ${at}, where Opus begins its highest band. The highs above it are only kept roughly.`;
   if (f.acodec === "opus") { const v = judge(f, cut, top, trace); return { ...v, text: `${v.text} ${why}` }; }
   const from = "YouTube serves most of its music as Opus, usually at 130 to 160 kbps.", over = isLossless(f) || br > 200;
   return { mood: over ? "bad" : "ok", title: over ? "Converted up from Opus" : "Converted from Opus", text: `${isLossless(f) ? `This is a ${f.ext.toUpperCase()}` : br ? `It says ${br} kbps` : "It has been encoded again"}, but the sound was Opus before. ${why} ${from}${over ? " The extra size adds no quality." : ""}`, note: "The line shows the sound went through Opus. It can't show how good the song was before that." };

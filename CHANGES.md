@@ -1,6 +1,8 @@
 # What's new in Patchbay
 
-## 3.10.0
+## 3.11.0
+- **Spectrum:** finds the faint line that Opus leaves at 15.6 kHz and marks it with "Opus line", also when the song was turned into an MP3, M4A or FLAC afterwards. YouTube uses Opus, so a "320 kbps" file made from a YouTube song now says it was converted up from Opus instead of looking like a real 320. When no line is found, that doesn't prove the song was never Opus. "Opus line" under Display hides the mark.
+- **Spectrum:** Check many files looks for the line too.
 - **Grab and Artists:** a "Don't upscale" switch. With it on, a song is never saved at more kbps than the site sent, also when Loudness has to compress it again. The saved song says which bitrate it was kept at. It's off until you turn it on.
 - **Grab, Artists, Studio and joining songs:** 160 kbps is now one of the Quality choices.
 
