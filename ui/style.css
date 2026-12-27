@@ -1137,3 +1137,5 @@ body.idle .filmt{opacity:0}
 .svno{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;color:var(--dim);text-align:center;padding:20px}.svno svg.i{width:34px;height:34px}.svno .btn svg.i{width:17px;height:17px}
 .svp{display:flex;gap:12px;align-items:center}.svp .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:1240px){.page:not(.stu)>.head>.btn.nm{font-size:0;gap:0;padding:0 9px}}
+.svl{max-height:268px;overflow-y:auto;margin:0 -6px;overscroll-behavior:contain}.svl .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.svl .bad{color:var(--bad)}.svl .good{color:var(--good)}.svl .fi>.btn{opacity:.55}.svl .fi:hover>.btn{opacity:1}
+.svadd>.btn:first-child{flex:1}.svnote{padding:14px 20px 18px}

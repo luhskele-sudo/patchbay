@@ -208,6 +208,11 @@ pub fn browse(t: &str) {
 // ---------------------------------------------------------------- api
 fn ids(b: &Value) -> Res<Vec<File>> { at(b, "ids").as_array().map_or(&[][..], |a| a).iter().map(|x| get(x.as_str().unwrap_or(""))).collect() }
 fn job_file(b: &Value) -> Res<Arc<jobs::Job>> { queue().get(num(b, "job", 0.0) as u64).filter(|j| j.out().is_some()).ok_or(Fail::Msg(s("That file isn't ready"))) }
+fn song_order(b: &Value) -> Res<jobs::SongVideo> {
+    let mut p = at(b, "params").clone();
+    if on(&p, "still") { p["still"] = json!(get(text(&p, "still"))?.get().path) }
+    jobs::SongVideo::new(get(text(b, "id"))?, get(text(b, "pic"))?.get(), p)
+}
 fn api(name: &str, b: &Value) -> Res<Value> {
     if name.starts_with("tag") { return tagapi::handle(name, b) }
     if name.starts_with("lib") { return crate::library::handle(name, b) }
@@ -257,7 +262,12 @@ fn api(name: &str, b: &Value) -> Res<Value> {
                 None => { let Some(c) = i.cover else { say!("This song has no cover") }; let out = out.to_string_lossy(); jobs::run_ff(&["-i", &i.path, "-map", &format!("0:{c}"), "-frames:v", "1", "-update", "1", &out], 0.0, &|_| {}, None)?; register(&out, true)? }
             }
         }
-        "songvideo" => json!({"job": q.add(jobs::song_video(&one()?, &get(text(b, "pic"))?, at(b, "params"))?)}),
+        "songstill" => json!({"id": keep_plain(&media::save_png(text(b, "png"))?, true)}),
+        "songvideo" => json!({"job": q.add(jobs::song_video(song_order(b)?)?)}),
+        "songvideos" => {
+            let l = at(b, "items").as_array().map_or(&[][..], |a| a).iter().map(song_order).collect::<Res<Vec<_>>>()?;
+            json!({"job": q.add(jobs::song_videos(l, text(b, "name"))?)})
+        }
         "join" => json!({"job": q.add(jobs::join(ids(b)?, at(b, "params"))?)}),
         "matchplan" => {                               // what 'Match original' would do, for the list
             let f = one()?; let i = f.get();

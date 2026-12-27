@@ -51,17 +51,17 @@ pub fn unpack(d: &[u8], want: &dyn Fn(&str) -> bool, each: &mut dyn FnMut(&str, 
     Ok(())
 }
 /// Writes a zip one file at a time. Music is already packed as small as it gets, so it goes in as it is.
-struct Zip { f: fs::File, at: u64, list: Vec<u8>, n: u64, day: u16 }
+pub struct Zip { f: fs::File, at: u64, list: Vec<u8>, pub n: u64, day: u16 }
 impl Zip {
-    fn new(p: &str) -> Res<Zip> {
+    pub fn new(p: &str) -> Res<Zip> {
         let d: u32 = artists::today(now()).parse().unwrap_or(19800101);
         Ok(Zip { f: fs::File::create(p)?, at: 0, list: vec![], n: 0, day: (((d / 10000).saturating_sub(1980)) << 9 | (d / 100 % 100) << 5 | d % 100) as u16 })
     }
-    fn add(&mut self, name: &str, from: &Path) -> Res<()> {
+    pub fn add(&mut self, name: &str, from: &Path) -> Res<()> {
         let (mut r, mut crc, mut b) = (fs::File::open(from)?, flate2::Crc::new(), vec![0; 1 << 18]);
         loop { let n = r.read(&mut b)?; if n == 0 { break } crc.update(&b[..n]) }
         let size = fs::metadata(from)?.len();
-        if size > 0xFFFF_0000 { say!("That song is too big for a zip") }
+        if size > 0xFFFF_0000 { say!("A file over 4 GB is too big for a zip") }
         let mut h = vec![20, 0, 0, 8, 0, 0, 0, 0];                                        // names are UTF-8, nothing is squeezed
         h.extend(self.day.to_le_bytes());
         for x in [crc.sum(), size as u32, size as u32] { h.extend(x.to_le_bytes()) }
@@ -75,7 +75,7 @@ impl Zip {
         self.at += 30 + name.len() as u64 + size; self.n += 1;
         Ok(())
     }
-    fn end(mut self) -> Res<()> {
+    pub fn end(mut self) -> Res<()> {
         self.f.write_all(&self.list)?;
         let (mut e, len, far) = (vec![], self.list.len() as u64, self.at >= 0xFFFF_FFFF);
         if far {

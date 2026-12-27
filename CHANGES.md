@@ -1,5 +1,10 @@
 # What's new in Patchbay
 
+## 3.8.0
+- **Video:** turn many songs into videos at once. Song to video now has a list: add as many songs as you like, or a whole folder, and press a song to see and trim it.
+- **Video:** use the same picture for all songs or one for each. Drop several pictures together and they are matched to the songs, by file name first and then in order.
+- **Video:** save the videos as separate files or together in one .zip, or export only the song you're looking at.
+
 ## 3.7.0
 - **Video:** turn a song into a video. Press Song to video, or drop a song on the page, and choose what is shown while it plays: a picture, a GIF or a video. A song with a cover starts with that.
 - **Video:** the result can be an MP4, MOV, MKV, WebM, AVI or WMV, up to 2160p, in the picture's own shape or wide, tall, square, 4:5 or 4:3. What is left over around the picture is a blurred copy of it, a colour of your choice, or cropped away.

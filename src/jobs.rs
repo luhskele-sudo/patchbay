@@ -1,5 +1,5 @@
 //! The export queue: runs FFmpeg, reports progress, names finished files.
-use crate::{details, env::*, images, media::{self, Info}, quality, say, tags, util::*};
+use crate::{details, env::*, grab, images, media::{self, Info}, quality, say, tags, util::*};
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, HashSet, VecDeque}, fs, io::{BufRead, BufReader}, path::{Path, PathBuf}, process::{Child, Stdio}, sync::{atomic::{AtomicBool, AtomicU64, Ordering::SeqCst}, mpsc, Arc, Condvar, Mutex, OnceLock, RwLock}, time::Instant};
 
@@ -305,22 +305,50 @@ pub fn export_video(f: &File, p: &Value) -> Res<Job> {
     }))
 }
 /// A song with a picture or a video behind it.
-pub fn song_video(song: &File, pic: &File, p: &Value) -> Res<Job> {
-    let fmt = s(text(p, "format"));
-    if !media::VIDEO_OUT.contains(&fmt.as_str()) || fmt == "gif" { say!("Unknown video format") }
-    let (i, v) = (song.get(), pic.get());
-    if !i.sound() { say!("{} has no sound", i.name) }
-    if v.kind == "audio" { say!("Choose a picture or a video to go with the song") }
-    let mut p = p.clone();
-    // a still arrives drawn exactly as the preview shows it
-    if v.kind == "image" { p["still"] = json!(media::save_png(text(&p, "still"))?) }
-    let (src, fm) = (song.clone(), fmt.clone());
-    Ok(Job::new(song, "video", &fmt, "", false, move |j, out| {
-        let i = src.get();
-        let (_, dur, copied) = media::song_video_cmd(&i, &v, &p, &fm, out, false)?;
+pub struct SongVideo { song: File, pic: Info, p: Value, fmt: String }
+impl SongVideo {
+    pub fn new(song: File, pic: Info, p: Value) -> Res<Self> {
+        let (fmt, i) = (s(text(&p, "format")), song.get());
+        if !media::VIDEO_OUT.contains(&fmt.as_str()) || fmt == "gif" { say!("Unknown video format") }
+        if !i.sound() { say!("{} has no sound", i.name) }
+        if pic.kind == "audio" { say!("Choose a picture or a video to go with the song") }
+        if pic.kind == "image" && !on(&p, "still") { say!("The picture didn't arrive. Try again") }      // stills come drawn exactly as the preview shows them
+        Ok(SongVideo { song, pic, p, fmt })
+    }
+    fn make(&self, j: &Job, out: &str) -> Res<()> {
+        let i = self.song.get();
+        let (_, dur, copied) = media::song_video_cmd(&i, &self.pic, &self.p, &self.fmt, out, false)?;
         if copied { j.note("The sound was copied untouched") }
-        soft_fallback(j, &|soft| Ok(media::song_video_cmd(&i, &v, &p, &fm, out, soft)?.0), dur, 0.0)
-    }))
+        soft_fallback(j, &|soft| Ok(media::song_video_cmd(&i, &self.pic, &self.p, &self.fmt, out, soft)?.0), dur, 0.0)
+    }
+}
+pub fn song_video(v: SongVideo) -> Res<Job> { Ok(Job::new(&v.song.clone(), "video", &v.fmt.clone(), "", false, move |j, out| v.make(j, out))) }
+/// Many of them, one after another, in one zip. A song that fails is left out and named.
+pub fn song_videos(list: Vec<SongVideo>, name: &str) -> Res<Job> {
+    if list.is_empty() { say!("There are no songs to save") }
+    let first = list[0].song.clone();
+    let mut j = Job::fresh(s(name), "zip", "zip", move |j, out| {
+        let (mut z, all, mut used, mut missed, mut why) = (grab::Zip::new(out)?, list.len(), HashSet::new(), vec![], s(""));
+        for (k, v) in list.iter().enumerate() {
+            j.part(&format!("Video {} of {all}", k + 1), k as f64 / all as f64, (k + 1) as f64 / all as f64);
+            let (title, tmp) = (v.song.get().name, tmp("songvideo", &format!(".{}", v.fmt)));
+            let r = v.make(j, &tmp.to_string_lossy()).and_then(|_| {
+                let base = cut(&safe_name(&stem_of(&title)), 150);
+                let (mut n, mut name) = (1, format!("{base}.{}", v.fmt));
+                while !used.insert(name.to_lowercase()) { n += 1; name = format!("{base} ({n}).{}", v.fmt) }
+                z.add(&name, &tmp)
+            });
+            let _ = fs::remove_file(&tmp);
+            j.note("");
+            if j.stopped() { return Err(Fail::Cancelled) }
+            match r { Ok(()) => {} Err(Fail::Cancelled) => return Err(Fail::Cancelled), Err(e) => { why = e.to_string(); missed.push(title) } }
+        }
+        if z.n == 0 { return Err(Fail::Msg(why)) }
+        if !missed.is_empty() { j.note(format!("{} of {all} videos. Missing {}: {why}", z.n, if missed.len() > 3 { format!("{} and {} more", missed[..2].join(", "), missed.len() - 2) } else { missed.join(", ") })) }
+        z.end()
+    });
+    j.src = Some(first);                                       // so that "next to the original" has a place to mean
+    Ok(j)
 }
 pub fn export_gif(f: &File, p: &Value) -> Res<Job> {
     let fmt = if at(p, "format").is_null() { s("gif") } else { s(text(p, "format")) };
