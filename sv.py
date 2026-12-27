@@ -3,7 +3,7 @@ import base64
 O=os.path.join(HERE,'Ut å'); os.makedirs(O,exist_ok=True)
 b=lambda n: base64.b64encode(open(os.path.join('sv',n),'rb').read()).decode()
 async def main():
-    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.7.0',v); time.sleep(1)
+    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.8.0',v); time.sleep(1)
     await p.js(f'await c.api("settings",{{outMode:"folder",outDir:{json.dumps(O)}}});c.go("video")')
     add=lambda n,t: p.js(f'const f=new File([Uint8Array.from(atob("{b(n)}"),x=>x.charCodeAt(0))],"{t}");await S.pages.video.accept(await c.upload([f]));return S.pages.video.now.constructor.name')
     r=await add('song.mp3','Blå natt.mp3'); ok('a song opens the page',r=='SongVideo',r)
