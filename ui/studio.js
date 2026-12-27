@@ -221,7 +221,7 @@ export class Studio {
     this.sumEl = h("div", { class: "sum" });
     this.expB = btn(`Export ${o.format.toUpperCase()}`, null, attempt(() => this.export()), "main wide", { title: "Ctrl+E" });
     this.partC = check("Only the repeated part", o.part, (v) => { o.part = v; this.sum(); });
-    this.foot.replaceChildren(h("div", { class: "two" }, field("Format", select(o.format, FORMATS, (v) => { o.format = v; this.drawFoot(); })), lossy ? field("Quality", select(o.abitrate, [320, 256, 192, 128].map((b) => [b, `${b} kbps`]), (v) => { o.abitrate = +v; this.sum(); })) : field("Bit depth", select(o.depth, [["16", "16-bit"], ["24", "24-bit"]], (v) => { o.depth = v; this.sum(); }))),
+    this.foot.replaceChildren(h("div", { class: "two" }, field("Format", select(o.format, FORMATS, (v) => { o.format = v; this.drawFoot(); })), lossy ? field("Quality", select(o.abitrate, [320, 256, 192, 160, 128].map((b) => [b, `${b} kbps`]), (v) => { o.abitrate = +v; this.sum(); })) : field("Bit depth", select(o.depth, [["16", "16-bit"], ["24", "24-bit"]], (v) => { o.depth = v; this.sum(); }))),
       check("Even out loudness", o.normalize, (v) => { o.normalize = v; }, "Sets the file to −14 LUFS, like streaming services"), this.partC, this.sumEl, this.expB);
     this.sum();
   }

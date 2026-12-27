@@ -171,7 +171,7 @@ pub fn measure(i: &Info, kept: &Mutex<Option<Judged>>) -> Res<Judged> {
 impl Judged { fn cutoff(&self) -> Option<f64> { if truthy(&setting("strict")) { self.solid } else { self.full } } }
 
 fn cap(hz: Option<f64>) -> i64 { hz.map_or(320, |h| CAPS.iter().find(|c| h / 1000.0 < c.0).map_or(320, |c| c.1)) }
-fn source_rate(i: &Info) -> f64 { if i.abitrate > 0 { i.abitrate as f64 } else if i.kind == "audio" && i.bitrate > 0 { i.bitrate as f64 } else { 160.0 } }
+pub fn source_rate(i: &Info) -> f64 { if i.abitrate > 0 { i.abitrate as f64 } else if i.kind == "audio" && i.bitrate > 0 { i.bitrate as f64 } else { 160.0 } }
 /// True if the file claims clearly more than its sound supports.
 fn inflated(i: &Info, j: &Judged) -> bool {
     let src = i.acodec.as_deref().unwrap_or("");

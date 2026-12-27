@@ -219,6 +219,8 @@ pub fn aenc(fmt: &str, o: &Value, info: &Info) -> Args {
     let deep = text(o, "depth") == "24" || ((at(o, "depth").is_null() || text(o, "depth") == "auto") && info.deep);
     let k = |top: i64| format!("{}k", br.min(top));
     let mut a = match fmt {
+        // MP3 has a few fixed steps, so any other rate is reached on average
+        "mp3" if on(o, "exact") => args!["-c:a", "libmp3lame", "-abr", "1", "-b:a", k(320), "-id3v2_version", "3"],
         "mp3" => args!["-c:a", "libmp3lame", "-b:a", k(320), "-id3v2_version", "3"],
         "m4a" => args!["-c:a", "aac", "-b:a", k(320), "-movflags", "+faststart"],
         "aac" => args!["-c:a", "aac", "-b:a", k(320)],

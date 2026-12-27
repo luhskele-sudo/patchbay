@@ -1,5 +1,9 @@
 # What's new in Patchbay
 
+## 3.10.0
+- **Grab and Artists:** a "Don't upscale" switch. With it on, a song is never saved at more kbps than the site sent, also when Loudness has to compress it again. The saved song says which bitrate it was kept at. It's off until you turn it on.
+- **Grab, Artists, Studio and joining songs:** 160 kbps is now one of the Quality choices.
+
 ## 3.9.0
 - **Artists:** songs on album and single pages now save and play the album version. YouTube Music gives the music video's address for songs that have one, so until now you got the video's sound, sometimes with a different mix or only in mono. Under Music videos, "Save only the sound" still gives the video's own sound.
 - **Grab:** album versions come first when you search. When you paste the link of an official music video, its album version is chosen instead, with the video right below it. In a playlist the album version takes the video's place, and the saved song says so. "Prefer the album version" turns this off, and saving as a video always saves the video itself.
