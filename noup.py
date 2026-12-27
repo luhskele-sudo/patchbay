@@ -3,7 +3,7 @@ import glob,re
 O=os.path.join(HERE,'Ut å'); os.makedirs(O,exist_ok=True); os.environ['PATCHBAY_YTDLP']=os.path.join(HERE,'fake.exe'); os.environ['FAKE_SONG']=os.path.join(HERE,'quiet.webm')
 SRC=os.path.getsize('quiet.webm')*.008/40
 async def main():
-    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.10.0',v)
+    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.11.0',v)
     await p.js(f'await c.api("settings",{{outMode:"folder",outDir:{json.dumps(O)}}})')
     for o,lo,hi in [({'format':'mp3','noup':True},100,SRC),({'format':'m4a','noup':True},100,SRC),({'format':'mp3','noup':True,'louder':9},100,SRC),({'format':'best','noup':True,'louder':9},100,SRC),({'format':'mp3','noup':False,'abitrate':160},156,164),({'format':'mp3','noup':False},315,325)]:
         q={'abitrate':320,'library':False,'proper':False,**o}
