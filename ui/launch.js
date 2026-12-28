@@ -37,7 +37,7 @@ export function launch() {
 
   // ---- the loose end hangs from the last letter and is pulled by springs
   const p = { x: 0, y: 0, vx: 0, vy: 0 };
-  let over = -1, picked = -1, loose = 0, raf = 0, t0 = 0, last = 0, pulse = -1, out = false, col = stops.at(-1);
+  let over = -1, picked = -1, loose = 0, raf = 0, t = -1, last = 0, seen = 0, pulse = -1, out = false, col = stops.at(-1);
   const wide = 17, reach = 87;                              // the cable's width, and the plug's length from its back to its tip
   const aim = (i) => { if (picked < 0 && (i >= 0 || !jacks.includes(document.activeElement))) { over = i; wake(); } else if (picked < 0) { over = jacks.indexOf(document.activeElement); wake(); } };
   const goal = () => {
@@ -57,8 +57,9 @@ export function launch() {
   function frame(now) {
     raf = 0;
     if (out) return;
-    t0 ||= now;
-    const d = devicePixelRatio || 1, t = now - t0, dt = Math.min(.034, last ? (now - last) / 1000 : .016);
+    // a slow frame, as when the page is still starting, holds the writing up instead of skipping letters
+    t = t < 0 ? 0 : t + Math.min(40, now - seen); seen = now;
+    const d = devicePixelRatio || 1, dt = Math.min(.034, last ? (now - last) / 1000 : .016);
     last = now;
     const w = quiet ? 1 : Math.min(1, t / WRITE), upto = FULL * ease(w), after = quiet ? 1e4 : Math.max(0, t - WRITE), crossed = Math.min(1, after / CROSS);
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
@@ -102,7 +103,7 @@ export function launch() {
   function choose(i) {
     if (picked >= 0 || out) return;
     picked = i; go(pages[i].k);
-    if (quiet || !t0 || performance.now() - t0 < WRITE) return close();            // still writing: don't hold anyone up
+    if (quiet || t < WRITE) return close();            // still writing: don't hold anyone up
     wake();
     setTimeout(() => { jacks[i].classList.add("in"); pulse = performance.now(); wake(); }, 170);
     setTimeout(close, 400);
