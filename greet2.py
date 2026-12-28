@@ -21,7 +21,7 @@ async def main():
         time.sleep(.2)
     drag(a[0]+90,a[1]+20); u.mouse_event(4,0,0,0,0); time.sleep(.8); ok('let go halfway: nothing starts',not await p.js('return !!window.got'))
     drag(*b); u.mouse_event(4,0,0,0,0); time.sleep(.5); ok('connected: it starts',await p.js('return !!window.got&&!!document.querySelector(".uto .getting")')); shot('3.png')
-    v,_=await p.until(D,'Your update is ready'); ok('ready to restart',v=='Your update is ready' and await p.js('return document.querySelector(".ufoot .main").textContent')=='Restart now',v); time.sleep(.8); shot('4.png')
+    v,_=await p.until(D,'Your update is ready'); ok('ready to restart',v=='Your update is ready' and await p.js('return document.querySelector(".ufoot .main").textContent.trim()')=='Restart now',v); time.sleep(.8); shot('4.png')
     await p.js('document.querySelector("dialog[open]").close()'); quit(); time.sleep(1)
     p=await up(); time.sleep(1); ok('second start: no launch screen',not await p.js('return '+L)); quit()
 try: asyncio.run(main())
