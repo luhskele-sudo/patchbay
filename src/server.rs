@@ -305,8 +305,9 @@ fn api(name: &str, b: &Value) -> Res<Value> {
         "hand" => crate::desk::hand(b)?,
         "opened" => crate::desk::take(),
         "update" => crate::update::handle(b)?,
+        "greeted" => { crate::greet::intro_shown(); json!({}) }
         "hwtest" => json!({"hw": hw_encoder()}),
-        "state" => json!({"settings": settings(), "version": VERSION, "images": images::OUTPUTS, "av1": caps().av1.is_some(), "irScale": media::ir_scale(), "jobs": q.views(), "waiting": crate::desk::waiting(), "menu": cfg!(windows), "native": crate::NATIVE.load(std::sync::atomic::Ordering::Relaxed)}),
+        "state" => json!({"settings": settings(), "version": VERSION, "images": images::OUTPUTS, "av1": caps().av1.is_some(), "irScale": media::ir_scale(), "jobs": q.views(), "waiting": crate::desk::waiting(), "menu": cfg!(windows), "intro": crate::greet::intro_due(), "from": crate::greet::updated_from(), "native": crate::NATIVE.load(std::sync::atomic::Ordering::Relaxed)}),
         #[cfg(windows)]
         "window" => { crate::window::tell(b); json!({}) }
         #[cfg(all(feature = "testing", not(windows)))]
@@ -322,11 +323,11 @@ fn api(name: &str, b: &Value) -> Res<Value> {
 }
 
 // ---------------------------------------------------------------- the interface itself, built in
-macro_rules! ui { ($($n:literal),* $(,)?) => { &[$(($n, include_bytes!(concat!("../ui/", $n)))),*] } }
-static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "px.js", "pxdoc.js", "pxpaint.js", "pxpixels.js", "pxpsd.js", "pxtools.js", "quality.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "moving.js", "songvideo.js", "drums.js", "film.js", "lyriccard.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
+macro_rules! ui { ($($n:literal),* $(,)?) => { &[$(($n, include_bytes!(concat!("../ui/", $n))),)* ("changes.md", include_bytes!("../CHANGES.md"))] } }
+static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "cable.js", "convert.js", "core.js", "details.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "launch.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "px.js", "pxdoc.js", "pxpaint.js", "pxpixels.js", "pxpsd.js", "pxtools.js", "quality.js", "settings.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "moving.js", "songvideo.js", "drums.js", "film.js", "lyriccard.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
 
 fn mime(p: &str) -> &'static str {
-    match ext_of(p).as_str() { "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8", "txt" => "text/plain; charset=utf-8", "js" => "text/javascript; charset=utf-8", "woff2" => "font/woff2", "svg" => "image/svg+xml", "png" => "image/png", "jpg" => "image/jpeg", "ico" => "image/x-icon", "gif" => "image/gif", "webp" => "image/webp", "apng" => "image/apng",
+    match ext_of(p).as_str() { "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8", "txt" | "md" => "text/plain; charset=utf-8", "js" => "text/javascript; charset=utf-8", "woff2" => "font/woff2", "svg" => "image/svg+xml", "png" => "image/png", "jpg" => "image/jpeg", "ico" => "image/x-icon", "gif" => "image/gif", "webp" => "image/webp", "apng" => "image/apng",
         "mp4" | "m4v" | "mov" => "video/mp4", "webm" => "video/webm", "mp3" => "audio/mpeg", "wav" => "audio/wav", "m4a" | "m4b" => "audio/mp4", "flac" => "audio/flac", "ogg" | "oga" | "opus" => "audio/ogg", "aac" => "audio/aac", _ => "application/octet-stream" }
 }
 fn key() -> &'static str { static K: OnceLock<String> = OnceLock::new(); K.get_or_init(|| hex(24)) }

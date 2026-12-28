@@ -6,6 +6,7 @@ mod details;
 mod env;
 mod finder;
 mod grab;
+mod greet;
 mod images;
 mod jobs;
 mod library;
@@ -48,6 +49,7 @@ fn main() {
     let own = args.iter().any(|a| a == "--no-window" || a == "--browser");
     if !own && desk::pass_on(tab.unwrap_or("convert"), &files) { return }
     desk::put(tab.unwrap_or("convert"), files, tab.is_some());
+    greet::used_before();
     update::tidy();
     #[cfg(windows)]
     std::thread::spawn(|| if let Err(e) = menu::sync() { note(&format!("right-click menu: {e}")) });

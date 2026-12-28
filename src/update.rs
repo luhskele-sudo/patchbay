@@ -34,7 +34,7 @@ fn each<T>(file: &str, go: impl Fn(&str) -> Res<T>) -> Res<T> {
 /// The running program's file, noted before anything can move it.
 pub fn exe() -> Option<&'static Path> { static E: OnceLock<Option<PathBuf>> = OnceLock::new(); E.get_or_init(|| std::env::current_exe().ok()).as_deref() }
 
-fn newer(a: &str, b: &str) -> bool {
+pub fn newer(a: &str, b: &str) -> bool {
     let n = |v: &str| { let mut p: Vec<u64> = v.split('.').map(|x| x.parse().unwrap_or(0)).collect(); p.resize(p.len().max(4), 0); p };
     n(a) > n(b)
 }
@@ -52,6 +52,11 @@ fn check() -> Res<Value> {
     let ready = READY.load(SeqCst);
     let n = match latest() { Ok(x) => Some(x.0), Err(_) if ready => None, Err(e) => return Err(e) };
     Ok(json!({"newest": n, "old": n.as_ref().map_or(false, |n| newer(n, VERSION)), "ready": ready, "news": format!("https://github.com/{REPO}/blob/main/CHANGES.md")}))
+}
+
+/// What is new, as CHANGES.md beside the newest version tells it.
+fn notes() -> Res<String> {
+    each("CHANGES.md", |u| grab::agent().get(u).header("Accept", grab::RAW).call().and_then(|r| r.into_body().read_to_string()).map_err(|e| Fail::Msg(format!("Couldn't get the list of what's new ({e})"))))
 }
 
 /// Windows lets a running program's file be renamed but not replaced, so the old one steps aside and the new one takes its name.
@@ -100,6 +105,7 @@ pub fn reopen() {
 }
 pub fn handle(b: &Value) -> Res<Value> {
     if text(b, "op") == "get" { get()?; return Ok(json!({"ready": true})) }
+    if text(b, "op") == "notes" { return Ok(json!({"text": notes()?})) }
     check()
 }
 

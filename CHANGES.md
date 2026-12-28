@@ -1,5 +1,13 @@
 # What's new in Patchbay
 
+## 3.12.0
+### New
+- **Launch screen:** the first time you open Patchbay after signing in to Windows, one patch cable writes its name, and its loose end plugs into the page you pick. Press Esc to skip it. Settings, Opening Patchbay has "Every time" and "Never" too.
+- **Updates:** when a new version is out, a screen shows what's in it before you decide, with a cable that fills in while it downloads. "Not now" keeps it away for a day.
+- **Updates:** after the restart, a list tells you what was added and changed, with a button to open each page. You can read it again under Settings, Updates.
+### Changed
+- **Settings:** one subject at a time instead of one long page, with a search that finds any setting or keyboard shortcut.
+
 ## 3.11.0
 - **Spectrum:** finds the faint line that Opus leaves at 15.6 kHz and marks it with "Opus line", also when the song was turned into an MP3, M4A or FLAC afterwards. YouTube uses Opus, so a "320 kbps" file made from a YouTube song now says it was converted up from Opus instead of looking like a real 320. When no line is found, that doesn't prove the song was never Opus. "Opus line" under Display hides the mark.
 - **Spectrum:** Check many files looks for the line too.

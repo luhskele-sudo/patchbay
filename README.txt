@@ -1,4 +1,4 @@
-PATCHBAY 3.11.0, SOURCE
+PATCHBAY 3.12.0, SOURCE
 
 Not needed to use Patchbay. This is what Patchbay.exe is built from.
 
@@ -19,7 +19,9 @@ libjpeg-turbo in the folder named by PATCHBAY_WINLIBS. Then:
 
 Updates: Patchbay reads latest.json in the "download" branch of the repository
 named in src/update.rs (REPO). That branch holds Patchbay-<version>.exe and
-latest.json with its version and SHA-256. CHANGES.md says what is new.
+latest.json with its version and SHA-256, and a copy of CHANGES.md, which the
+update screen reads and which is also built into the program for the rundown
+after an update. Headings such as "### New" group a version's points.
 The version is set in src/env.rs, Cargo.toml, Cargo.lock, assets/app.rc,
 assets/app.manifest, ui/licences.txt and here.
 
