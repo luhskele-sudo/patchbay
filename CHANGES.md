@@ -1,5 +1,10 @@
 # What's new in Patchbay
 
+## 3.12.1
+### Changed
+- **Launch screen:** much simpler. The logo and the name appear for about a second, then Patchbay opens by itself. Any click or key ends it sooner.
+- **Updates:** the update screen now looks like the rest of Patchbay. Both versions are on the same tags as on the empty pages, and you can drag the loose line from one to the other to start the update, or press the button. The line fills in while it downloads.
+
 ## 3.12.0
 ### New
 - **Launch screen:** the first time you open Patchbay after signing in to Windows, one patch cable writes its name, and its loose end plugs into the page you pick. Press Esc to skip it. Settings, Opening Patchbay has "Every time" and "Never" too.

@@ -1,7 +1,5 @@
 // Keeping Patchbay current: a look when it opens, the screen that offers a new version, and the rundown after the restart.
-import { S, api, attempt, btn, go, h, icon, modal, onNews, toast } from "./core.js";
-import { lay, plug, trail } from "./cable.js";
-import { tone } from "./launch.js";
+import { S, api, attempt, btn, clamp, go, h, icon, modal, onNews, toast } from "./core.js";
 import { still } from "./motion.js";
 import { TABS, drawNav } from "./nav.js";
 
@@ -65,38 +63,53 @@ export const lookNow = attempt(async () => {
 });
 
 // ---------------------------------------------------------------- the update screen
-/** Two sockets, this version and the next. The cable between them is the progress bar. */
-function wire() {
-  const cv = h("canvas", { "aria-hidden": "true" }), g = cv.getContext("2d"), dark = document.documentElement.dataset.theme !== "light" ? .5 : .15, stops = ["--audio", "--video", "--image"].map(tone);
-  let at = 0, raf = 0, flash = 0;
+/** Two tags, this version and the next, drawn like the ones on the empty pages. Joining them starts the update, and the line fills as it downloads. */
+function wire(old, next, connect) {
+  const W = 560, H = 86, T = 104, Y = 30, A = T + 4, B = W - T - 4, REST = [A + 74, Y + 20], tag = (x, t, out) => `<rect class="jack" x="${x}" y="${Y - 17}" width="${T}" height="34" rx="11"/><circle class="hole" cx="${out ? x + 4 : x + T - 4}" cy="${Y}" r="4.5"/><text x="${x + T / 2}" y="${Y + 5}" text-anchor="middle">${t}</text>`;
+  const t = document.createElement("template");
+  t.innerHTML = `<svg class="cords" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="upw" gradientUnits="userSpaceOnUse" x1="${A}" x2="${B}"><stop stop-color="var(--audio)"/><stop offset="1" stop-color="var(--image)"/></linearGradient></defs><g class="w"><g class="now">${tag(0, old, false)}</g><g class="next">${tag(W - T, next, true)}</g>
+    <path class="shade"/><path class="cable" pathLength="1" stroke="url(#upw)"/><path class="gloss" pathLength="1"/><path class="fill" pathLength="1" stroke="url(#upw)"/><path class="pulse" pathLength="1"/><circle class="grab" r="24"/><circle class="tip-end" r="5" fill="var(--text)"/></g></svg>`;
+  const el = t.content.firstChild, $ = (q) => el.querySelector(q), g = $(".w"), lines = [...el.querySelectorAll("path")], grab = $(".grab"), end = $(".tip-end"), fill = $(".fill");
+  let p = [...REST], raf = 0, held = false, state = "";
+  const joined = () => getting || found?.ready;
   const draw = () => {
-    raf = 0;
-    const goal = found?.ready ? 1 : getting ? .06 + part * .86 : 0;
-    at = still() ? goal : Math.abs(goal - at) < .002 ? goal : at + (goal - at) * .12;
-    const d = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight, y = H / 2;
-    if (!W) return;
-    if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
-    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
-    const hole = (x) => { g.beginPath(); g.arc(x, y, 19, 0, 7); g.fillStyle = "#8b909c"; g.fill(); g.beginPath(); g.arc(x, y, 15.5, 0, 7); g.fillStyle = "#4a4e58"; g.fill(); g.beginPath(); g.arc(x, y, 10, 0, 7); g.fillStyle = "#08090b"; g.fill(); };
-    hole(22); hole(W - 22);
-    const wide = 11, len = 87 * wide / 22, x0 = 24, x1 = W - 22 - len * .55, end = x0 + 34 + (x1 - x0 - 34) * at, sag = 26 * Math.sin(Math.PI * Math.min(1, (end - x0) / (x1 - x0)));
-    const pts = []; for (let i = 0; i <= 16; i++) { const u = i / 16; pts.push([x0 + (end - x0) * u, y + sag * Math.sin(Math.PI * u)]); }
-    const line = trail(pts, 3);
-    g.save(); g.beginPath(); g.rect(x0 - 2, 0, W - 22 - x0 + 4, H); g.clip();
-    const beam = flash ? (performance.now() - flash) / 420 : 2;
-    lay(g, line, { stops, wide, dark, heat: (x) => Math.max(0, 1 - Math.abs(x / line.at(-1)[2] - beam * 1.3) / .22) }, Infinity, x1 - x0);
-    plug(g, end, y, 0, wide, stops[at > .5 ? 2 : 1], dark);
-    g.restore();
-    if (at !== goal || beam < 1.2) raf = requestAnimationFrame(draw); else if (goal === 1 && !flash) { flash = still() ? -1e6 : performance.now(); raf = requestAnimationFrame(draw); }
+    const [x, y] = p, dx = Math.max(24, Math.abs(x - A)), sag = 7 + 24 * Math.min(1, dx / (B - A)), d = `M${A} ${Y}C${A + dx * .34} ${Y + sag} ${x - dx * .34} ${y + sag} ${x} ${y}`;
+    lines.forEach((l) => l.setAttribute("d", d));
+    for (const c of [grab, end]) { c.setAttribute("cx", x); c.setAttribute("cy", y); }
   };
-  const again = () => { raf ||= requestAnimationFrame(draw); };
-  new ResizeObserver(again).observe(cv);
-  return { cv, again };
+  // the loose end glides to where it belongs
+  const glide = () => {
+    raf = 0;
+    if (held) return;
+    const to = joined() ? [B, Y] : REST, far = Math.hypot(to[0] - p[0], to[1] - p[1]);
+    p = still() || far < .4 ? [...to] : p.map((v, i) => v + (to[i] - v) * .17);
+    draw();
+    if (far >= .4 && !still()) raf = requestAnimationFrame(glide);
+  };
+  const again = () => {
+    const s = found?.ready ? "ready done" : getting ? "getting" : "offer";
+    if (s !== state) { state = s; g.setAttribute("class", `w ${s}`); }
+    fill.style.display = getting ? "" : "none"; fill.style.strokeDasharray = `${part} 2`;
+    raf ||= requestAnimationFrame(glide);
+  };
+  const near = () => Math.hypot(p[0] - B, p[1] - Y) < 46 || (p[0] > B && Math.abs(p[1] - Y) < 34);
+  grab.addEventListener("pointerdown", (e) => { if (joined() || e.button) return; e.preventDefault(); held = true; grab.setPointerCapture(e.pointerId); g.classList.add("held"); });
+  grab.addEventListener("pointermove", (e) => {
+    if (!held) return;
+    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(el.getScreenCTM().inverse());
+    p = [clamp(q.x, A + 6, W), clamp(q.y, -12, H + 30)]; g.classList.toggle("near", near()); draw();
+  });
+  const drop = (e) => { if (!held) return; const hit = e.type === "pointerup" && near(); held = false; g.classList.remove("held", "near"); if (hit) connect(); again(); };
+  grab.addEventListener("pointerup", drop); grab.addEventListener("pointercancel", drop);
+  $(".next").addEventListener("click", () => { if (!joined()) connect(); });
+  if (joined()) p = [B, Y];
+  draw(); again();
+  return { el, again };
 }
 export function openUpdate() {
   if (box?.isConnected || !found) return;
-  const w = wire(), said = h("p", { class: "ust", role: "status" }), acts = h("div", { class: "row" }), list = h("div", { class: "ulist" }, h("p", { class: "dim" }, "Getting the list of what's new"));
-  const next = found.newest || S.version;
+  const said = h("p", { class: "ust", role: "status" }), acts = h("div", { class: "row" }), list = h("div", { class: "ulist" }, h("p", { class: "dim" }, "Getting the list of what's new"));
+  const next = found.newest || S.version, w = wire(S.version, next, () => get());
   const later = () => { S.settings.ui = { ...S.settings.ui, later: { v: next, at: Date.now() } }; api("settings", { ui: S.settings.ui }).catch(() => {}); box.close(); };
   let was = "";
   paint = () => {
@@ -106,7 +119,7 @@ export function openUpdate() {
     if (state === "getting") said.textContent = `Downloading, ${Math.round(part * 100)}%. You can close this and keep working.`;
     if (state === was) return;
     was = state; box.querySelector("h2").textContent = state === "ready" ? "Your update is ready" : "A new Patchbay is out";
-    if (state === "offer") said.textContent = "Your settings, library, presets and trackers stay as they are.";
+    if (state === "offer") said.textContent = "Connect the two versions, or press Update. Your settings, library, presets and trackers stay as they are.";
     if (state === "ready") said.textContent = S.native ? "It's in place. Restart to use it, or carry on and it will be there next time." : "It's in place. Close Patchbay and open it again to use it.";
     acts.replaceChildren(...(state === "offer" ? [btn("Not now", null, later, "ghost"), btn(`Update to ${next}`, "arrow-down-to-line", get, "main")]
       : state === "getting" ? [btn("Close", null, () => box.close(), "ghost")] : [btn("Later", null, () => box.close(), "ghost"), S.native && btn("Restart now", "refresh-cw", () => { box.close(); closing(true); }, "main")].filter(Boolean)));
@@ -120,7 +133,7 @@ export function openUpdate() {
       if (!box?.isConnected) toast("The update is ready", false, { label: "Restart", run: openUpdate });
     } finally { getting = false; paint(); }
   });
-  box = modal("A new Patchbay is out", h("div", { class: "uto" }, h("b", { class: "old" }, S.version), w.cv, h("b", {}, next)), list, h("div", { class: "ufoot" }, said, acts));
+  box = modal("A new Patchbay is out", h("div", { class: "uto" }, w.el), list, h("div", { class: "ufoot" }, said, acts));
   box.classList.add("upnew");
   paint();
   const more = () => h("button", { class: "link", type: "button", onclick: () => open(found.news, "_blank", "noopener") }, "Read it on GitHub");

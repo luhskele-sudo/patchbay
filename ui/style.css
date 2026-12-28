@@ -243,7 +243,7 @@ summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:n
 /* once, when the app opens, the cables are plugged in */
 .boot .cords :is(.cable,.gloss){animation:plug .8s var(--ease) backwards;animation-delay:calc(.12s + var(--i)*.09s)}
 .boot .cords .shade{animation:fadein .6s .5s backwards}
-.boot .rail,.boot .tray{animation:fadein .5s backwards}
+.boot :is(.rail,main,.tray){animation:fadein .5s backwards}
 @keyframes plug{from{stroke-dashoffset:1;stroke-opacity:0}20%{stroke-opacity:1}}
 @keyframes fadein{from{opacity:0}}
 
@@ -1134,21 +1134,11 @@ body.idle .filmt{opacity:0}
 
 /* ---------- the launch screen: the page waits underneath, and only its moving background shows */
 .launching :is(.rail,main,.tray,.edge){opacity:0!important;animation:none!important}
-.launch{position:fixed;inset:0;z-index:40;overflow:hidden}
-.launch canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.jacks{position:absolute;left:50%;top:69%;translate:-50% 0;display:flex;justify-content:center;width:min(1120px,96vw)}
-.lj{flex:1 1 0;min-width:0;display:grid;justify-items:center;gap:7px;border:0;background:none;padding:10px 0 12px;color:var(--dim);cursor:pointer;font-weight:560;border-radius:16px;transition:color .18s;animation:jackin .42s calc(.55s + var(--i)*.05s) var(--ease) backwards}
-.lj>i{width:46px;height:46px;border-radius:50%;margin-bottom:9px;background:radial-gradient(circle,#050608 0 28%,#3b3f48 29% 33%,#8d929d 34% 40%,#5a5e69 41% 56%,#a9aeb8 57% 64%,#444852 65%);box-shadow:0 4px 12px -3px rgb(0 0 0/.55),0 0 0 0 color-mix(in srgb,var(--t) 60%,transparent);transition:box-shadow .22s}
-.lj svg.i{width:19px;height:19px}
-.lj:is(:hover,:focus-visible,.in){color:var(--text)}.lj:is(:hover,:focus-visible,.in) svg{color:var(--t)}
-.lj:is(:hover,:focus-visible)>i{box-shadow:0 4px 12px -3px rgb(0 0 0/.55),0 0 0 3px color-mix(in srgb,var(--t) 75%,transparent)}
-.lj.in>i{box-shadow:0 0 0 4px var(--t),0 0 46px 10px var(--t)}
-.lj:focus-visible{outline:0}
-.lskip{position:absolute;left:0;right:0;bottom:max(18px,3.4vh);display:flex;justify-content:center;align-items:center;gap:2px}
-@keyframes jackin{from{opacity:0;transform:scale(.7)}}
-@media(max-width:860px){.lj{font-size:12px}.lj>i{width:38px;height:38px}}
-@media(max-height:620px){.jacks{top:66%}.lj{gap:3px;padding:4px 0}}
+.launch{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;gap:18px;padding-bottom:3vh}
+.launch svg{display:block;width:64px;height:64px;filter:drop-shadow(0 12px 22px rgb(0 0 0/.35));animation:fadein .3s backwards}
+.launch path{stroke-dasharray:1;animation:logoplug .5s .16s var(--ease) backwards}.launch .end{animation:fadein .16s .5s backwards}
+.launch b{font-size:46px;font-weight:700;letter-spacing:-.03em;line-height:1;animation:fadein .4s .34s backwards}
+@keyframes logoplug{from{stroke-dashoffset:1;stroke-opacity:0}15%{stroke-opacity:1}}
 
 /* ---------- settings: subjects on the left, one of them on the right */
 dialog.prefs{width:min(900px,94vw);height:min(610px,88vh)}dialog.prefs .db{padding:0 0 0 14px;overflow:hidden;flex:1}
@@ -1177,9 +1167,12 @@ dialog.prefs{width:min(900px,94vw);height:min(610px,88vh)}dialog.prefs .db{paddi
 /* ---------- a new version: the offer, and the rundown once it's in */
 dialog.upnew{width:min(760px,94vw)}dialog.upnew .db{overflow:hidden;grid-template-rows:auto;gap:0;padding:0;display:flex;flex-direction:column}
 dialog.upnew h2{font-size:24px;font-weight:690;letter-spacing:-.02em}dialog.upnew .dh{padding:22px 18px 14px 28px}
-.uto{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:18px;padding:2px 28px 12px;flex:none}
-.uto b{font-size:40px;font-weight:720;letter-spacing:-.035em;line-height:1;font-variant-numeric:tabular-nums}.uto .old{color:var(--dim);font-weight:420}
-.uto canvas{width:100%;height:92px;display:block}
+.uto{padding:0 28px 10px;flex:none}.uto .cords{display:block;width:100%;height:auto;overflow:visible;touch-action:none}
+.uto text{font-size:15px;font-variant-numeric:tabular-nums}.uto .now text{fill:var(--dim)}
+.uto .grab{fill:transparent;cursor:grab}.uto .tip-end{pointer-events:none;transition:r .2s var(--ease)}.uto .grab:hover+.tip-end{r:7px}
+.uto .held .grab{cursor:grabbing}.uto .held .tip-end{r:7px}.uto .next{transition:opacity .2s}.uto .offer .next{cursor:pointer}.uto :is(.held,.offer) .next:hover .jack,.uto .near .next .jack{stroke:var(--tone);stroke-width:1.75}
+.uto .cable{transition:stroke-opacity .3s}.uto .getting .cable{stroke-opacity:.24}.uto .getting .gloss{stroke-opacity:.12}
+.uto .fill{stroke-width:5}.uto :not(.offer)>.grab{pointer-events:none}.uto .done .pulse{animation:pulse .8s var(--ease);opacity:1}
 .ulist{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:4px 28px 20px;user-select:text}
 .ufoot{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 20px 18px 28px;box-shadow:0 -1px 0 var(--line);flex:none}.ufoot .ust{color:var(--dim);font-size:13px;max-width:46ch;text-wrap:pretty}
 .news section+section{margin-top:26px}.news h3{font-size:18px;font-weight:660;padding-bottom:6px}.news h4{margin:0;font-size:14px;font-weight:640;color:var(--dim);padding:8px 0 2px}
