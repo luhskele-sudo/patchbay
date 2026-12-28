@@ -1,5 +1,10 @@
 # What's new in Patchbay
 
+## 3.13.0
+### New
+- **Discord:** show what you're listening to on your Discord profile, with the cover, song, artist, album and how far along it is. Turn it on in Settings, Discord. It's off until you do, and the Discord app has to be open on this computer.
+- **Discord:** choose what stands under your name, whether the album, the time and the Patchbay logo are shown, what happens when you pause, and whether others get a button to find the song. A picture in Settings shows how it looks.
+
 ## 3.12.1
 ### Changed
 - **Launch screen:** much simpler. The logo and the name appear for about a second, then Patchbay opens by itself. Any click or key ends it sooner.
