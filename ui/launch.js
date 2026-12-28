@@ -19,7 +19,7 @@ export function launch() {
   let done;
   const gone = new Promise((ok) => { done = ok; }), pages = tabs().filter((t) => !t.off), quiet = still(), dark = document.documentElement.dataset.theme !== "light" ? .62 : .15;
   const app = [...document.querySelectorAll(".rail,main,.tray,.edge")], cv = h("canvas", { "aria-hidden": "true" }), g = cv.getContext("2d");
-  const jacks = pages.map((p, i) => h("button", { type: "button", class: "jack", style: { "--t": `var(--${p.k})`, "--i": i }, onclick: () => choose(i), onpointerenter: () => aim(i), onfocus: () => aim(i), onpointerleave: () => aim(-1), onblur: () => aim(-1) }, h("i"), icon(p.ic), h("span", {}, p.name)));
+  const jacks = pages.map((p, i) => h("button", { type: "button", class: "lj", style: { "--t": `var(--${p.k})`, "--i": i }, onclick: () => choose(i), onpointerenter: () => aim(i), onfocus: () => aim(i), onpointerleave: () => aim(-1), onblur: () => aim(-1) }, h("i"), icon(p.ic), h("span", {}, p.name)));
   const el = h("section", { class: "launch", "aria-label": "Patchbay" }, h("h1", { class: "sr" }, "Patchbay"), h("div", { class: "jacks", role: "group", "aria-label": "Pick a page to start with" }, jacks), h("div", { class: "lskip" }, btn("Skip", null, () => close(), "ghost"), h("kbd", {}, "Esc")), cv);
   const stops = ["--audio", "--video", "--image"].map(tone), tones = pages.map((p) => tone(`--${p.k}`));
 
@@ -102,7 +102,7 @@ export function launch() {
   function choose(i) {
     if (picked >= 0 || out) return;
     picked = i; go(pages[i].k);
-    if (quiet || !t0 || last - t0 < WRITE) return close();            // still writing: don't hold anyone up
+    if (quiet || !t0 || performance.now() - t0 < WRITE) return close();            // still writing: don't hold anyone up
     wake();
     setTimeout(() => { jacks[i].classList.add("in"); pulse = performance.now(); wake(); }, 170);
     setTimeout(close, 400);

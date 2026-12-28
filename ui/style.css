@@ -1138,17 +1138,17 @@ body.idle .filmt{opacity:0}
 .launch canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .jacks{position:absolute;left:50%;top:69%;translate:-50% 0;display:flex;justify-content:center;width:min(1120px,96vw)}
-.jack{flex:1 1 0;min-width:0;display:grid;justify-items:center;gap:7px;border:0;background:none;padding:10px 0 12px;color:var(--dim);cursor:pointer;font-weight:560;border-radius:16px;transition:color .18s;animation:jackin .42s calc(.55s + var(--i)*.05s) var(--ease) backwards}
-.jack>i{width:46px;height:46px;border-radius:50%;margin-bottom:9px;background:radial-gradient(circle,#050608 0 28%,#3b3f48 29% 33%,#8d929d 34% 40%,#5a5e69 41% 56%,#a9aeb8 57% 64%,#444852 65%);box-shadow:0 4px 12px -3px rgb(0 0 0/.55),0 0 0 0 color-mix(in srgb,var(--t) 60%,transparent);transition:box-shadow .22s}
-.jack svg.i{width:19px;height:19px}
-.jack:is(:hover,:focus-visible,.in){color:var(--text)}.jack:is(:hover,:focus-visible,.in) svg{color:var(--t)}
-.jack:is(:hover,:focus-visible)>i{box-shadow:0 4px 12px -3px rgb(0 0 0/.55),0 0 0 3px color-mix(in srgb,var(--t) 75%,transparent)}
-.jack.in>i{box-shadow:0 0 0 4px var(--t),0 0 46px 10px var(--t)}
-.jack:focus-visible{outline:0}
+.lj{flex:1 1 0;min-width:0;display:grid;justify-items:center;gap:7px;border:0;background:none;padding:10px 0 12px;color:var(--dim);cursor:pointer;font-weight:560;border-radius:16px;transition:color .18s;animation:jackin .42s calc(.55s + var(--i)*.05s) var(--ease) backwards}
+.lj>i{width:46px;height:46px;border-radius:50%;margin-bottom:9px;background:radial-gradient(circle,#050608 0 28%,#3b3f48 29% 33%,#8d929d 34% 40%,#5a5e69 41% 56%,#a9aeb8 57% 64%,#444852 65%);box-shadow:0 4px 12px -3px rgb(0 0 0/.55),0 0 0 0 color-mix(in srgb,var(--t) 60%,transparent);transition:box-shadow .22s}
+.lj svg.i{width:19px;height:19px}
+.lj:is(:hover,:focus-visible,.in){color:var(--text)}.lj:is(:hover,:focus-visible,.in) svg{color:var(--t)}
+.lj:is(:hover,:focus-visible)>i{box-shadow:0 4px 12px -3px rgb(0 0 0/.55),0 0 0 3px color-mix(in srgb,var(--t) 75%,transparent)}
+.lj.in>i{box-shadow:0 0 0 4px var(--t),0 0 46px 10px var(--t)}
+.lj:focus-visible{outline:0}
 .lskip{position:absolute;left:0;right:0;bottom:max(18px,3.4vh);display:flex;justify-content:center;align-items:center;gap:2px}
 @keyframes jackin{from{opacity:0;transform:scale(.7)}}
-@media(max-width:860px){.jack{font-size:12px}.jack>i{width:38px;height:38px}}
-@media(max-height:620px){.jacks{top:66%}.jack{gap:3px;padding:4px 0}}
+@media(max-width:860px){.lj{font-size:12px}.lj>i{width:38px;height:38px}}
+@media(max-height:620px){.jacks{top:66%}.lj{gap:3px;padding:4px 0}}
 
 /* ---------- settings: subjects on the left, one of them on the right */
 dialog.prefs{width:min(900px,94vw);height:min(610px,88vh)}dialog.prefs .db{padding:0 0 0 14px;overflow:hidden;flex:1}
@@ -1165,6 +1165,7 @@ dialog.prefs{width:min(900px,94vw);height:min(610px,88vh)}dialog.prefs .db{paddi
 .spane>:is(.sline,.check){display:flex;align-items:center;justify-content:space-between;gap:22px;min-height:62px;padding:13px 0}
 .spane>:is(.sline,.check)+:is(.sline,.check){box-shadow:0 -1px 0 var(--line)}
 .sline b,.spane .check>span{font-weight:580}.sline small,.spane .check small{display:block;color:var(--dim);font-size:13px;font-weight:400;line-height:1.45;margin-top:2px;max-width:52ch;text-wrap:pretty}
+.spane>.sline:has(>.row:empty){min-height:0;padding:10px 0}
 .sline>.row{flex:none}.sline>.row:empty{display:none}.sline select{width:auto}.sline .seg button{padding:0 14px}
 .spane>.sline.tall{display:grid;gap:9px;justify-content:stretch}.sline.tall small{margin:0}
 .sline pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;font-family:inherit;user-select:text}
