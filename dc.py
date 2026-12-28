@@ -28,7 +28,7 @@ async def main():
     v,_=await p.until(say[7:],'Connected to Discord as Tester ë'); ok('says who',v=='Connected to Discord as Tester ë',v); time.sleep(1.2); ImageGrab.grab().save('1.png')
     n=len(acts()); await p.js('(await import("/ui/music.js")).music.seek(100);return 1'); ok('seek',wait(lambda:len(acts())>n and abs(time.time()-acts()[-1]['timestamps']['start']-100)<3))
     await p.js('(await import("/ui/music.js")).music.pause();return 1'); ok('pause clears',wait(lambda:acts()[-1] is None))
-    FK.kill(); v,_=await p.until(say[7:]+'.startsWith("Waiting")',True); ok('Discord closed',v is True,v)
+    FK.kill(); v,_=await p.until('('+say[7:]+').startsWith("Waiting")',True); ok('Discord closed',v is True,v)
     await p.js('(await import("/ui/music.js")).music.play();return 1'); n=len(acts()); time.sleep(1); fake(); ok('Discord back',wait(lambda:len(acts())>n and acts()[-1]))
     t=time.time(); h=win32gui.FindWindow(None,'Patchbay'); win32gui.PostMessage(h,win32con.WM_CLOSE,0,0); ok('closes promptly',wait(lambda:procs()==0,8),time.time()-t); ok('and the line with it',wait(lambda:got()[-1]['op']=='gone'))
 try: asyncio.run(main())
