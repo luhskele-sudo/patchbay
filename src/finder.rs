@@ -288,6 +288,8 @@ fn tries(url: &str, size: u32) -> Vec<String> {
     if url.contains("ytimg.com") { return vec![re!(r"/[a-z]*default\.jpg").replace(url, "/maxresdefault.jpg").into_owned(), s(url)] }
     vec![s(url)]
 }
+/// The address of a cover at about this size.
+pub fn sized(url: &str, size: u32) -> String { tries(url, size).remove(0) }
 pub fn artwork(url: &str, size: u32, any_site: bool, square: bool) -> Res<String> {
     let host = parts(url).filter(|p| p.0 == "https").map_or(s(""), |p| p.1);
     if !any_site && !HOSTS.iter().any(|h| host.ends_with(h) || host == h[1..]) { say!("That cover isn't from a source Patchbay knows") }

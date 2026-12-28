@@ -1179,3 +1179,14 @@ dialog.upnew h2{font-size:24px;font-weight:690;letter-spacing:-.02em}dialog.upne
 .news ul{list-style:none;margin:0;padding:0}.news li{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:14px;align-items:start;padding:12px 0;--t:var(--tone)}
 .news li>i{width:36px;height:36px;border-radius:50%;display:grid;place-content:center;color:var(--t);background:color-mix(in srgb,var(--t) 15%,transparent)}
 .news li b{display:block;font-weight:640;font-size:15px}.news li p{color:var(--dim);line-height:1.5;max-width:66ch;text-wrap:pretty}.news li p+p{margin-top:7px}.news li .btn{height:30px;font-size:13px;align-self:center}
+/* ---- Discord, in Settings */
+.dlook{display:grid;gap:7px;padding:6px 0 18px}.dlook>small{color:var(--dim);font-size:12px;font-weight:560}.dlook>small:nth-of-type(2){margin-top:7px}
+.dcard{display:grid;gap:10px;width:min(430px,100%);padding:14px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.dtop{font-size:12.5px;font-weight:600}.dbody{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;align-items:center}
+.dpic{position:relative;width:96px;height:96px}.dpic>:is(img,svg){width:100%;height:100%;border-radius:9px;object-fit:cover;background:var(--ctl)}.dpic>svg{padding:30px;color:var(--dim)}
+.dbadge{position:absolute;right:-7px;bottom:-7px;width:32px;height:32px;padding:3px;border-radius:50%;background:var(--solid,var(--ctl))}.dbadge img{width:100%;height:100%;border-radius:50%;display:block}
+.dtext{display:grid;gap:2px;min-width:0;font-size:13px}.dtext>:is(b,span){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dtext>b{font-size:15px;font-weight:640}
+.dbar{display:flex;align-items:center;gap:9px;margin-top:5px;font-size:12px;font-variant-numeric:tabular-nums}.dbar>i{flex:1;height:3px;border-radius:2px;background:color-mix(in srgb,var(--text) 18%,transparent);overflow:hidden}.dbar i i{display:block;height:100%;background:var(--text);border-radius:2px}
+.dbtn{padding:8px;border-radius:9px;background:var(--ctl);text-align:center;font-size:13px;font-weight:560}
+.dlist{display:flex;align-items:center;gap:11px}.dface{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ctl);color:var(--dim)}.dface svg{width:17px}.dlist b,.dlist small{display:block;line-height:1.35}.dlist small{color:var(--dim)}
+.dopt{transition:opacity .2s}.dopt[inert]{opacity:.45}

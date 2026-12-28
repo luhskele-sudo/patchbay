@@ -1,5 +1,6 @@
 // Settings: one subject at a time, and a search that looks through all of them.
 import { S, api, attempt, btn, check, h, icon, modal, segmented, select, toast } from "./core.js";
+import { discordSettings } from "./discord.js";
 import { launch } from "./launch.js";
 import { use } from "./looks.js";
 import { strictBox } from "./spectrum.js";
@@ -14,7 +15,7 @@ const KEYS = {
   Player: [["F", "Full screen"], ["W", "Small player that stays on top"], ["L, Q, E, V", "Lyrics, queue, sound, visualiser"], ["Delete", "Take a song out of the playlist or library"], ["Alt + Up, Down", "Move a song in a playlist"]],
   Tags: [["Ctrl + S", "Save tags"], ["F2", "Edit the tag cell"], ["P", "Tag presets"]],
   Spectrum: [["X, D", "Switch A and B, mark differences"]] };
-const NET = [["Looking for a new version", "GitHub, when Patchbay opens, unless you turn it off under Updates"], ["Find online", "Apple, Deezer and MusicBrainz"], ["Grab, and moving covers from a link", "The site you save from, GitHub for yt-dlp itself, Apple for tags, and SponsorBlock if you cut talking"], ["Artists", "YouTube Music"], ["Trackers", "Google Sheets, and Deezer for artist pictures"], ["Find lyrics", "LRCLIB"]];
+const NET = [["Looking for a new version", "GitHub, when Patchbay opens, unless you turn it off under Updates"], ["Find online", "Apple, Deezer and MusicBrainz"], ["Grab, and moving covers from a link", "The site you save from, GitHub for yt-dlp itself, Apple for tags, and SponsorBlock if you cut talking"], ["Artists", "YouTube Music"], ["Trackers", "Google Sheets, and Deezer for artist pictures"], ["Find lyrics", "LRCLIB"], ["Showing what you play on Discord", "The Discord app on this computer, and Apple and Deezer for covers"]];
 
 const put = attempt(async (x) => { S.settings = await api("settings", x); });
 /** One setting: its name and what it does on the left, the control on the right. */
@@ -48,6 +49,7 @@ const SUBJECTS = [
       line("Theme", `Now ${current().name}`, btn("Choose a theme", "swatch-book", to("theme"))), line("Background", "The moving light behind the page", btn("Choose a background", "waves", to("back"))),
       line("Sidebar", "Its shape, and which pages it shows", btn("Arrange the sidebar", "panel-left", to("nav"))), line("Player", "Which buttons and parts are shown", btn("Arrange the Player", "disc-3", to("bits")))];
   }],
+  ["discord", "Discord", "headphones", () => discordSettings(line)],
   ["open", "Opening Patchbay", "power", (d) => [
     line("Launch screen", "Once a session means the first time after you sign in to Windows", select(S.settings.intro, [["session", "Once a session"], ["always", "Every time"], ["never", "Never"]], (v) => put({ intro: v }), { "aria-label": "Launch screen" }), btn("Show it", null, () => { d.close(); launch(); })),
     S.menu && check("Show Patchbay when you right-click a file", S.settings.menu, (v) => put({ menu: v }), "Opens music, video and pictures straight on the page you pick. On Windows 11 it's under Show more options, or hold Shift while you right-click")].filter(Boolean)],

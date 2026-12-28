@@ -46,7 +46,7 @@ fn runs(v: &Value) -> String { at(v, "runs").as_array().map_or(s(""), |a| a.iter
 /// The biggest copy of a picture that the page offers.
 fn picture(v: &Value) -> String { first(v, "thumbnails").as_array().and_then(|a| a.last()).map_or(s(""), |x| s(text(x, "url"))) }
 /// Google's picture addresses end in the size wanted.
-fn sized(u: &str, how: &str) -> String { re!(r"=[wsh]\d+[^/]*$").replace(u, format!("={how}").as_str()).into_owned() }
+pub fn sized(u: &str, how: &str) -> String { re!(r"=[wsh]\d+[^/]*$").replace(u, format!("={how}").as_str()).into_owned() }
 fn explicit(v: &Value) -> bool { every(v, "iconType").iter().any(|x| x.as_str() == Some("MUSIC_EXPLICIT_BADGE")) }
 fn secs(t: &str) -> f64 { let p: Vec<f64> = t.split(':').filter_map(|x| x.trim().parse().ok()).collect(); if t.contains(':') { p.iter().fold(0.0, |a, x| a * 60.0 + x) } else { 0.0 } }
 

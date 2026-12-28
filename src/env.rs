@@ -3,7 +3,7 @@ use crate::util::*;
 use serde_json::{json, Value};
 use std::{collections::HashSet, fs, io::{Read, Write}, path::{Path, PathBuf}, process::{Child, Command, Stdio}, sync::{Mutex, OnceLock, RwLock}, time::{Duration, Instant}};
 
-pub const VERSION: &str = "3.12.1";
+pub const VERSION: &str = "3.13.0";
 
 pub fn data() -> &'static Path {
     static D: OnceLock<PathBuf> = OnceLock::new();
@@ -35,7 +35,8 @@ pub fn sweep_old_tmp() {
 // ---------------------------------------------------------------- settings
 fn defaults() -> Value {
     json!({"outMode": "folder", "outDir": home().join("Downloads").join("Patchbay").to_string_lossy(), "theme": "dark", "parallel": 2, "hw": false, "sound": false,
-           "strict": false, "updates": true, "menu": true, "intro": "session", "seen": "", "share": 50, "ui": {}})
+           "strict": false, "updates": true, "menu": true, "intro": "session", "seen": "", "share": 50,
+           "discord": {"on": false, "name": "app", "album": true, "cover": "online", "badge": true, "bar": true, "paused": "hide", "button": "none"}, "ui": {}})
 }
 fn merge(into: &mut Value, new: &Value) {
     let (Some(o), Some(n)) = (into.as_object_mut(), new.as_object()) else { return };

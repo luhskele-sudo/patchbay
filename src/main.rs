@@ -3,6 +3,7 @@
 mod artists;
 mod desk;
 mod details;
+mod discord;
 mod env;
 mod finder;
 mod grab;
@@ -61,6 +62,7 @@ fn main() {
     NATIVE.store(std::env::var_os("PATCHBAY_TEST_NATIVE").is_some(), Relaxed);
     let url = match server::start() { Ok(u) => u, Err(e) => return trouble(&format!("Patchbay couldn't start its engine ({e}).")) };
     desk::listen(&url);
+    discord::wake();
     if args.iter().any(|a| a == "--no-window") { println!("{url}"); return until_alone(180.0) }
     #[cfg(windows)]
     window::run(&url, &args);
