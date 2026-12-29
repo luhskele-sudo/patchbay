@@ -36,7 +36,8 @@ onNews("moved", ({ ids }) => {
   music.decks?.forEach((d) => { if (ids[d.id]) d.id = ids[d.id]; });
   tell("library"); tell("queue"); music.keep();
 });
-export const saveLists = () => { api("liblists", { lists: lib.lists }).catch(() => {}); tell("library"); };
+let writing = Promise.resolve();
+export const saveLists = () => { writing = writing.then(() => api("liblists", { lists: lib.lists })).catch(() => {}); tell("library"); };      // one after the other, or an older list could be written last
 export async function like(x) { if (x.loose) return; x.k = !x.k; tell("like"); await api("liblike", { id: x.id, on: x.k }); }
 
 const loud = new Map();                             // how much each song is turned up or down for even volume

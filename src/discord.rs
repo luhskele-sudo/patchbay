@@ -110,16 +110,41 @@ enum Find { Busy(Instant), Is(Option<String>), Later(Instant) }
 fn finds() -> &'static Mutex<HashMap<String, Find>> { static F: OnceLock<Mutex<HashMap<String, Find>>> = OnceLock::new(); F.get_or_init(Default::default) }
 /// The name without who else is on it, or which edition it is.
 fn bare(t: &str) -> String { words(&re!(r"(?i)\s*[\(\[](feat|ft|with|prod|explicit|clean|bonus|remaster|deluxe|expanded)[^\)\]]*[\)\]]|\s+(feat|ft)\.? .*$|\s+-\s+(single|ep)$").replace_all(t, "")) }
+/// Is it by the same people? One of several names is enough.
+fn by(artist: &str, found: &str) -> bool {
+    let lead = |a: &str| words(re!(r"(?i)\s*(,|;|&| x |feat\.?|ft\.?).*$").replace(a, "").trim());
+    let (a, b) = (lead(artist), lead(found));
+    let among = |all: &str, one: &str| !one.is_empty() && format!(" {} ", words(all)).contains(&format!(" {one} "));
+    !a.is_empty() && (a == b || among(found, &a) || among(artist, &b))
+}
 /// How well something found online fits: 0 is another song, 1 the song, 2 the song on the same album.
 fn fits(x: &Value, title: &str, artist: &str, album: &str) -> u8 {
     let t = at(x, "tags");
-    let lead = |a: &str| words(re!(r"(?i)\s*(,|;|&| x |feat\.?|ft\.?).*$").replace(a, "").trim());
-    let (a, b) = (lead(artist), lead(text(t, "artist")));
-    let who = !a.is_empty() && (a == b || format!(" {} ", words(text(t, "artist"))).contains(&format!(" {a} ")) || format!(" {} ", words(artist)).contains(&format!(" {b} ")) && !b.is_empty());
-    if text(x, "art").is_empty() || !who || bare(title).is_empty() || bare(text(t, "title")) != bare(title) { return 0 }
+    if text(x, "art").is_empty() || !by(artist, text(t, "artist")) || bare(title).is_empty() || bare(text(t, "title")) != bare(title) { return 0 }
     if !bare(album).is_empty() && bare(text(t, "album")) == bare(album) { 2 } else { 1 }
 }
-fn search(title: &str, artist: &str, album: &str) -> Res<Option<String>> {
+/// The cover of the album itself, for songs that aren't on it anywhere else: leaks, edits and other extras filed under its name.
+fn record(artist: &str, album: &str) -> Res<Option<String>> {
+    static KNOWN: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
+    if bare(album).is_empty() || artist.is_empty() { return Ok(None) }
+    let k = format!("{}|{}", words(artist), words(album));
+    if let Some(u) = KNOWN.lock().unwrap().get_or_insert_default().get(&k) { return Ok(u.clone()) }
+    let term = format!("{artist} {album}");
+    let (mut got, mut last) = (None, None);
+    for go in [&(|| finder::apple(&term, "album", "")) as &dyn Fn() -> Res<Vec<Value>>, &|| finder::deezer(&term, "album")] {
+        match go() { Ok(l) => got = pick(&l, artist, album), Err(e) => last = Some(e) }
+        if got.is_some() { break }
+    }
+    if let (None, Some(e)) = (&got, last) { return Err(e) }
+    KNOWN.lock().unwrap().get_or_insert_default().insert(k, got.clone());
+    Ok(got)
+}
+/// The album of that name by those people. One named exactly so goes before a deluxe edition or a single.
+fn pick(l: &[Value], artist: &str, album: &str) -> Option<String> {
+    let ok: Vec<&Value> = l.iter().filter(|x| !text(x, "art").is_empty() && by(artist, text(x, "artist")) && bare(text(x, "album")) == bare(album)).collect();
+    ok.iter().find(|x| words(text(x, "album")) == words(album)).or(ok.first()).map(|x| finder::sized(text(x, "art"), 600))
+}
+fn search(title: &str, artist: &str, album: &str, band: &str) -> Res<Option<String>> {
     let term = format!("{artist} {title}");
     let (mut best, mut last, mut heard) = ((0, None), None, false);
     for go in [&(|| finder::apple(&term, "song", "")) as &dyn Fn() -> Res<Vec<Value>>, &|| finder::deezer(&term, "song")] {
@@ -129,15 +154,19 @@ fn search(title: &str, artist: &str, album: &str) -> Res<Option<String>> {
         }
         if best.0 == 2 || (best.0 == 1 && bare(album).is_empty()) { break }
     }
+    // the album it is filed under says more than another release the song is also on
+    if best.0 < 2 {
+        for who in [band, artist] { match record(who, album) { Ok(Some(u)) => return Ok(Some(u)), Ok(None) => {} Err(e) => { if best.0 == 0 { return Err(e) } } } if band == artist { break } }
+    }
     match last { Some(e) if !heard => Err(e), _ => Ok(best.1) }
 }
 /// The web address of a song's cover. The outer None means it is still being looked for.
 fn cover(x: &Value, o: &Value) -> Option<Option<String>> {
     if text(o, "cover") != "online" { return Some(None) }
     if on(x, "pic") { return Some(Some(artists::sized(text(x, "pic"), "w600-h600-l90-rj")).filter(|u| u.starts_with("https://"))) }
-    let (t, a, al) = (s(text(x, "title")), s(text(x, "artist")), s(text(x, "album")));
+    let (t, a, al, band) = (s(text(x, "title")), s(text(x, "artist")), s(text(x, "album")), s(text(x, "band")));
     if t.is_empty() || a.is_empty() { return Some(None) }
-    let k = format!("{}|{}|{}", words(&a), words(&t), words(&al));
+    let k = format!("{}|{}|{}|{}", words(&a), words(&t), words(&al), words(&band));
     let mut f = finds().lock().unwrap();
     match f.get(&k) {
         Some(Find::Is(u)) => return Some(u.clone()),
@@ -147,7 +176,7 @@ fn cover(x: &Value, o: &Value) -> Option<Option<String>> {
     }
     f.insert(k.clone(), Find::Busy(Instant::now()));
     std::thread::spawn(move || {
-        let r = std::panic::catch_unwind(|| search(&t, &a, &al)).unwrap_or(Ok(None));
+        let r = std::panic::catch_unwind(|| search(&t, &a, &al, &band)).unwrap_or(Ok(None));
         finds().lock().unwrap().insert(k, match r { Ok(u) => Find::Is(u), Err(_) => Find::Later(Instant::now()) });
         desk().1.notify_all();
     });
@@ -292,6 +321,11 @@ mod tests {
         assert_eq!(fits(&x("Song", "Someone Else", "One"), "Song", "A", "One"), 0);
         assert_eq!(fits(&x("Song (Live)", "A", "One"), "Song", "A", "One"), 0);
         assert_eq!(fits(&x("Song", "Banana", "One"), "Song", "Ana", "One"), 0);
+        let r = |al: &str, a: &str, u: &str| json!({"art": u, "album": al, "artist": a});
+        let l = [r("ADL", "Someone Else", "https://1"), r("ADL (Deluxe)", "Yeat", "https://2"), r("ADL", "Yeat", "https://3")];
+        assert_eq!(pick(&l, "Yeat, Don Toliver", "ADL").as_deref(), Some("https://3"));
+        assert_eq!(pick(&l[..2], "Yeat", "adl").as_deref(), Some("https://2"));
+        assert_eq!(pick(&l[..1], "Yeat", "ADL"), None);
         assert_eq!(fits(&x("愛", "", "One"), "愛", "", "One"), 0);
     }
 }

@@ -368,13 +368,14 @@ export class PlayerPage {
       { label: `Convert${n}`, icon: "arrow-left-right", run: send("convert", (f) => S.pages.convert.accept(f)) }, one && { label: "Edit the sound", icon: "audio-lines", run: send("audio", (f) => S.pages.audio.load(f[0])) }, { label: `Put in the Studio${n}`, icon: "layers", run: send("audio", (f) => S.pages.audio.beside(f)) },
       l.length <= 2 && { label: one ? "Check quality" : "Compare quality", icon: "chart-spline", run: send("spectrum", (f) => S.pages.spectrum.accept(f)) }, one && { label: "All details", icon: "scan-search", run: send("details", (f) => S.pages.details.accept(f)) }, one && !one.loose && this.view.k !== "folders" && { label: "Go to its folder", icon: "folder-open", run: () => { const o = this.gather().folders.find((f) => f.own.includes(one)); if (!o) return; go("player"); this.open(false); if (this.apart) this.mode("library"); this.search.value = this.q = ""; this.view = { k: "folders", id: o.id }; this.fill(); } }, one && { label: "Show in folder", icon: "folder", run: attempt(() => api("libreveal", { id: one.id })) }, !list && l.some((x) => !x.loose) && null, !list && l.some((x) => !x.loose) && { label: `Remove from the library${n}`, icon: "circle-off", run: () => this.forget(ids) }].filter((x) => x !== false && x !== undefined && x !== ""));
   }
-  toList(ids) {
-    const add = (p) => { const have = new Set(p.songs), more = ids.filter((i) => !have.has(i) && !lib.songs.get(i)?.loose); p.songs.push(...more); saveLists(); d.close(); toast(more.length ? `Added ${count(more.length, "song")} to ${p.name}` : `Already in ${p.name}`); };
-    const d = modal("Add to a playlist", h("div", { class: "pickl" }, lib.lists.filter((p) => !p.rule).map((p) => h("button", { type: "button", class: "pl", onclick: () => add(p) }, icon("list-music"), h("span", {}, p.name), h("span", { class: "dim small" }, count(p.songs.length, "song"))))), btn("New playlist", "plus", () => { d.close(); this.nameList(ids); }, lib.lists.length ? "" : "main"));
+  /** Choose a playlist for these songs. With `then`, whoever asked puts them in. */
+  toList(ids, then) {
+    const add = (p) => { if (then) { d.close(); return then(p); } const have = new Set(p.songs), more = ids.filter((i) => !have.has(i) && !lib.songs.get(i)?.loose); p.songs.push(...more); saveLists(); d.close(); toast(more.length ? `Added ${count(more.length, "song")} to ${p.name}` : `Already in ${p.name}`); };
+    const d = modal("Add to a playlist", h("div", { class: "pickl" }, lib.lists.filter((p) => !p.rule).map((p) => h("button", { type: "button", class: "pl", onclick: () => add(p) }, icon("list-music"), h("span", {}, p.name), h("span", { class: "dim small" }, count(p.songs.length, "song"))))), btn("New playlist", "plus", () => { d.close(); this.nameList(then ? [] : ids, null, then); }, lib.lists.length ? "" : "main"));
   }
-  nameList(ids, p) {
-    const i = h("input", { type: "text", value: p?.name || "", placeholder: "Late drives", "aria-label": "Playlist name", onkeydown: (e) => { if (e.key === "Enter") ok(); } });
-    const ok = () => { const n = i.value.trim(); if (!n) return i.focus(); if (p) p.name = n; else { p = { id: Date.now().toString(36), name: n, songs: ids.filter((x) => !lib.songs.get(x)?.loose) }; lib.lists.push(p); toast(`Made ${n}`); } saveLists(); d.close(); };
+  nameList(ids, p, then) {
+    const i = h("input", { type: "text", value: p?.name || "", placeholder: "Late drives", "aria-label": "Playlist name", onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); ok(); } } });
+    const ok = () => { const n = i.value.trim(); if (!n) return i.focus(); if (p) p.name = n; else { p = { id: Date.now().toString(36), name: n, songs: ids.filter((x) => !lib.songs.get(x)?.loose) }; lib.lists.push(p); if (!then) toast(`Made ${n}`); } saveLists(); d.close(); then?.(p); };
     const d = modal(p ? "Rename playlist" : "New playlist", field("Name", i), h("div", { class: "row" }, btn(p ? "Rename" : "Make playlist", "check", ok, "main")));
     i.focus(); i.select();
   }

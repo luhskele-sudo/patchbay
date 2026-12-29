@@ -11,11 +11,11 @@ let last = {};
 function now() {
   const x = music.song; if (!x) return { id: "", playing: false };
   const from = Date.now() / 1000 - music.t / music.speed;
-  return { id: x.id, title: title(x), artist: x.a || x.aa || "", album: x.al || "", pic: x.pic || "", web: x.web || "", from, len: music.dur / music.speed, playing: music.playing };
+  return { id: x.id, title: title(x), artist: x.a || x.aa || "", album: x.al || "", band: x.aa || "", pic: x.pic || "", web: x.web || "", from, len: music.dur / music.speed, playing: music.playing };
 }
 function tell(again) {
   if (!opts()?.on) { last = {}; return; }
-  const n = now(), same = ["id", "title", "artist", "album", "playing"].every((k) => n[k] === last[k]);
+  const n = now(), same = ["id", "title", "artist", "album", "band", "playing"].every((k) => n[k] === last[k]);
   // the clock runs on by itself, so it is only corrected after a jump or a wait
   if (!again && same && (!n.playing || (Math.abs(n.from - last.from) < 1.5 && Math.abs(n.len - last.len) < 1.5))) return;
   last = n; api("discordnow", n).catch(() => { last = {}; });
@@ -74,7 +74,7 @@ export function discordSettings(line) {
   const pick = (k, list, label) => select(opts()[k], list, (v) => set({ [k]: v }), { "aria-label": label });
   const rest = [
     line("Under your name", "What your friends see without opening your profile", segmented(o.name, [["app", "Patchbay"], ["song", "Song"], ["artist", "Artist"]], (v) => set({ name: v }), "Under your name")),
-    line("Cover", "Discord can't show a cover from your files, so Patchbay looks for the same one at Apple and Deezer. If neither has it, the logo is shown", pick("cover", [["online", "The song's cover"], ["logo", "Patchbay logo"]], "Cover")),
+    line("Cover", "Discord can't show a cover from your files, so Patchbay looks for the song and then its album at Apple and Deezer. If neither is there, the logo is shown", pick("cover", [["online", "The song's cover"], ["logo", "Patchbay logo"]], "Cover")),
     check("Patchbay logo on the cover", o.badge, (v) => set({ badge: v })), check("Album", o.album, (v) => set({ album: v })), check("Time and progress", o.bar, (v) => set({ bar: v })),
     line("When you pause", null, pick("paused", [["hide", "Take it off my profile"], ["show", "Keep showing the song"]], "When you pause")),
     line("Button", "Only other people see it. Discord hides your own buttons from you", pick("button", [["none", "No button"], ["song", "Find this song"], ["app", "Get Patchbay"]], "Button")),

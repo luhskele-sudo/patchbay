@@ -1,5 +1,11 @@
 # What's new in Patchbay
 
+## 3.13.1
+### New
+- **Artists:** add a song, a whole album or several picked albums to a playlist. If you don't have all the songs, Patchbay asks whether to download the rest, and they go into the playlist in the album's order as they arrive.
+### Changed
+- **Discord:** a song that Apple and Deezer don't have now gets the cover of the album in its tags, such as a leak or an edit filed under a real album. The artist has to match too.
+
 ## 3.13.0
 ### New
 - **Discord:** show what you're listening to on your Discord profile, with the cover, song, artist, album and how far along it is. Turn it on in Settings, Discord. It's off until you do, and the Discord app has to be open on this computer.
