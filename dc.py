@@ -13,7 +13,7 @@ def wait(f,s=15):
 say='return document.querySelector(".spane [role=status]")?.textContent||""'
 async def main():
     fake(); time.sleep(1)
-    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); ok('version',await p.js('return S.version')=='3.13.0')
+    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); ok('version',await p.js('return S.version')=='3.13.1')
     await p.js('S.settings.intro="never";c.go("player");const b=await (await fetch("/ui/icon.svg")).blob();return 1'); time.sleep(3)
     r=await p.js('return c.KEY'); u=await p.js('return location.origin')
     q=urllib.request.Request(u+'/upload',data=open('dc.mp3','rb').read(),headers={'X-Key':r,'X-Name':'dc.mp3'}); f=json.load(urllib.request.urlopen(q))
@@ -30,6 +30,10 @@ async def main():
     await p.js('(await import("/ui/music.js")).music.pause();return 1'); ok('pause clears',wait(lambda:acts()[-1] is None))
     FK.kill(); v,_=await p.until('('+say[7:]+').startsWith("Waiting")',True); ok('Discord closed',v is True,v)
     await p.js('(await import("/ui/music.js")).music.play();return 1'); n=len(acts()); time.sleep(1); fake(); ok('Discord back',wait(lambda:len(acts())>n and acts()[-1]))
+    q=urllib.request.Request(u+'/upload',data=open('dc2.mp3','rb').read(),headers={'X-Key':r,'X-Name':'dc2.mp3'}); f=json.load(urllib.request.urlopen(q))
+    await p.js('await S.pages.player.accept(['+json.dumps(f)+']);return 1'); ok('leak arrives',wait(lambda:(acts()[-1] or {}).get('details')=='WE DONT TRUST YOÜ',30)); a=acts()[-1]; print(json.dumps(a),flush=True)
+    ok('leak has the cover of its album','mzstatic.com' in a['assets']['large_image'] or 'dzcdn' in a['assets']['large_image'],a['assets']['large_image'])
+    g=await p.js('document.querySelectorAll("dialog").forEach(d=>d.close());c.go("player");S.pages.player.open(false);S.pages.player.mode("artists");const a=S.pages.player.ar,d=await a.record("MPREb_kVTjCl2MN8U");a.toPlaylist(a.songsOf(d));return document.querySelector("dialog[open] h2").textContent'); ok('album: offers the download',g=='Download all 14?',g)
     t=time.time(); h=win32gui.FindWindow(None,'Patchbay'); win32gui.PostMessage(h,win32con.WM_CLOSE,0,0); ok('closes promptly',wait(lambda:procs()==0,8),time.time()-t); ok('and the line with it',wait(lambda:got()[-1]['op']=='gone'))
 try: asyncio.run(main())
 except Exception: traceback.print_exc(); bad+=1; ImageGrab.grab().save('err.png')
