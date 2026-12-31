@@ -12,7 +12,7 @@ async def main():
     ok('a real click opens the window',await p.js('return document.querySelectorAll(".jwi").length')==6)
     v,_=await p.until(J+'.cur',2); ok('goes on after one that fails',v==2,v); time.sleep(.8); ImageGrab.grab().save('1.png')
     await p.js('document.querySelectorAll(".jwi")[2].querySelector("button").click()'); v,s=await p.until(J+'.cur',3,3); ok('skipping stops the download at once',v==3 and s<1.5,(v,s))
-    await p.js('[...document.querySelectorAll(".jww .dh .btn")].find(b=>b.textContent==="Pause").click()'); v,_=await p.until(J+'.step','Paused',12); ok('pauses',v=='Paused',v); ImageGrab.grab().save('2.png'); await p.js('[...document.querySelectorAll(".jww .dh .btn")].find(b=>b.textContent==="Resume").click()')
+    await p.js('[...document.querySelectorAll(".jww .dh .btn")].find(b=>b.textContent.trim()==="Pause").click()'); v,_=await p.until(J+'.step','Paused',12); ok('pauses',v=='Paused',v); shot("2.png"); await p.js('[...document.querySelectorAll(".jww .dh .btn")].find(b=>b.textContent.trim()==="Resume").click()')
     v,_=await p.until(J+'.state','done',40); r=json.loads(await p.js('const j='+J+';return JSON.stringify([j.name,j.ok,j.bad,j.note])')); ok('done',v=='done' and r[1:3]==[4,1],r)
     q=zipfile.ZipFile(os.path.join(O,r[0])); ok('zip opens',q.testzip() is None and len(q.namelist())==4,q.namelist()); time.sleep(1); ImageGrab.grab().save('3.png')
     await p.js('document.querySelector(".jww").dispatchEvent(new Event("cancel",{cancelable:true}))'); time.sleep(.8); ok('goes back into the bar',await p.js('return !document.querySelector(".jww")')); ok('closes',quit())
