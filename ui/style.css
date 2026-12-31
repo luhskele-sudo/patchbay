@@ -57,6 +57,12 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;str
   background:radial-gradient(90vw 70vh at 8% -12%,var(--glow1,color-mix(in srgb,var(--tone) 15%,transparent)),transparent 70%),radial-gradient(70vw 80vh at 108% 112%,var(--glow2,color-mix(in srgb,var(--far) 11%,transparent)),transparent 70%),radial-gradient(60vw 65vh at 100% 0,var(--glow3,transparent),transparent 70%),linear-gradient(170deg,var(--room1),var(--room2) 62%)}
 .room i{position:absolute;inset:-14%;background-size:100% 100%;filter:blur(70px);opacity:0;transition:opacity .6s var(--ease);mask-image:linear-gradient(200deg,#000 10%,rgb(0 0 0/.35) 85%)}
 .room canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .3s}
+.room .clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s var(--ease)}
+.room .clip.in{opacity:var(--clear,.55)}
+/* bright videos are turned down under light text, and dark ones thinned out under dark text; more so where there are lists to read */
+.room .clip{filter:brightness(.5)}.onstage .room .clip{filter:brightness(.72)}
+[data-theme=light] .room .clip{filter:none!important}[data-theme=light] .room .clip.in{opacity:calc(var(--clear,.55)*.4)}[data-theme=light] .onstage .room .clip.in{opacity:calc(var(--clear,.55)*.62)}
+[data-theme=dark] body.clipped .nowp :is(.ti,.lyr,.words){text-shadow:0 1px 10px rgb(0 0 0/.5)}
 .room i.on{opacity:.36}
 .room.soft i.on{opacity:.16}
 .room.bare :is(canvas,i){opacity:0!important;transition:opacity .6s var(--ease)}

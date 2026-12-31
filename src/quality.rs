@@ -4,7 +4,7 @@ use crate::{env::{ff_cmd, setting}, media::Info, util::*};
 use serde_json::{json, Value};
 use std::{io::Read, process::Stdio, sync::Mutex};
 
-const N: usize = 2048;
+pub const N: usize = 2048;
 const STEPS: [i64; 11] = [48, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
 // Where MP3 encoders stop, in kHz, and the bitrate that points to (measured with LAME).
 const CAPS: [(f64, i64); 7] = [(11.5, 64), (15.5, 112), (17.0, 160), (18.0, 160), (19.1, 192), (19.8, 256), (99.0, 320)];
@@ -13,14 +13,14 @@ const CAPS: [(f64, i64); 7] = [(11.5, 64), (15.5, 112), (17.0, 160), (18.0, 160)
 fn need(c: &str) -> f64 { match c { "mp2" => 1.4, "aac" | "vorbis" => 0.8, "opus" => 0.65, "wmav1" => 1.1, "ac3" => 1.2, _ => 1.0 } }
 pub fn codec(fmt: &str) -> Option<&'static str> { Some(match fmt { "mp3" => "mp3", "m4a" | "aac" => "aac", "opus" => "opus", "ogg" => "vorbis", "wma" => "wmav2", _ => return None }) }
 
-struct Fft { tw: Vec<(f64, f64)>, rev: Vec<usize>, win: Vec<f64> }
+pub struct Fft { tw: Vec<(f64, f64)>, rev: Vec<usize>, pub win: Vec<f64> }
 impl Fft {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let pi2 = 2.0 * std::f64::consts::PI;
         Fft { tw: (0..N / 2).map(|k| { let a = -pi2 * k as f64 / N as f64; (a.cos(), a.sin()) }).collect(),
               rev: (0..N).map(|i| (i as u32).reverse_bits() as usize >> (32 - N.trailing_zeros())).collect(), win: (0..N).map(|i| 0.5 - 0.5 * (pi2 * i as f64 / N as f64).cos()).collect() }
     }
-    fn run(&self, x: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    pub fn run(&self, x: &[(f64, f64)]) -> Vec<(f64, f64)> {
         let mut a: Vec<_> = self.rev.iter().map(|i| x[*i]).collect();
         let mut size = 2;
         while size <= N {

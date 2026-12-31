@@ -27,6 +27,8 @@ fn go(v: &Value) -> Res<Value> {
         "imgprobe" => { let r = images::probe(text(v, "path"))?; json!([r.w, r.h, r.frames, r.format]) }
         "imgconvert" => { images::convert(text(v, "path"), fmt, out, p)?; json!({}) }
         "imgedit" => { images::edit(text(v, "path"), fmt, out, p)?; json!({}) }
+        "films" => json!(crate::artists::films(text(v, "title"), text(v, "by"), num(v, "secs", 0.0))?.iter().map(|x| json!([x["v"], x["t"], x["by"]])).collect::<Vec<_>>()),
+        "align" => { let t = std::time::Instant::now(); let r = crate::clip::fit(text(v, "path"), out)?; with(&r, &[("ms", json!(t.elapsed().as_millis() as u64))]) }
         "details" => details::read(text(v, "path"))?,
         "find" => match text(v, "source") { "link" => json!(finder::link(text(v, "term"))?), "art" => json!(finder::artwork(text(v, "term"), int_or(v, "size", 1200) as u32, on(v, "any"), on(v, "square"))?), "deezer" => json!(finder::deezer(text(v, "term"), text(v, "what"))?), "musicbrainz" => json!(finder::musicbrainz(text(v, "term"))?), _ => json!(finder::apple(text(v, "term"), text(v, "what"), "US")?) },
         #[cfg(windows)]

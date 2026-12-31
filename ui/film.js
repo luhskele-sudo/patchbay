@@ -3,8 +3,10 @@ import { S, api, h, segmented, toast } from "./core.js";
 import { art, artist, music, onMusic, stream, title } from "./music.js";
 
 const HD = "HD can take longer to start and to skip through, and may pause on a slow connection.";
-const hd = () => S.settings.ui?.artists?.hd === true;
+export const hd = () => S.settings.ui?.artists?.hd === true;
 const ears = new Set();
+/** Called when the choice between Normal and HD changes. */
+export const onHd = (f) => ears.add(f);
 function setHd(on) {
   S.settings.ui = { ...S.settings.ui, artists: { ...S.settings.ui?.artists, hd: on } };
   api("settings", { ui: S.settings.ui }).catch(() => {}); ears.forEach((f) => f());

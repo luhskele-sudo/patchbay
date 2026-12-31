@@ -148,6 +148,21 @@ fn same<'a>(l: &'a [Value], title: &str, by: &str, len: f64) -> Option<&'a Value
     if t.is_empty() { return None }
     l.iter().find(|x| { let more = len - num(x, "secs", 0.0); plain_title(text(x, "t")) == t && people(text(x, "by")).iter().any(|p| who.contains(p)) && (len <= 0.0 || (more > -20.0 && more < 180.0)) })
 }
+/// Official videos of a song, the likeliest first.
+pub fn films(title: &str, by: &str, secs_: f64) -> Res<Vec<Value>> {
+    let (t, who) = (plain_title(&re!(r"(?i)\s+-\s+[^-]*\bremaster(ed)?\b.*$").replace(title, "")), people(by));
+    if t.is_empty() || who.is_empty() { return Ok(vec![]) }
+    let v = sure("search", &[("query", &format!("{by} {title}")), ("params", "EgWKAQIQAWoKEAkQChAFEAMQBA==")])?;      // videos only
+    let mut l: Vec<Value> = every(&v, "musicResponsiveListItemRenderer").into_iter().map(song).filter(|x| on(x, "mv") && on(x, "v")).filter(|x| {
+        let line = s(text(x, "by")); let bits: Vec<&str> = line.split(" • ").collect();                       // artist, views, length
+        let (a, len) = (bits[0], secs(bits[bits.len() - 1])); let (b, name) = grab::split_title(text(x, "t"), a); let more = len - secs_;
+        [name.as_str(), text(x, "t")].iter().any(|n| plain_title(n) == t) && people(a).iter().chain(&people(&b)).any(|p| who.contains(p)) && (secs_ <= 0.0 || len <= 0.0 || (more > -30.0 && more < 600.0))
+    }).collect();
+    // the video itself has been watched far more often than a lyric video or a visualizer
+    let views = |x: &Value| re!(r"([\d.]+)([KMB]?) views").captures(text(x, "by")).map_or(0.0, |m| m[1].parse::<f64>().unwrap_or(0.0) * match &m[2] { "K" => 1e3, "M" => 1e6, "B" => 1e9, _ => 1.0 });
+    l.sort_by(|a, b| views(b).total_cmp(&views(a)));
+    Ok(l)
+}
 /// For an official music video, the song it belongs to. Nothing for songs, covers, remixes and everything else.
 pub fn album_version(id: &str) -> Res<Option<Value>> {
     if id.len() != 11 || valid(id).is_err() { return Ok(None) }

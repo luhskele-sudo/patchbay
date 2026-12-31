@@ -220,6 +220,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
     if name.starts_with("artist") { return crate::artists::handle(name, b) }
     if name.starts_with("grab") { return crate::grab::handle(name, b) }
     if name.starts_with("canvas") { return crate::canvas::handle(name, b) }
+    if name.starts_with("clip") { return crate::clip::handle(name, b) }
     if name.starts_with("stream") { return crate::stream::handle(name, b) }
     if name.starts_with("moving") { return crate::moving::handle(name, b) }
     if name.starts_with("discord") { return crate::discord::handle(name, b) }
@@ -331,7 +332,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
 
 // ---------------------------------------------------------------- the interface itself, built in
 macro_rules! ui { ($($n:literal),* $(,)?) => { &[$(($n, include_bytes!(concat!("../ui/", $n))),)* ("changes.md", include_bytes!("../CHANGES.md"))] } }
-static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "discord.js", "dress.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "launch.js", "looks.js", "lyrfx.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "px.js", "pxdoc.js", "pxpaint.js", "pxpixels.js", "pxpsd.js", "pxtools.js", "quality.js", "queue.js", "settings.js", "skins.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "moving.js", "songvideo.js", "drums.js", "film.js", "lyriccard.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2", "fonts/anton.woff2", "fonts/pirata.woff2", "fonts/marker.woff2", "fonts/serif.woff2", "fonts/vt.woff2"];
+static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "clip.js", "convert.js", "core.js", "details.js", "discord.js", "dress.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "launch.js", "looks.js", "lyrfx.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "px.js", "pxdoc.js", "pxpaint.js", "pxpixels.js", "pxpsd.js", "pxtools.js", "quality.js", "queue.js", "settings.js", "skins.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "moving.js", "songvideo.js", "drums.js", "film.js", "lyriccard.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2", "fonts/anton.woff2", "fonts/pirata.woff2", "fonts/marker.woff2", "fonts/serif.woff2", "fonts/vt.woff2"];
 
 fn mime(p: &str) -> &'static str {
     match ext_of(p).as_str() { "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8", "txt" | "md" => "text/plain; charset=utf-8", "js" => "text/javascript; charset=utf-8", "woff2" => "font/woff2", "svg" => "image/svg+xml", "png" => "image/png", "jpg" => "image/jpeg", "ico" => "image/x-icon", "gif" => "image/gif", "webp" => "image/webp", "apng" => "image/apng",

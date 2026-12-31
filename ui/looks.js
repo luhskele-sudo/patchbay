@@ -1,6 +1,8 @@
 // The Appearance panel. It sits beside the page, so every choice shows at once.
 import { S, attempt, btn, check, field, h, icon, iconBtn, segmented, slider, toast } from "./core.js";
 import { GROUPED } from "./backdrop.js";
+import { clip, CLIPS, clips } from "./clip.js";
+import { quality } from "./film.js";
 import { drawNav, fits, GROUPS, NAVS, tabs } from "./nav.js";
 import { PARTS, hiddenParts, hidePart } from "./listen.js";
 import { buttonsPage, wordsPage } from "./dress.js";
@@ -123,11 +125,21 @@ function back() {
   S.drop?.samples(Object.keys(all), (k, pic) => { all[k].firstChild.replaceChildren(pic); return all[k].isConnected; });
   return [
     !S.drop?.gl && h("p", { class: "note" }, "Moving backgrounds need graphics support that this window doesn't have, so the still one is shown."),
+    videos(),
     ...groups,
     part2("Movement", slider({ label: "Speed", min: .2, max: 3, step: .1, def: 1, unit: "×", get: () => look("speed", 1), set: (v) => { keep({ speed: v }); level(); } }), slider({ label: "Brightness", min: 0, max: 1, step: .05, def: .7, scale: 100, digits: 0, unit: "%", get: () => look("strength", .7), set: (v) => { keep({ strength: v }); level(); } })),
     part2("Colour", check("Take colours from artwork", artOn(), (v) => { setArt(v); relight(); }, worn().back ? `Uses the cover, picture or video you have open instead of the background colours of ${worn().name}` : "Uses the cover, picture or video you have open instead of the theme's colours"),
       check("Move with the music", look("beat", true), (v) => keep({ beat: v }), "The background breathes with whatever the Player is playing")),
   ];
+}
+
+/** Music videos behind the player. They cost internet and graphics power, so they're off until someone asks for them. */
+function videos() {
+  const set = (o) => { keep({ clips: { ...clips(), ...o } }); clip.use(); }, doing = h("p", { class: "dim small", role: "status" }), more = h("div", { class: "ls", hidden: !clips().on },
+    slider({ label: "Transparency", min: 0, max: .9, step: .05, def: CLIPS.clear, scale: 100, digits: 0, unit: "%", get: () => clips().clear, set: (v) => set({ clear: v }) }),
+    segmented(clips().where, [["stage", "Playing screen"], ["all", "Every page"]], (v) => set({ where: v }), "Where videos play"), quality(), doing);
+  clip.watch((t) => { doing.textContent = t; });
+  return part2("Music videos", check("Play music videos in the background", clips().on, (v) => { more.hidden = !v; set({ on: v }); }, "Songs with an official video show it silently, in step with the music. Uses more internet and graphics power"), more);
 }
 
 // ---- sidebar

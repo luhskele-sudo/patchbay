@@ -6,8 +6,8 @@ use std::{collections::HashMap, io::Read, path::PathBuf, sync::{atomic::{AtomicB
 /// One stream on YouTube's side.
 struct Track { url: String, head: Vec<(String, String)>, mime: &'static str, height: i64 }
 /// Everything known about one song or video. The links stop working after a few hours.
-pub struct Film { sound: Option<Track>, normal: Option<Track>, hd: Option<Track>, until: f64 }
-impl Film { fn part(&self, q: &str) -> Option<&Track> { match q { "hd" => self.hd.as_ref().or(self.normal.as_ref()), "normal" => self.normal.as_ref(), _ => self.sound.as_ref() } } }
+pub struct Film { sound: Option<Track>, light: Option<Track>, normal: Option<Track>, hd: Option<Track>, until: f64 }
+impl Film { fn part(&self, q: &str) -> Option<&Track> { match q { "hd" => self.hd.as_ref().or(self.normal.as_ref()), "normal" => self.normal.as_ref(), "light" => self.light.as_ref().or(self.sound.as_ref()), _ => self.sound.as_ref() } } }
 
 type Slot = Arc<Mutex<Option<(f64, Result<Arc<Film>, String>)>>>;
 fn slots() -> &'static Mutex<HashMap<String, Slot>> { static M: OnceLock<Mutex<HashMap<String, Slot>>> = OnceLock::new(); M.get_or_init(Default::default) }
@@ -26,10 +26,12 @@ fn choose(v: &Value) -> Film {
     // dubbed sound says so with a lower language preference, and "drc" is squashed for quiet listening
     let sound = l.iter().filter(|f| none(f, "vcodec") && !none(f, "acodec")).max_by(|a, b| { let k = |f: &Value| (num(f, "language_preference", -1.0), if text(f, "format_id").contains("drc") { 0.0f64 } else { 1.0 }, num(f, "tbr", 0.0) * if text(f, "acodec") == "opus" { 1.2 } else { 1.0 }); let (a, b) = (k(a), k(b)); a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.total_cmp(&b.2)) })
         .or_else(|| l.iter().find(|f| !none(f, "acodec")));                               // a small video with its sound is better than nothing
+    // the smallest copy of that same sound, for comparing instead of listening
+    let light = sound.and_then(|b| l.iter().filter(|f| none(f, "vcodec") && !none(f, "acodec") && num(f, "tbr", 0.0) >= 40.0 && num(f, "language_preference", -1.0) == num(b, "language_preference", -1.0)).min_by(|a, b| num(a, "tbr", 0.0).total_cmp(&num(b, "tbr", 0.0))));
     let kind = |f: &Value| { let c = text(f, "vcodec"); if c.starts_with("avc1") { 3.0f64 } else if c.starts_with("vp") { 2.0 } else { 1.0 } };      // every graphics card plays the first without effort
     let pic = |most: f64| l.iter().filter(|f| !none(f, "vcodec") && (1.0..=most).contains(&num(f, "height", 0.0).min(num(f, "width", 1e9)))).max_by(|a, b| { let k = |f: &Value| (num(f, "height", 0.0), kind(f), if none(f, "acodec") { 1.0f64 } else { 0.0 }, num(f, "tbr", 0.0)); let (a, b) = (k(a), k(b)); a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.total_cmp(&b.2)).then(a.3.total_cmp(&b.3)) }).map(|f| track(f));
     let until = l.iter().filter_map(|f| re!(r"[?&]expire=(\d+)").captures(text(f, "url")).and_then(|m| m[1].parse::<f64>().ok())).fold(now() + 5.0 * 3600.0, f64::min) - 600.0;
-    Film { sound: sound.map(|f| track(f)), normal: pic(360.0).or_else(|| pic(4320.0)), hd: pic(1080.0), until }
+    Film { sound: sound.map(|f| track(f)), light: light.map(|f| track(f)), normal: pic(360.0).or_else(|| pic(4320.0)), hd: pic(1080.0), until }
 }
 
 /// Someone skipping through a list shouldn't leave a crowd of searches behind: past three, the oldest one stops.
@@ -111,6 +113,25 @@ pub fn serve(id: &str, q: &str, range: &str, o: &mut Out) -> Result<bool, Fail> 
                 if at > end.unwrap_or(0) { return Ok(true) }
                 if left > 0 { tries += 1; if tries > 3 { return Ok(false) } std::thread::sleep(Duration::from_millis(300)) } else { step = PIECE }
             }
+        }
+    }
+}
+/// The whole sound in a small copy, for comparing it with another.
+pub fn sound(v: &str, to: &std::path::Path) -> Res<()> {
+    let mut f = film(v, None)?;
+    let (mut o, mut at, mut tries, mut fresh) = (std::fs::File::create(to)?, 0u64, 0, false);
+    loop {
+        let Some(t) = f.part("light") else { say!("There's no sound to compare") };
+        match piece(t, at, at + PIECE - 1) {
+            Got::Old if !fresh => { fresh = true; f = film(v, Some(&f))?; o = std::fs::File::create(to)?; at = 0 }
+            Got::Part(r, n, all) => {
+                let got = std::io::copy(&mut r.take(n), &mut o).unwrap_or(0);
+                // what was written of a broken piece is written over
+                std::io::Seek::seek(&mut o, std::io::SeekFrom::Start(at + got))?; at += got;
+                if n == 0 || at >= all { return Ok(()) }
+                if got < n { tries += 1; if tries > 3 { say!("Couldn't reach YouTube. Check your internet connection") } }
+            }
+            _ => { tries += 1; if tries > 3 { say!("Couldn't reach YouTube. Check your internet connection") } std::thread::sleep(Duration::from_millis(400 * tries)) }
         }
     }
 }

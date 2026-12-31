@@ -18,6 +18,7 @@ mod moving;
 mod quality;
 mod server;
 mod canvas;
+mod clip;
 mod stream;
 mod studio;
 mod tagapi;

@@ -13,6 +13,7 @@ import { small } from "./small.js";
 import { soundPanel } from "./sound.js";
 import { keep as keepLook, look, toLch } from "./themes.js";
 import { Artists } from "./artists.js";
+import { clip } from "./clip.js";
 import { Film } from "./film.js";
 import { Trackers } from "./trackers.js";
 
@@ -439,7 +440,7 @@ export class PlayerPage {
     new ResizeObserver(() => { this.sizeViz(); this.falling.size(); this.follow(true); }).observe(this.nowEl);
   }
   /** Moving pictures only run while they can be seen. */
-  eyes() { this.film.use(); this.loop.use(); }
+  eyes() { this.film.use(); this.loop.use(); clip.use(); }
   /** Show or hide parts of the view. Everything else moves over to use the room. */
   set(x, quiet) {
     if (!quiet) put(x);
