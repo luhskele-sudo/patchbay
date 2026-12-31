@@ -1,5 +1,12 @@
 # What's new in Patchbay
 
+## 3.15.0
+### New
+- **Downloads and exports:** the small bar at the bottom has a new button that opens it into a full window. It shows how many files are finished, the time left, how much has been downloaded, the speed as a line, and everything that's running, waiting or finished.
+- **Zips:** open one in that window to see every song or video in it with its cover, what's happening to it, its size, and why it failed if it did. You can skip a song, also the one that's downloading, and take it back in before its turn.
+- **Zips:** if some songs or videos couldn't be saved, "Save the missing ones" puts only those in a zip of their own.
+- **Downloads and exports:** Pause lets what's going finish and starts nothing new until you resume. "Do this next" moves a waiting file to the front, and "Try again" repeats one that failed or was stopped.
+
 ## 3.13.1
 ### New
 - **Artists:** add a song, a whole album or several picked albums to a playlist. If you don't have all the songs, Patchbay asks whether to download the rest, and they go into the playlist in the album's order as they arrive.

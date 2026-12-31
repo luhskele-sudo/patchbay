@@ -1,5 +1,5 @@
 //! Saving music from links, with yt-dlp. Patchbay fetches yt-dlp itself, checks it, and does the converting and tagging.
-use crate::{artists, env::*, finder, images, jobs::{hub, queue, Job}, library, media::{self, re}, quality, say, tags, util::*};
+use crate::{artists, env::*, finder, images, jobs::{hub, queue, Job, Piece}, library, media::{self, re}, quality, say, tags, util::*};
 use serde_json::{json, Value};
 use sha2::Digest;
 use std::{fs, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, process::{Child, Stdio}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Arc, Mutex}, time::Duration};
@@ -51,7 +51,7 @@ pub fn unpack(d: &[u8], want: &dyn Fn(&str) -> bool, each: &mut dyn FnMut(&str, 
     Ok(())
 }
 /// Writes a zip one file at a time. Music is already packed as small as it gets, so it goes in as it is.
-pub struct Zip { f: fs::File, at: u64, list: Vec<u8>, pub n: u64, day: u16 }
+pub struct Zip { f: fs::File, pub at: u64, list: Vec<u8>, pub n: u64, day: u16 }
 impl Zip {
     pub fn new(p: &str) -> Res<Zip> {
         let d: u32 = artists::today(now()).parse().unwrap_or(19800101);
@@ -368,6 +368,7 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
         let v: Vec<&str> = p.split('|').collect();
         let n = |i: usize| v.get(i).and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0);
         let (got, all) = (n(0), if n(1) > 0.0 { n(1) } else { n(2) });
+        j.fetched(got, all);
         if all <= 0.0 { return }
         let p = got / all;
         if video && p < top - 0.5 { part += 1.0 }               // the sound comes after the picture
@@ -468,6 +469,16 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
 }
 
 /// Many songs in one zip, one after another. Songs already in the library go in from there.
+fn zip_job(name: &str, refer: &str, items: Vec<Value>, o: Value) -> Job {
+    let (again, opts, title, key) = (items.clone(), o.clone(), s(name), s(refer));
+    let list = items.iter().map(|it| { let t = at(it, "tags"); Piece { title: s(if on(t, "title") { text(t, "title") } else { text(it, "title") }), by: s(text(t, "artist")), art: s(text(t, "art")), dir: s(text(it, "dir")), ..Default::default() } }).collect();
+    let mut j = Job::fresh(s(name), "zip", "zip", move |j, out| bundle(j, out, &items, &o));
+    j.art = again.iter().map(|x| s(text(at(x, "tags"), "art"))).find(|a| !a.is_empty()).unwrap_or_default();
+    j.list(list);
+    j.redo = Some(Box::new(move |m| zip_job(&format!("{} (missing songs)", title.trim_end_matches(" (missing songs)")), "", m.iter().map(|&i| { let mut x = again[i].clone(); if int_or(&x, "n", 0) == 0 { x["n"] = json!(i + 1) } x }).collect(), opts.clone())));
+    *j.refer.lock().unwrap() = Some(key);
+    j
+}
 fn bundle(j: &Job, out: &str, items: &[Value], o: &Value) -> Res<()> {
     let tmp = tmpdir().join(format!("zip{}", hex(5)));
     fs::create_dir_all(&tmp)?;
@@ -477,34 +488,40 @@ fn bundle(j: &Job, out: &str, items: &[Value], o: &Value) -> Res<()> {
 }
 fn bundle_in(j: &Job, out: &str, items: &[Value], o: &Value, tmp: &Path) -> Res<()> {
     let (mut z, all, mut missed, mut why, mut flat) = (Zip::new(out)?, items.len(), vec![], s(""), vec![]);
+    let mut left = 0;
     for (i, it) in items.iter().enumerate() {
-        j.part(&format!("Song {} of {all}", i + 1), i as f64 / all as f64, (i + 1) as f64 / all as f64);
+        if !j.begin(i, &format!("Song {} of {all}", i + 1), i as f64 / all as f64, (i + 1) as f64 / all as f64) { left += 1; continue }
+        if j.quit() { return Err(Fail::Cancelled) }
         let (t, one) = (at(it, "tags"), tmp.join("song"));
         let title = if on(t, "title") { text(t, "title") } else { text(it, "title") };
         let got = match library::file(text(it, "have")) {
-            Ok(p) if on(it, "have") => { let e = ext_of(&p); Ok((PathBuf::from(p), e)) }
+            Ok(p) if on(it, "have") => { j.busy("Copying from your library"); let e = ext_of(&p); Ok((PathBuf::from(p), e)) }
             _ => work(j, &one.to_string_lossy(), text(it, "url"), &with(o, &[("title", it["title"].clone()), ("tags", t.clone()), ("swap", at(it, "swap").clone())])).map(|_| (one.clone(), j.unname().map_or(s("m4a"), |n| n.1))),
         };
-        j.unname(); j.note("");
+        j.unname();
+        let said = j.said_so_far();
         if j.mono.swap(false, SeqCst) && got.is_ok() { flat.push(s(title)) }
-        if j.stopped() { return Err(Fail::Cancelled) }
+        if j.quit() { return Err(Fail::Cancelled) }
         match got {
             Ok((p, e)) => {
                 let n = [text(t, "artist"), title].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" - ");
                 let dir = safe_name(text(it, "dir")); let dir = cut(dir.trim_matches(|c| c == ' ' || c == '.'), 120);
                 z.add(&format!("{}{:0w$} {}.{e}", if dir.is_empty() { s("") } else { format!("{dir}/") }, int_or(it, "n", i as i64 + 1), cut(&safe_name(&n), 150), w = 2), &p)?;
+                j.finish(i, "done", fs::metadata(&p).map_or(0, |m| m.len()), if on(it, "have") && said.is_empty() { "Copied from your library" } else { &said });
+                j.wrote(z.at);
                 let _ = fs::remove_file(&one);
             }
-            Err(Fail::Cancelled) => return Err(Fail::Cancelled),
+            Err(Fail::Cancelled) => { left += 1; j.finish(i, "skipped", 0, "") }
             Err(e) => {
-                why = e.to_string(); missed.push(s(title));
-                if why.contains("sign-in") { missed.extend(items[i + 1..].iter().map(|x| s(text(x, "title")))); break }      // it would say the same to all the rest
+                why = e.to_string(); missed.push(s(title)); j.finish(i, "failed", 0, &why);
+                if why.contains("sign-in") { for (k, x) in items.iter().enumerate().skip(i + 1) { missed.push(s(text(x, "title"))); j.finish(k, "failed", 0, &why) } break }      // it would say the same to all the rest
             }
         }
     }
-    if z.n == 0 { return Err(Fail::Msg(why)) }
+    if z.n == 0 { return Err(Fail::Msg(if why.is_empty() { s("Every song was skipped") } else { why })) }
     let names = |l: &[String]| if l.len() > 3 { format!("{} and {} more", l[..2].join(", "), l.len() - 2) } else { l.join(", ") };
     if !missed.is_empty() { j.also(&format!("{} of {all} songs. Missing {}: {why}", z.n, names(&missed))) }
+    if left > 0 { j.also(&format!("{left} skipped")) }
     if !flat.is_empty() { j.mono.store(true, SeqCst); j.also(&format!("In mono: {}", names(&flat))) }
     z.end()
 }
@@ -526,9 +543,7 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
                 let items: Vec<Value> = at(b, "items").as_array().map_or(vec![], |a| a.iter().take(3000).cloned().collect());
                 if items.is_empty() { say!("There are no songs to save") }
                 if items.iter().any(|it| !on(it, "have") && !link(text(it, "url"))) { say!("That isn't a web link") }
-                let j = Job::fresh(s(text(b, "zip")), "zip", "zip", move |j, out| bundle(j, out, &items, &o));
-                *j.refer.lock().unwrap() = Some(s(text(b, "ref")));
-                return Ok(json!({"job": queue().add(j)}));
+                return Ok(json!({"job": queue().add(zip_job(text(b, "zip"), text(b, "ref"), items, o))}));
             }
             let mut made = vec![];
             for it in at(b, "items").as_array().map_or(&[][..], |a| a).iter().take(3000) {
@@ -537,6 +552,7 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
                 let o = with(&o, &[("title", json!(title)), ("tags", at(it, "tags").clone()), ("swap", at(it, "swap").clone())]);
                 let shelve = on(&o, "library") && fmt != "mp4";
                 let mut j = Job::fresh(if title.is_empty() { url.clone() } else { title.clone() }, if fmt == "mp4" { "video" } else { "audio" }, if fmt == "best" { "m4a" } else { fmt }, move |j, out| work(j, out, &url, &o));
+                j.art = s([text(it, "art"), text(at(it, "tags"), "art")].into_iter().find(|a| !a.is_empty()).unwrap_or(""));
                 if fmt == "best" { j.said = Some(s("original")) }
                 if shelve { j.after = Some(Box::new(|p| { library::add_file(p); })) }
                 *j.refer.lock().unwrap() = Some(s(text(it, "url")));

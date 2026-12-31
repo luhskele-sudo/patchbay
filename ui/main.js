@@ -16,6 +16,7 @@ import { Spectrum } from "./spectrum.js";
 import { Details } from "./details.js";
 import { openUpdate, startRundown, startUpdates } from "./update.js";
 import { endLaunch, launch } from "./launch.js";
+import { startQueue } from "./queue.js";
 import "./settings.js";
 
 // two pages have more than one side: Audio has the Studio, and Video can put clips together and turn songs into videos
@@ -41,6 +42,7 @@ async function start() {
   S.pages = { convert: new Convert(), audio: soundPage(), video: videoPage(), gif: new Editor("gif"), image: new Pixels(), player: new PlayerPage(), grab: new Grab(), tags: new Tags(), spectrum: new Spectrum(), details: new Details() };
   main.append(...Object.values(S.pages).flatMap((p) => p.els || p.el));
   drawNav(); startNav();
+  startQueue(st);
   initTray(st.jobs);
   listen();
   startTips(); startGlint();

@@ -252,14 +252,14 @@ export const onPrep = (id, fn) => { fn ? preps.set(id, fn) : preps.delete(id); }
 
 function gotJob(j) {
   const old = jobs.get(j.id);
-  if (old && ["done", "failed", "cancelled"].includes(old.state)) return;
+  if (old && ["done", "failed", "cancelled"].includes(old.state) && !(j.turn > old.turn)) return;   // a later turn is a second try
   jobs.set(j.id, j);
   if (["done", "failed", "cancelled"].includes(j.state)) {
     waiting.get(j.id)?.(j);
     waiting.delete(j.id);
-    if (!j.preview && j.state === "failed") toast(`${j.title}: ${j.error}`, true);
+    if (!j.preview && j.state === "failed" && !S.queue?.on) toast(`${j.title}: ${j.error}`, true);
     if (!j.preview && j.state === "done" && !busy()) {
-      if (!trayOpen) toast(`Saved ${j.name}`, false, { label: "Show in folder", run: attempt(() => api("reveal", { job: j.id, folder: true })) });
+      if (!trayOpen && !S.queue?.on) toast(`Saved ${j.name}`, false, { label: "Show in folder", run: attempt(() => api("reveal", { job: j.id, folder: true })) });
       if (S.settings.sound) chime();
     }
   }
@@ -302,23 +302,26 @@ export function initTray(list) {
   };
   T.box = h("div", { class: "jobs" }, T.list);
   T.tools = h("div", { class: "tools" }, h("b", {}, "Exports"), T.cancel,
-    btn("Clear finished", null, attempt(async () => {
-      await api("clear");
-      const was = snap(T.list);
-      for (const [id, j] of jobs) if (!["waiting", "running"].includes(j.state)) { jobs.delete(id); rows.get(id)?.el.remove(); rows.delete(id); }
-      settle(was, T.list);
-      drawTop();
-    })), btn("Open output folder", "folder-open", attempt(() => api("reveal"))));
+    btn("Clear finished", null, attempt(clearJobs)), btn("Open output folder", "folder-open", attempt(() => api("reveal"))), iconBtn("Show all the details", "maximize-2", () => S.queue.open()));
   T.sent = null;
   T.sheet = h("div", { class: "sheet", inert: true }, h("div", {}, T.tools, T.box));
   T.top = h("button", { class: "top", type: "button", "aria-expanded": "false", onclick: () => openTray(!trayOpen) }, T.mark, T.text, T.bar, T.chev);
-  el.append(T.sheet, T.top);
+  T.grow = iconBtn("Show all the details", "maximize-2", () => S.queue.open(), "ghost grow");
+  el.append(T.sheet, T.top, T.grow);
   new ResizeObserver(() => document.body.style.setProperty("--tray-h", `${el.offsetHeight}px`)).observe(el);
   // it floats over the page, so a click elsewhere puts it away
   addEventListener("pointerdown", (e) => { if (trayOpen && !el.contains(e.target) && !e.target.closest("dialog,.toasts,.menu")) openTray(false); });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && trayOpen && !document.querySelector("dialog[open]")) openTray(false); });
   list.forEach((j) => { jobs.set(j.id, j); drawTray(j); });
   drawTop();
+}
+export async function clearJobs() {
+  await api("clear");
+  const was = snap(T.list);
+  for (const [id, j] of jobs) if (!["waiting", "running"].includes(j.state)) { jobs.delete(id); rows.get(id)?.el.remove(); rows.delete(id); }
+  settle(was, T.list);
+  drawTop();
+  S.queue?.cleared();
 }
 export function openTray(on) {
   trayOpen = on;
@@ -371,26 +374,23 @@ function drawTray(j) {
   if (r.state !== j.state) {
     if (r.state && j.state === "done") r.k.classList.add("ok");
     r.state = j.state; r.el.dataset.state = j.state;
-    r.acts.replaceChildren(...(j.state === "done" ? [
-      iconBtn("Open", "external-link", attempt(() => api("reveal", { job: j.id }))),
-      iconBtn("Show in folder", "folder", attempt(() => api("reveal", { job: j.id, folder: true }))),
-      j.kind === "audio" && j.from > 0 && iconBtn("Compare with the original", "chart-spline", attempt(async () => {
-        const { files: [a, b] } = await api("jobpair", { job: j.id });
-        openTray(false); go("spectrum"); await S.pages.spectrum.pair(a, b);
-      })),
-      j.kind === "audio" && j.fmt !== "aac" && iconBtn("Edit tags", "tag", attempt(async () => {
-        const f = await api("useresult", { job: j.id });
-        if (f.error) throw new Error(f.error);
-        openTray(false); await S.pages.tags.use([f.id]);
-      })),
-      !["pdf", "zip"].includes(j.fmt) && iconBtn("Edit this file", "pencil", attempt(async () => {
-        const f = await api("useresult", { job: j.id });
-        if (f.error) throw new Error(f.error);
-        editFile(f); openTray(false);
-      })),
-    ].filter(Boolean) : ["waiting", "running"].includes(j.state) ? [iconBtn("Stop", "x", attempt(() => api("cancel", { job: j.id })))] : []));
+    r.acts.replaceChildren(...jobActs(j, () => openTray(false)).map(([label, ic, run]) => iconBtn(label, ic, attempt(run))));
   }
   drawTop();
+}
+/** What can be done with an export right now: [name, icon, action]. `shut` puts the list away before another page opens. */
+export function jobActs(j, shut) {
+  const use = async () => { const f = await api("useresult", { job: j.id }); if (f.error) throw new Error(f.error); return f; };
+  if (["waiting", "running"].includes(j.state)) return [["Stop", "x", () => api("cancel", { job: j.id })]];
+  if (j.state !== "done") return [["Try again", "refresh-cw", () => api("jobagain", { job: j.id })]];
+  return [
+    ["Open", "external-link", () => api("reveal", { job: j.id })],
+    ["Show in folder", "folder", () => api("reveal", { job: j.id, folder: true })],
+    j.redo && [`Save the missing ${j.bad === 1 ? "one" : j.bad}`, "refresh-cw", () => api("jobagain", { job: j.id })],
+    j.kind === "audio" && j.from > 0 && ["Compare with the original", "chart-spline", async () => { const { files: [a, b] } = await api("jobpair", { job: j.id }); shut(); go("spectrum"); await S.pages.spectrum.pair(a, b); }],
+    j.kind === "audio" && j.fmt !== "aac" && ["Edit tags", "tag", async () => { const f = await use(); shut(); await S.pages.tags.use([f.id]); }],
+    !["pdf", "zip"].includes(j.fmt) && ["Edit this file", "pencil", async () => { const f = await use(); editFile(f); shut(); }],
+  ].filter(Boolean);
 }
 export function editFile(f) {
   const t = f.kind;

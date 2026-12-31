@@ -28,9 +28,16 @@ pub fn hub() -> &'static Hub { static H: OnceLock<Hub> = OnceLock::new(); H.get_
 // ---------------------------------------------------------------- one export
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum St { Waiting, Running, Done, Failed, Cancelled }
-struct Now { state: St, progress: f64, step: String, error: String, out: String, size: u64, note: String, started: f64, finished: f64, sent: f64 }
+/// One song or video of a job that is made of many.
+#[derive(Clone, Default)]
+pub struct Piece { pub title: String, pub by: String, pub art: String, pub dir: String, pub state: &'static str, pub step: String, pub note: String, pub size: u64, pub took: f64, pub began: f64 }
+impl Piece { fn view(&self) -> Value { json!({"title": self.title, "by": self.by, "art": self.art, "dir": self.dir, "state": self.state, "step": self.step, "note": self.note, "size": self.size, "took": (self.took * 10.0).round() / 10.0}) } }
+/// Bytes fetched so far: all of them, then the file on its way now and how big that one is.
+#[derive(Clone, Copy, Default)]
+struct Got { all: u64, cur: u64, of: u64 }
+struct Now { pace: f64, wrote: u64, dir: String, state: St, progress: f64, step: String, error: String, out: String, size: u64, note: String, started: f64, finished: f64, sent: f64 }
 type Work = Box<dyn Fn(&Job, &str) -> Res<()> + Send + Sync>;
-pub struct Job { part: Mutex<(String, f64, f64)>, pub id: u64, pub title: String, pub kind: &'static str, pub fmt: String, pub src: Option<File>, from: u64, suffix: String, pub preview: bool, base: String, pub refer: Mutex<Option<String>>, work: Work, now: Mutex<Now>, stop: AtomicBool, proc: Mutex<Option<Arc<Mutex<Child>>>>, named: Mutex<Option<(String, String)>>, pub mono: AtomicBool, pub said: Option<String>, pub after: Option<Box<dyn Fn(&str) + Send + Sync>> }
+pub struct Job { part: Mutex<(String, f64, f64)>, pub id: u64, pub title: String, pub kind: &'static str, pub fmt: String, pub src: Option<File>, from: u64, suffix: String, pub preview: bool, base: String, pub refer: Mutex<Option<String>>, work: Work, now: Mutex<Now>, stop: AtomicBool, proc: Mutex<Option<Arc<Mutex<Child>>>>, named: Mutex<Option<(String, String)>>, pub mono: AtomicBool, pub said: Option<String>, pub art: String, pub redo: Option<Box<dyn Fn(&[usize]) -> Job + Send + Sync>>, pieces: Mutex<(Vec<Piece>, Option<usize>)>, skip: AtomicBool, got: Mutex<Got>, turn: AtomicU64, first: AtomicU64, pub after: Option<Box<dyn Fn(&str) + Send + Sync>> }
 impl Job {
     fn new(src: &File, kind: &'static str, fmt: &str, suffix: &str, preview: bool, work: impl Fn(&Job, &str) -> Res<()> + Send + Sync + 'static) -> Job {
         let i = src.get();
@@ -40,11 +47,59 @@ impl Job {
     pub fn fresh(title: String, kind: &'static str, fmt: &str, work: impl Fn(&Job, &str) -> Res<()> + Send + Sync + 'static) -> Job {
         static IDS: AtomicU64 = AtomicU64::new(1);
         Job { part: Mutex::new((s(""), 0.0, 1.0)), id: IDS.fetch_add(1, SeqCst), base: title.clone(), title, kind, fmt: s(fmt), src: None, from: 0, suffix: s(""), preview: false, refer: Mutex::new(None), work: Box::new(work),
-              now: Mutex::new(Now { state: St::Waiting, progress: 0.0, step: s(""), error: s(""), out: s(""), size: 0, note: s(""), started: 0.0, finished: 0.0, sent: 0.0 }), stop: AtomicBool::new(false), proc: Mutex::new(None), named: Mutex::new(None), mono: AtomicBool::new(false), said: None, after: None }
+              now: Mutex::new(Now { pace: 0.0, wrote: 0, dir: s(""), state: St::Waiting, progress: 0.0, step: s(""), error: s(""), out: s(""), size: 0, note: s(""), started: 0.0, finished: 0.0, sent: 0.0 }), stop: AtomicBool::new(false), proc: Mutex::new(None), named: Mutex::new(None), mono: AtomicBool::new(false), said: None, art: s(""), redo: None, pieces: Default::default(), skip: AtomicBool::new(false), got: Default::default(), turn: AtomicU64::new(0), first: AtomicU64::new(0), after: None }
     }
-    pub fn stopped(&self) -> bool { self.stop.load(SeqCst) }
+    /// Should what is going on right now end? Either the whole job was stopped, or only this piece is being skipped.
+    pub fn stopped(&self) -> bool { self.quit() || self.skip.load(SeqCst) }
+    pub fn quit(&self) -> bool { self.stop.load(SeqCst) }
+
+    // ---- a job made of pieces
+    pub fn list(&self, l: Vec<Piece>) { self.pieces.lock().unwrap().0 = l.into_iter().map(|p| Piece { state: "waiting", ..p }).collect() }
+    fn tell(&self, i: usize, p: &Piece) { hub().send(json!({"type": "piece", "job": self.id, "i": i, "v": p.view()})) }
+    pub fn pieces(&self) -> Value { json!(self.pieces.lock().unwrap().0.iter().map(Piece::view).collect::<Vec<_>>()) }
+    /// Start on a piece. False if it was skipped before its turn came.
+    pub fn begin(&self, i: usize, t: &str, lo: f64, hi: f64) -> bool {
+        let t0 = now();
+        while queue().paused() && !self.quit() { *self.part.lock().unwrap() = (s(""), lo, hi); self.busy("Paused"); std::thread::sleep(std::time::Duration::from_millis(120)) }
+        if now() - t0 > 0.1 { self.now.lock().unwrap().started += now() - t0 }                    // a pause doesn't count towards the time it takes
+        {
+            let mut g = self.pieces.lock().unwrap();
+            let Some(p) = g.0.get_mut(i) else { return true };
+            if p.state == "skipped" { return false }
+            p.state = "running"; p.began = now();
+            self.tell(i, p); g.1 = Some(i);
+        }
+        { let mut g = self.got.lock().unwrap(); g.cur = 0; g.of = 0 }
+        self.part(t, lo, hi);
+        true
+    }
+    pub fn finish(&self, i: usize, state: &'static str, size: u64, note: &str) {
+        let mut g = self.pieces.lock().unwrap();
+        g.1 = None; self.skip.store(false, SeqCst);
+        if let Some(p) = g.0.get_mut(i) { p.state = state; p.size = size; p.note = s(note); p.step = s(""); if p.began > 0.0 { p.took = now() - p.began } self.tell(i, p) }
+    }
+    /// Leave one piece out, or take it back in while its turn hasn't come.
+    pub fn leave_out(&self, i: usize, out: bool) {
+        let live = matches!(self.state(), St::Waiting | St::Running);
+        let mut g = self.pieces.lock().unwrap();
+        if g.1 == Some(i) { if out { self.skip.store(true, SeqCst); drop(g); self.kill() } return }
+        if !live { return }
+        if let Some(p) = g.0.get_mut(i) { if p.state == if out { "waiting" } else { "skipped" } && p.began == 0.0 { p.state = if out { "skipped" } else { "waiting" }; self.tell(i, p) } }
+    }
+    /// Pieces that never had their turn, once the job is over.
+    fn leftover(&self) { let mut g = self.pieces.lock().unwrap(); g.1 = None; for i in 0..g.0.len() { if ["waiting", "running"].contains(&g.0[i].state) { g.0[i].state = "stopped"; g.0[i].step = s(""); let p = g.0[i].clone(); self.tell(i, &p) } } }
+    fn missing(&self) -> Vec<usize> { self.pieces.lock().unwrap().0.iter().enumerate().filter(|x| x.1.state == "failed").map(|x| x.0).collect() }
+    fn kill(&self) { if let Some(p) = self.proc.lock().unwrap().as_ref() { let _ = p.lock().unwrap().kill(); } }
+    /// Note how much of a download has arrived.
+    pub fn fetched(&self, cur: f64, of: f64) { let mut g = self.got.lock().unwrap(); let cur = cur.max(0.0) as u64; g.all += if cur >= g.cur { cur - g.cur } else { cur }; g.cur = cur; g.of = of.max(0.0) as u64 }
+    pub fn wrote(&self, n: u64) { self.now.lock().unwrap().wrote = n }
+    pub fn said_so_far(&self) -> String { std::mem::take(&mut self.now.lock().unwrap().note) }
     /// What the job is doing right now, in a word or two.
-    pub fn busy(&self, t: &str) { let lead = self.part.lock().unwrap().0.clone(); let t = if lead.is_empty() { t } else { &lead }; let mut n = self.now.lock().unwrap(); if n.step != t { n.step = s(t); drop(n); self.push() } }
+    pub fn busy(&self, t: &str) {
+        let own = t; let lead = self.part.lock().unwrap().0.clone(); let t = if lead.is_empty() { t } else { lead.as_str() }; let new = { let mut n = self.now.lock().unwrap(); let new = n.step != t; if new { n.step = s(t) } new };
+        if new { self.push() }
+        let mut g = self.pieces.lock().unwrap(); if let Some(i) = g.1 { let p = &mut g.0[i]; if p.step != own && own != lead { p.step = s(own); self.tell(i, p) } }
+    }
     /// For a job made of several: what this piece is called, and which stretch of the progress is its own.
     pub fn part(&self, t: &str, lo: f64, hi: f64) { *self.part.lock().unwrap() = (s(t), lo, hi); self.busy(t); self.advance(0.0) }
     /// The name a piece settled on, leaving the job's own name alone.
@@ -54,8 +109,12 @@ impl Job {
     /// Add to what is already noted.
     pub fn also(&self, t: &str) { let mut n = self.now.lock().unwrap(); n.note = if n.note.is_empty() { s(t) } else { format!("{}. {t}", n.note) } }
     pub fn view(&self) -> Value {
+        let (all, ok, bad, cur) = { let g = self.pieces.lock().unwrap(); let c = |t| g.0.iter().filter(|p| p.state == t).count(); (g.0.len() - c("skipped"), c("done"), c("failed"), g.1) };
+        let (got, part) = (*self.got.lock().unwrap(), self.part.lock().unwrap().clone());
         let n = self.now.lock().unwrap();
-        json!({"id": self.id, "title": self.title, "kind": self.kind, "fmt": self.said.as_ref().unwrap_or(&self.fmt), "step": n.step, "state": match n.state { St::Waiting => "waiting", St::Running => "running", St::Done => "done", St::Failed => "failed", St::Cancelled => "cancelled" },
+        json!({"turn": self.turn.load(SeqCst), "first": self.first.load(SeqCst), "art": self.art, "all": all, "ok": ok, "bad": bad, "cur": cur, "p": if part.2 > part.1 { ((n.progress - part.1) / (part.2 - part.1)).clamp(0.0, 1.0) } else { 0.0 },
+               "got": got.all, "gotCur": got.cur, "gotOf": got.of, "pace": n.pace, "wrote": n.wrote, "dir": n.dir, "redo": self.redo.is_some() && bad > 0,
+               "id": self.id, "title": self.title, "kind": self.kind, "fmt": self.said.as_ref().unwrap_or(&self.fmt), "step": n.step, "state": match n.state { St::Waiting => "waiting", St::Running => "running", St::Done => "done", St::Failed => "failed", St::Cancelled => "cancelled" },
                "progress": (n.progress * 1e4).round() / 1e4, "error": n.error, "name": name_of(&n.out), "size": n.size, "note": n.note, "mono": self.mono.load(SeqCst), "preview": self.preview, "ref": *self.refer.lock().unwrap(),
                "took": if n.started > 0.0 { ((if n.finished > 0.0 { n.finished } else { now() } - n.started) * 10.0).round() / 10.0 } else { 0.0 }, "from": self.from})
     }
@@ -70,7 +129,7 @@ impl Job {
     pub fn state(&self) -> St { self.now.lock().unwrap().state }
     /// Run one FFmpeg command, mapping its progress onto lo..hi.
     pub fn ff(&self, args: &[String], duration: f64, lo: f64, hi: f64) -> Res<String> {
-        if self.stop.load(SeqCst) { return Err(Fail::Cancelled) }
+        if self.stopped() { return Err(Fail::Cancelled) }
         run_ff(args, duration, &|f| self.advance(lo + (hi - lo) * f), Some(self))
     }
     fn loudness(&self, cmd: &[String], dur: f64, hi: f64) -> Res<Option<f64>> {
@@ -96,7 +155,7 @@ pub fn run_ff<S: AsRef<std::ffi::OsStr>>(args: &[S], duration: f64, on: &dyn Fn(
     let mut p = c.spawn()?;
     let (o, e) = (p.stdout.take().unwrap(), p.stderr.take().unwrap());
     let p = Arc::new(Mutex::new(p));
-    if let Some(j) = job { *j.proc.lock().unwrap() = Some(p.clone()); if j.stop.load(SeqCst) { let _ = p.lock().unwrap().kill(); } }
+    if let Some(j) = job { *j.proc.lock().unwrap() = Some(p.clone()); if j.stopped() { let _ = p.lock().unwrap().kill(); } }
     let tail = std::thread::spawn(move || {
         let mut t: VecDeque<String> = VecDeque::with_capacity(61);
         let mut r = BufReader::new(e);
@@ -105,18 +164,22 @@ pub fn run_ff<S: AsRef<std::ffi::OsStr>>(args: &[S], duration: f64, on: &dyn Fn(
         t.into_iter().collect::<Vec<_>>().join("\n")
     });
     for l in BufReader::new(o).lines().map_while(Result::ok) {
+        if let Some(j) = job {
+            if let Some(x) = l.strip_prefix("speed=").and_then(|x| x.trim().trim_end_matches('x').parse::<f64>().ok()) { j.now.lock().unwrap().pace = x }
+            if let Some(x) = l.strip_prefix("total_size=").and_then(|x| x.trim().parse::<u64>().ok()) { let whole = j.pieces.lock().unwrap().0.is_empty(); if whole { j.wrote(x) } }
+        }
         if let Some(us) = l.strip_prefix("out_time_us=").and_then(|x| x.trim().parse::<f64>().ok()) { if duration > 0.0 && us >= 0.0 { on((us / 1e6 / duration).min(0.999)) } }
     }
     let st = p.lock().unwrap().wait()?;
     let err = tail.join().unwrap_or_default();
-    if let Some(j) = job { *j.proc.lock().unwrap() = None; if j.stop.load(SeqCst) { return Err(Fail::Cancelled) } }
+    if let Some(j) = job { *j.proc.lock().unwrap() = None; j.now.lock().unwrap().pace = 0.0; if j.stopped() { return Err(Fail::Cancelled) } }
     if !st.success() { return Err(Fail::Msg(explain(&err))) }
     Ok(err)
 }
 
 // ---------------------------------------------------------------- the queue
 #[derive(Default)]
-struct Inner { jobs: BTreeMap<u64, Arc<Job>>, running: usize, names: HashSet<String> }
+struct Inner { paused: bool, jobs: BTreeMap<u64, Arc<Job>>, running: usize, names: HashSet<String> }
 pub struct Queue { q: Mutex<Inner>, wake: Condvar }
 pub fn queue() -> &'static Queue {
     static Q: OnceLock<Queue> = OnceLock::new();
@@ -138,7 +201,7 @@ impl Queue {
             let mut g = self.q.lock().unwrap();
             let j = loop {
                 let room = g.running < setting("parallel").as_u64().unwrap_or(2) as usize;
-                if let Some(j) = g.jobs.values().find(|j| j.state() == St::Waiting && (j.preview || room)).cloned() { break j }
+                if let Some(j) = g.jobs.values().filter(|j| j.state() == St::Waiting && (j.preview || (room && !g.paused))).min_by_key(|j| (std::cmp::Reverse(j.first.load(SeqCst)), j.id)).cloned() { break j }
                 g = self.wake.wait(g).unwrap();
             };
             { let mut n = j.now.lock().unwrap(); n.state = St::Running; n.started = now() }
@@ -146,8 +209,30 @@ impl Queue {
             drop(g);
             self.run(&j);
             if !j.preview { self.q.lock().unwrap().running -= 1 }
+            if !self.busy() { self.pause(false) }                 // nothing left to hold back, so the next export starts as usual
             self.wake.notify_all();
         }
+    }
+    pub fn paused(&self) -> bool { self.q.lock().unwrap().paused }
+    /// Start nothing new. What is already going finishes first.
+    pub fn pause(&self, on: bool) { let mut g = self.q.lock().unwrap(); if g.paused == on { return } g.paused = on; drop(g); hub().send(json!({"type": "paused", "on": on})); self.wake.notify_all() }
+    /// Put a waiting job before all others.
+    pub fn first(&self, id: u64) { static N: AtomicU64 = AtomicU64::new(1); if let Some(j) = self.get(id) { j.first.store(N.fetch_add(1, SeqCst), SeqCst); j.push() } }
+    /// Try again: the same job once more if nothing came of it, or a new one with only the pieces that are missing.
+    pub fn again(&self, id: u64) -> Res<Value> {
+        let Some(j) = self.get(id) else { say!("That export is no longer in the list") };
+        if j.state() == St::Done { let m = j.missing(); return match &j.redo { Some(f) if !m.is_empty() => Ok(self.add(f(&m))), _ => say!("Nothing is missing from this one") } }
+        {
+            let mut n = j.now.lock().unwrap();
+            if !matches!(n.state, St::Failed | St::Cancelled) { say!("That one is still going") }
+            for p in j.pieces.lock().unwrap().0.iter_mut() { *p = Piece { state: "waiting", step: s(""), note: s(""), size: 0, took: 0.0, began: 0.0, ..p.clone() } }
+            j.stop.store(false, SeqCst); j.skip.store(false, SeqCst); j.mono.store(false, SeqCst);
+            *j.part.lock().unwrap() = (s(""), 0.0, 1.0); *j.got.lock().unwrap() = Got::default(); *j.named.lock().unwrap() = None;
+            j.turn.fetch_add(1, SeqCst);
+            *n = Now { pace: 0.0, wrote: 0, dir: s(""), state: St::Waiting, progress: 0.0, step: s(""), error: s(""), out: s(""), size: 0, note: s(""), started: 0.0, finished: 0.0, sent: 0.0 };
+        }
+        j.push(); self.wake.notify_all();
+        Ok(j.view())
     }
     /// Pick a free name; nothing is ever overwritten.
     fn target(&self, j: &Job) -> Res<PathBuf> { self.target_as(j, &j.base, media::file_ext(&j.fmt)) }
@@ -175,6 +260,7 @@ impl Queue {
             let fin = self.target(j)?;
             let part = fin.with_file_name(format!(".{}.part.{}", hex(4), fin.extension().unwrap_or_default().to_string_lossy()));
             held = Some((fin.clone(), part.clone()));
+            j.now.lock().unwrap().dir = fin.parent().map_or(s(""), |p| p.to_string_lossy().into_owned());
             let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (j.work)(j, &part.to_string_lossy())));
             went.unwrap_or_else(|_| Err(Fail::Msg(s("Something unexpected in this file stopped the export"))))?;
             if j.stop.load(SeqCst) { return Err(Fail::Cancelled) }
@@ -193,6 +279,7 @@ impl Queue {
             match r { Ok((o, z)) => { n.state = St::Done; n.out = o; n.size = z; n.progress = 1.0 } Err(Fail::Cancelled) => n.state = St::Cancelled, Err(e) => { n.state = St::Failed; n.error = e.to_string() } }
             n.finished = now();
         }
+        j.leftover();
         if let (Some(f), Some(p)) = (&j.after, j.out()) { f(&p) }
         j.push();
     }
@@ -205,8 +292,9 @@ impl Queue {
             let waiting = n.state == St::Waiting;
             if waiting { n.state = St::Cancelled }
             drop(n);
-            if waiting { j.push() } else if let Some(p) = j.proc.lock().unwrap().as_ref() { let _ = p.lock().unwrap().kill(); }
+            if waiting { j.leftover(); j.push() } else { j.kill() }
         }
+        if !self.busy() { self.pause(false) }
     }
     pub fn clear(&self) { self.q.lock().unwrap().jobs.retain(|_, j| j.preview || matches!(j.state(), St::Waiting | St::Running)) }
 }
@@ -325,13 +413,18 @@ impl SongVideo {
 }
 pub fn song_video(v: SongVideo) -> Res<Job> { Ok(Job::new(&v.song.clone(), "video", &v.fmt.clone(), "", false, move |j, out| v.make(j, out))) }
 /// Many of them, one after another, in one zip. A song that fails is left out and named.
-pub fn song_videos(list: Vec<SongVideo>, name: &str) -> Res<Job> {
+pub fn song_videos(list: Vec<SongVideo>, name: &str) -> Res<Job> { song_videos_of(list.into_iter().map(Arc::new).collect(), name) }
+fn song_videos_of(list: Vec<Arc<SongVideo>>, name: &str) -> Res<Job> {
     if list.is_empty() { say!("There are no songs to save") }
-    let first = list[0].song.clone();
+    let (first, again, title) = (list[0].song.clone(), list.clone(), s(name));
+    let pieces = list.iter().map(|v| Piece { title: stem_of(&v.song.get().name), ..Default::default() }).collect();
     let mut j = Job::fresh(s(name), "zip", "zip", move |j, out| {
         let (mut z, all, mut used, mut missed, mut why) = (grab::Zip::new(out)?, list.len(), HashSet::new(), vec![], s(""));
+        let mut left = 0;
         for (k, v) in list.iter().enumerate() {
-            j.part(&format!("Video {} of {all}", k + 1), k as f64 / all as f64, (k + 1) as f64 / all as f64);
+            if !j.begin(k, &format!("Video {} of {all}", k + 1), k as f64 / all as f64, (k + 1) as f64 / all as f64) { left += 1; continue }
+            if j.quit() { return Err(Fail::Cancelled) }
+            j.busy("Making the video");
             let (title, tmp) = (v.song.get().name, tmp("songvideo", &format!(".{}", v.fmt)));
             let r = v.make(j, &tmp.to_string_lossy()).and_then(|_| {
                 let base = cut(&safe_name(&stem_of(&title)), 150);
@@ -339,15 +432,20 @@ pub fn song_videos(list: Vec<SongVideo>, name: &str) -> Res<Job> {
                 while !used.insert(name.to_lowercase()) { n += 1; name = format!("{base} ({n}).{}", v.fmt) }
                 z.add(&name, &tmp)
             });
+            let size = fs::metadata(&tmp).map_or(0, |m| m.len());
             let _ = fs::remove_file(&tmp);
-            j.note("");
-            if j.stopped() { return Err(Fail::Cancelled) }
-            match r { Ok(()) => {} Err(Fail::Cancelled) => return Err(Fail::Cancelled), Err(e) => { why = e.to_string(); missed.push(title) } }
+            let said = j.said_so_far();
+            if j.quit() { return Err(Fail::Cancelled) }
+            j.wrote(z.at);
+            match r { Ok(()) => j.finish(k, "done", size, &said), Err(Fail::Cancelled) => { left += 1; j.finish(k, "skipped", 0, "") } Err(e) => { why = e.to_string(); j.finish(k, "failed", 0, &why); missed.push(title) } }
         }
-        if z.n == 0 { return Err(Fail::Msg(why)) }
+        if z.n == 0 { return Err(Fail::Msg(if why.is_empty() { s("Every video was skipped") } else { why })) }
         if !missed.is_empty() { j.note(format!("{} of {all} videos. Missing {}: {why}", z.n, if missed.len() > 3 { format!("{} and {} more", missed[..2].join(", "), missed.len() - 2) } else { missed.join(", ") })) }
+        if left > 0 { j.also(&format!("{left} skipped")) }
         z.end()
     });
+    j.list(pieces);
+    j.redo = Some(Box::new(move |m| song_videos_of(m.iter().map(|&i| again[i].clone()).collect(), &format!("{} (missing videos)", title.trim_end_matches(" (missing videos)"))).unwrap()));
     j.src = Some(first);                                       // so that "next to the original" has a place to mean
     Ok(j)
 }
