@@ -1,4 +1,5 @@
 // Settings: one subject at a time, and a search that looks through all of them.
+import { strictSwitch } from "./artists.js";
 import { S, api, attempt, btn, check, h, icon, modal, segmented, select, toast } from "./core.js";
 import { discordSettings } from "./discord.js";
 import { launch } from "./launch.js";
@@ -50,6 +51,7 @@ const SUBJECTS = [
       line("Sidebar", "Its shape, and which pages it shows", btn("Arrange the sidebar", "panel-left", to("nav"))), line("Player", "Which buttons and parts are shown", btn("Arrange the Player", "disc-3", to("bits"))),
       line("Playback buttons", "Drawings, colours and your own pictures", btn("Choose buttons", "play", to("btns"))), line("Lyrics", "Typefaces, words that fill in, and effects", btn("Choose a lyric style", "mic-vocal", to("words")))];
   }],
+  ["artists", "Artist pages", "disc-3", () => [strictSwitch()]],
   ["discord", "Discord", "headphones", () => discordSettings(line)],
   ["open", "Opening Patchbay", "power", (d) => [
     line("Launch screen", "Once a session means the first time after you sign in to Windows", select(S.settings.intro, [["session", "Once a session"], ["always", "Every time"], ["never", "Never"]], (v) => put({ intro: v }), { "aria-label": "Launch screen" }), btn("Show it", null, () => { d.close(); launch(); })),

@@ -17,6 +17,11 @@ const kept = (id) => (id ? `/artist/${id}?k=${encodeURIComponent(KEY)}` : null);
 const long = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr ${m % 60} min`; };
 /** Google's covers come in whatever size the address asks for. */
 const sized = (u, n) => (/googleusercontent\.com|ggpht\.com/.test(u || "") ? u.replace(/=[wsh]\d+[^/]*$/, `=w${n}-h${n}-l90-rj`) : u);
+/** An album's name without what stores add to it, so that "Solo - Single" is "Solo", and with `base` a deluxe edition is its album. */
+const named = (t, base) => { const x = String(t || "").replace(/\s+[-\u2013]\s+(single|ep)\s*$/i, ""); return bare(base ? x.replace(/\s*[([][^)\]]*\b(deluxe|edition|expanded|extended|bonus|complete|remaster(ed)?)\b[^)\]]*[)\]]/gi, "") : x) || flat(t).trim(); };
+export const strict = () => !!U().strict;
+/** The switch for it, the same in Settings and under How songs are saved. */
+export const strictSwitch = () => check("Only count released copies as songs you have", strict(), (v) => { put({ strict: v }); const a = S.pages.player?.ar; if (a?.at.k !== "home") a?.marks(); }, "On artist pages, a file counts only if the album in its tags is by that artist and really has the song. Leaks and files without an album don't, so the released song can be saved or streamed instead");
 const LISTS = { albums: "Albums", singles: "Singles & EPs", videos: "Music videos", live: "Live performances", top: "Top songs" };
 
 function cover(u, n = 400, cls = "", ic = "disc-3") {
@@ -32,7 +37,7 @@ function face(a, n = 480) {
 
 export class Artists {
   constructor(page) {
-    this.page = page; this.trail = [{ k: "home" }]; this.people = new Map(); this.albums = new Map(); this.tops = new Map(); this.vids = new Map(); this.asked = new Map(); this.jobs = new Map(); this.byJob = new Map(); this.zips = new Map(); this.picked = new Map(); this.wishes = []; this.q = ""; this.hits = null;
+    this.page = page; this.trail = [{ k: "home" }]; this.people = new Map(); this.albums = new Map(); this.tops = new Map(); this.vids = new Map(); this.asked = new Map(); this.jobs = new Map(); this.byJob = new Map(); this.zips = new Map(); this.picked = new Map(); this.wishes = []; this.lost = new Set(); this.q = ""; this.hits = null;
     this.back0 = icb("Back", "arrow-left", () => this.back(), "round1"); this.barN = h("b", {}); this.starB = icb("", "star", () => this.star(this.who), "round1 hb"); this.allB = icb("Save everything", "download", () => this.everything(this.who), "round1"); this.moreB = icb("More", "ellipsis", (e) => this.artistMenu(e, this.who), "round1");
     this.bar = h("div", { class: "abar", hidden: true }, this.back0, this.barN, h("div", { class: "spc" }), this.starB, this.allB, this.moreB);
     this.aph = h("div", { class: "aph" }); this.main = h("div", { class: "tmain" });
@@ -114,7 +119,7 @@ export class Artists {
       return d;
     });
   }
-  record(id) { return this.albums.has(id) ? Promise.resolve(this.albums.get(id)) : this.once(`a${id}`, async () => { const d = await api("artistalbum", { id }); this.albums.set(id, d); return d; }); }
+  record(id) { return this.albums.has(id) ? Promise.resolve(this.albums.get(id)) : this.once(`a${id}`, async () => { const d = await api("artistalbum", { id }); for (const x of d.songs) Object.assign(x, { al: x.al || d.t, alid: id }); this.albums.set(id, d); return d; }); }
   topOf(p) { return this.tops.has(p.id) ? Promise.resolve(this.tops.get(p.id)) : this.once(`t${p.id}`, async () => { const have = new Map(p.top.map((x) => [bare(x.t), x])), seen = new Set();
     const l = (p.topId ? (await api("artistsongs", { id: p.topId })).songs : p.top).map((x) => (x.alid ? x : have.get(bare(x.t)) || x)).filter((x) => !seen.has(x.v) && seen.add(x.v));      // the song itself rather than its music video
     this.tops.set(p.id, l.length ? l : p.top); return this.tops.get(p.id); }); }
@@ -268,6 +273,7 @@ export class Artists {
   play(l, i) { return this.begin(l, i, (x) => this.own(x) || this.web(x)); }
   begin(l, i, id, show) {
     return attempt(async () => {
+      if (!l.vid) await this.sure(l);
       const own = l.every((x) => !x.v || (!l.vid && this.own(x))); if (!own && !(await this.gate())) return;
       const ids = l.map((x) => (x.v ? id(x) : null)), at = ids[i] || ids.find(Boolean), u = [...new Set(ids.filter(Boolean))], go = music.start(u, Math.max(0, u.indexOf(at)), false); if (show) this.page.open(true); await go;
     })();
@@ -297,13 +303,34 @@ export class Artists {
     return (this.index = { by, who, files });
   }
   ownBy(name) { return [...(this.look().who.get(bare(name)) || [])].sort((a, b) => (b.y || "").localeCompare(a.y || "") || (a.al || "").localeCompare(b.al || "") || (parseInt(a.n) || 999) - (parseInt(b.n) || 999)); }
+  /** Your files of a song by this artist, each with how well its album fits: 3 this very album, 2 another edition of it, 1 anything else. */
+  copies(x) {
+    const l = this.look().by.get(bare(x.t)); if (!l) return []; const names = [x.by, this.who?.name].filter(Boolean).flatMap((n) => [n, ...n.split(/, | & /)]).map(bare).filter(Boolean), al = this.albums.get(x.alid)?.t || x.al;
+    return l.filter(({ w }) => names.some((n) => w.includes(n))).map(({ x: s }) => {
+      const fit = !al || !s.al ? 1 : named(s.al) === named(al) ? 3 : named(s.al, true) === named(al, true) ? 2 : 1;
+      return { s, fit, off: x.secs && s.l ? Math.abs(x.secs - s.l) : 1 };
+    }).filter((c) => c.off < (c.fit > 1 ? 10 : 4));                                   // the album's own file may have a little more silence at its ends
+  }
+  /** Releases of theirs with the name of the album in a file's tags. */
+  releases(s) { return (this.who?.out || []).filter((r) => s.al && named(r.t, true) === named(s.al, true)); }
+  /** The file to use for a song: the one from its album first, then the closest in length. When strict, only files from a release that has the song. */
   own(x) {
     const j = this.jobs.get(x.v), made = j?.state === "done" && j.name && this.look().files.get(j.name); if (made) return made;       // saved from here a moment ago
-    const l = this.look().by.get(bare(x.t)); if (!l) return null; const names = [x.by, this.who?.name].filter(Boolean).flatMap((n) => [n, ...n.split(/, | & /)]).map(bare).filter(Boolean);
-    let best = null, off = 9; for (const { x: s, w } of l) { if (!names.some((n) => w.includes(n))) continue; const d = x.secs && s.l ? Math.abs(x.secs - s.l) : 1; if (d < 4 && d < off) { off = d; best = s.id; } } return best;
+    const has = (r) => this.albums.get(r.id)?.songs.some((y) => bare(y.t) === bare(x.t));
+    const l = this.copies(x).filter((c) => !strict() || c.fit > 1 || this.releases(c.s).some(has));
+    return l.sort((a, b) => b.fit - a.fit || a.off - b.off)[0]?.s.id || null;
+  }
+  /** When strict, a file from another release only counts once that release's songs are known. Reads the ones these songs need. */
+  async sure(l) {
+    if (!strict()) return false; const need = new Set();
+    for (const x of l) { const c = this.copies(x); if (c.some((y) => y.fit > 1)) continue; for (const { s } of c) for (const r of this.releases(s)) if (!this.albums.has(r.id) && !this.lost.has(r.id)) need.add(r.id); }
+    const q = [...need]; if (!q.length) return false;
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let id; (id = q.shift()); ) await this.record(id).catch(() => { this.lost.add(id); setTimeout(() => this.lost.delete(id), 60000); }); }));
+    return true;
   }
   /** Bring every visible song's button and play sign up to date, or just one song's. */
   marks(v) {
+    if (strict() && !v) this.sure([...this.el.querySelectorAll("[data-v]")].map((r) => r.song).filter(Boolean)).then((more) => { if (more) this.marks(); });
     for (const r of this.el.querySelectorAll(v ? `[data-v="${v}"]` : "[data-v]")) {
       const x = r.song, id = r.dataset.v, box = r.querySelector(".gst"), j = this.jobs.get(id), vid = "vid" in r.dataset, o = x && this.own(x), on = x ? this.isOn(x) : vid && music.song?.id === `ytv_${id}`;
       if (vid) r.classList.toggle("on", on);
@@ -319,7 +346,7 @@ export class Artists {
   // ---------------------------------------------------------------- saving
   how() {
     const g = S.pages.grab, o = g.o, set = (x) => { Object.assign(o, x); g.save(); if (g.found) g.panel(); draw(); }, box = h("div", { class: "tchk" }), draw = () => box.replaceChildren(...[field("Format", select(o.format === "mp4" ? "best" : o.format, [["best", "Original sound"], ["mp3", "MP3"], ["m4a", "M4A"], ["flac", "FLAC"], ["wav", "WAV"], ["opus", "Opus"]], (v) => set({ format: v }))), ["mp3", "m4a", "opus"].includes(o.format) && field(o.noup ? "Quality, at most" : "Quality", select(o.abitrate, RATES, (v) => set({ abitrate: +v }))), field("Loudness", select(o.louder, LOUDER, (v) => set({ louder: +v }))), louderNote(o), upscale(o, set), field("Videos up to", select(o.height, [[2160, "4K"], [1440, "1440p"], [1080, "1080p"], [720, "720p"], [480, "480p"]], (v) => set({ height: +v })))].filter(Boolean));
-    draw(); modal("How songs are saved", box, h("p", { class: "dim small" }, "These are the same choices as on the Grab page. Songs go to your output folder and into the library, tagged with their album, number and cover."));
+    draw(); modal("How songs are saved", box, h("div", { class: "tchk" }, strictSwitch()), h("p", { class: "dim small" }, "These are the same choices as on the Grab page. Songs go to your output folder and into the library, tagged with their album, number and cover."));
   }
   /** Saving is yt-dlp's work, so it has to be here first. */
   async ready(play) {
@@ -338,7 +365,7 @@ export class Artists {
   /** Releases in one file. Songs that are already here in the right format are copied in instead of fetched again. */
   async bundle(list, name, key) {
     if (busy(this.zips.get(key))) return;
-    const options = this.opts(), items = [], many = list.length > 1, dirs = new Set();
+    await this.sure(list.flatMap((y) => y.songs)); const options = this.opts(), items = [], many = list.length > 1, dirs = new Set();
     for (const { d, songs } of list) {
       let dir = ""; if (many) { const b = d.y ? `${d.t} (${d.y})` : d.t; for (let k = 1; !dir || dirs.has(flat(dir)); k++) dir = k > 1 ? `${b} ${k}` : b; dirs.add(flat(dir)); }
       for (const x of songs) { const o = this.own(x); items.push({ dir, url: web(x.v), swap: !!x.mv, title: x.t, n: parseInt(x.n) || d.songs.indexOf(x) + 1, have: o && !options.louder && !(options.noup && options.format === "mp3") && ["best", lib.songs.get(o)?.e].includes(options.format) ? o : "", tags: await this.tagsFor({ ...x, alid: d.id }) }); }
@@ -363,6 +390,7 @@ export class Artists {
   }
   async many(l, zip, name, key, once, say) {
     const list = await this.inside(l, once, say); if (zip) return this.bundle(list, name, key);
+    await this.sure(list.flatMap((y) => y.songs));
     const left = list.flatMap(({ d, songs }) => songs.filter((x) => !this.own(x)).map((x) => ({ ...x, alid: d.id })));
     if (!left.length) { toast("You already have all of these"); return; }
     await this.save(left); toast(`Saving ${count(left.length, "song")}`);
@@ -371,8 +399,8 @@ export class Artists {
   // ---- into a playlist
   songsOf(d) { return d.songs.filter((x) => x.v).map((x) => ({ ...x, by: x.by || d.by, alid: d.id })); }
   /** Playlists hold songs on this computer, so the ones that aren't here yet are offered for download first. */
-  toPlaylist(l) {
-    l = l.map((x) => ({ ...x, by: x.by || this.who?.name || "" })); const ids = l.map((x) => this.own(x)), have = [...new Set(ids.filter(Boolean))], n = l.length - ids.filter(Boolean).length;
+  async toPlaylist(l) {
+    l = l.map((x) => ({ ...x, by: x.by || this.who?.name || "" })); await this.sure(l); const ids = l.map((x) => this.own(x)), have = [...new Set(ids.filter(Boolean))], n = l.length - ids.filter(Boolean).length;
     if (!l.length) throw new Error("None of these songs can be saved");
     if (!n) return this.page.toList(have);
     const one = l.length === 1, d = modal(one ? "Download this song?" : have.length ? `Download the other ${n === 1 ? "one" : n}?` : `Download all ${n}?`,
@@ -402,7 +430,7 @@ export class Artists {
     }
     this.settling = false; if (changed) saveLists();
   }
-  async listPicked() { const l = [...this.picked.values()], got = await this.inside(l, false); this.toPlaylist(got.flatMap(({ d, songs }) => this.songsOf({ ...d, songs }))); this.unpick(); }
+  async listPicked() { const l = [...this.picked.values()], got = await this.inside(l, false); await this.toPlaylist(got.flatMap(({ d, songs }) => this.songsOf({ ...d, songs }))); this.unpick(); }
 
   // ---- several releases at once
   pick(l, all) {
