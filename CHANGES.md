@@ -1,5 +1,9 @@
 # What's new in Patchbay
 
+## 3.19.0
+### New
+- **Player:** playback buttons inspired by Slayr, on the Buttons page in Appearance. Bloodshot has an eye in a burning red and blue sun that opens and bleeds while music plays, swords to skip with, and a sword that moves along the line. Thorns has a ring of thorns, barbed arrows and a drop of blood. Mix the parts with the others, or give them another colour.
+
 ## 3.18.0
 ### New
 - **Grab:** paste a link to an Apple Music playlist and Patchbay looks for every song in it. Songs that couldn't be found, or that may be another version, are marked, and the magnifying glass beside a song lets you choose another one yourself. Saved songs get their name, album and cover from Apple. The sound comes from YouTube Music, because Apple's own files are copy-protected.

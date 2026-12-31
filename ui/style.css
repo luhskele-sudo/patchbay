@@ -1267,6 +1267,9 @@ dialog.upnew h2{font-size:24px;font-weight:690;letter-spacing:-.02em}dialog.upne
 .pp:has(>.bpic){position:relative}.bover{position:absolute;inset:0;display:grid;place-items:center;color:#fff;filter:drop-shadow(0 0 3px rgb(0 0 0/.9));opacity:.92}.bover svg{width:42%!important;height:42%!important;fill:currentColor!important}
 .bface .turn{transform-origin:24px 24px}.bface .live{opacity:.3;transition:opacity .4s}.going .bface .live{opacity:1}.bface .live.bf{opacity:0}.going .bface .live.bf{opacity:.3}
 .bface .iris{transform-origin:24px 24px;transition:transform .6s var(--spring)}.going .bface .iris{transform:rotate(38deg) scale(1.02)}.bface .bite1,.bface .bite2{transition:transform .35s var(--spring)}.bface:not(.going *) .bite1{transform:translateY(1.5px)}.bface:not(.going *) .bite2{transform:translateY(-1.5px)}
+.bface .alt{fill:oklch(from var(--bc) l c calc(h - 122))}
+.bface .lid{transform-origin:24px 24px;transition:transform .45s var(--spring);transform:scaleY(.8)}.going .bface .lid{transform:none}.bface .bz.live{opacity:0}.going .bface .bz.live{opacity:1}
+.bface .drip{opacity:0}[data-bmove=on] .going .bface .drip{animation:pfdrip 2.4s ease-in infinite}[data-bmove=on] .going .bface .d2{animation-delay:1.1s}@keyframes pfdrip{0%{transform:translateY(-7px);opacity:0}25%{transform:none;opacity:1}100%{transform:translateY(12px);opacity:0}}
 [data-bmove=on] .bface .turn{animation:pfturn 14s linear infinite;animation-play-state:paused}[data-bmove=on] .going .bface .turn{animation-play-state:running}
 [data-bmove=on] .going .bface .rock{animation:pfrock 1.5s ease-in-out infinite}[data-bmove=on] .going .bface .bob{animation:pfbob 2.6s ease-in-out infinite}[data-bmove=on] .going .bface .beat{animation:pfbeat 1.1s ease-in-out infinite;transform-origin:24px 26px}
 [data-bmove=on] .deckbar .pp.drawn.going>:is(svg,img){scale:calc(1 + .09*var(--beat,0))}
@@ -1281,6 +1284,7 @@ dialog.upnew h2{font-size:24px;font-weight:690;letter-spacing:-.02em}dialog.upne
 html:not([data-bcol=text]) :is(.deckbar .seekw,.trybar,.smallp) .ln::-webkit-slider-runnable-track{background:linear-gradient(var(--bc),var(--bc)) 0/var(--f) 100% no-repeat,color-mix(in srgb,var(--text) 22%,transparent)}
 html:not([data-bknob=plain]) :is(.deckbar .seekw,.trybar,.smallp) .ln::-webkit-slider-thumb{width:16px;height:16px;border-radius:0;clip-path:var(--kclip);opacity:1;margin-top:-6px;background:var(--bc);box-shadow:none}
 html:not([data-bknob=plain]) :is(.deckbar .seekw,.trybar,.smallp) .ln:is(:hover,:active)::-webkit-slider-thumb{margin-top:-5px;box-shadow:none}
+html[data-bknob=sword] :is(.deckbar .seekw,.trybar,.smallp) .ln::-webkit-slider-thumb{width:26px;height:14px;margin-top:-5px}
 /* choosing them */
 .looks .lt .seg{display:grid;grid-template-columns:repeat(3,1fr);row-gap:2px}
 .trybar,.tryly{position:sticky;top:-4px;z-index:3;border-radius:16px;background:linear-gradient(165deg,var(--room1),var(--room2));box-shadow:inset 0 0 0 1px var(--line),0 10px 18px -12px rgb(0 0 0/.5)}
