@@ -38,7 +38,7 @@ export class Grab {
     this.draw();
   }
   tellMono() {
-    const l = this.flat.splice(0); if (!l.length) return;
+    const l = this.flat.splice(0); if (!l.length || S.queue?.on) return;             // the big window already says it
     toast(l.length > 1 ? `${l.length} downloads are in mono, so left and right play the same sound. The exports list says which` : l[0].kind === "zip" ? `Some songs in ${l[0].title} are in mono. The exports list says which` : `${l[0].name || l[0].title} is in mono, so left and right play the same sound. Another upload of it may sound wider`, true);
   }
   save() { clearTimeout(this.tm); this.tm = setTimeout(() => { S.settings.ui = { ...S.settings.ui, grab: this.o }; api("settings", { ui: S.settings.ui }).catch(() => {}); }, 300); }
@@ -144,7 +144,7 @@ export class Grab {
   async grab(only) {
     const l = only || [...this.sel]; if (!l.length) return;
     const busy = l.filter((x) => !["waiting", "running"].includes(x.job?.state)), o = this.o;
-    const { jobs: made } = await api("grab", { items: busy.map((x) => ({ url: x.url, title: x.title, swap: !!this.info && o.album })), options: { format: o.format, abitrate: o.abitrate, height: o.height, proper: o.proper, trim: o.trim, library: o.library, louder: o.format === "mp4" ? 0 : o.louder, noup: o.noup, source: o.link, country: S.pages.tags?.u?.country || "US" } });
+    const { jobs: made } = await api("grab", { items: busy.map((x) => ({ url: x.url, title: x.title, art: x.art, swap: !!this.info && o.album })), options: { format: o.format, abitrate: o.abitrate, height: o.height, proper: o.proper, trim: o.trim, library: o.library, louder: o.format === "mp4" ? 0 : o.louder, noup: o.noup, source: o.link, country: S.pages.tags?.u?.country || "US" } });
     made.forEach((j, i) => { const x = busy[i], id = j.id ?? j; this.jobs.set(id, x); x.job = jobs.get(id) || (j.id ? j : { id, state: "waiting", progress: 0 }); this.sel.delete(x); x.el?.classList.remove("sel"); if (x.el) x.el.lastChild.checked = false; this.mark(x); });
     this.foot();
   }

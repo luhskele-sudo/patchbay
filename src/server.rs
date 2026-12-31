@@ -294,6 +294,11 @@ fn api(name: &str, b: &Value) -> Res<Value> {
         }
         "cancel" => { q.cancel(float(at(b, "job")).map(|x| x as u64)); json!({}) }
         "clear" => { q.clear(); json!({}) }
+        "jobagain" => json!({"job": q.again(num(b, "job", 0.0) as u64)?}),
+        "jobfirst" => { q.first(num(b, "job", 0.0) as u64); json!({}) }
+        "jobpieces" => json!({"pieces": q.get(num(b, "job", 0.0) as u64).map_or(json!([]), |j| j.pieces())}),
+        "jobskip" => { if let Some(j) = q.get(num(b, "job", 0.0) as u64) { j.leave_out(num(b, "i", 0.0) as usize, on(b, "on")) } json!({}) }
+        "pause" => { q.pause(on(b, "on") && q.busy()); json!({"on": q.paused()}) }
         "reveal" => { if on(b, "job") { reveal(Path::new(&job_file(b)?.out().unwrap()), on(b, "folder"))? } else { fs::create_dir_all(out_dir())?; reveal(&out_dir(), false)? } json!({}) }
         "useresult" => add_paths(vec![job_file(b)?.out().unwrap()], false).remove(0),                  // carry a finished file on to another tool
         "settings" => {
@@ -309,7 +314,7 @@ fn api(name: &str, b: &Value) -> Res<Value> {
         "update" => crate::update::handle(b)?,
         "greeted" => { crate::greet::intro_shown(); json!({}) }
         "hwtest" => json!({"hw": hw_encoder()}),
-        "state" => json!({"settings": settings(), "version": VERSION, "images": images::OUTPUTS, "av1": caps().av1.is_some(), "irScale": media::ir_scale(), "jobs": q.views(), "waiting": crate::desk::waiting(), "menu": cfg!(windows), "intro": crate::greet::intro_due(), "from": crate::greet::updated_from(), "native": crate::NATIVE.load(std::sync::atomic::Ordering::Relaxed)}),
+        "state" => json!({"settings": settings(), "version": VERSION, "images": images::OUTPUTS, "av1": caps().av1.is_some(), "irScale": media::ir_scale(), "jobs": q.views(), "paused": q.paused(), "waiting": crate::desk::waiting(), "menu": cfg!(windows), "intro": crate::greet::intro_due(), "from": crate::greet::updated_from(), "native": crate::NATIVE.load(std::sync::atomic::Ordering::Relaxed)}),
         #[cfg(windows)]
         "window" => { crate::window::tell(b); json!({}) }
         #[cfg(all(feature = "testing", not(windows)))]
@@ -326,7 +331,11 @@ fn api(name: &str, b: &Value) -> Res<Value> {
 
 // ---------------------------------------------------------------- the interface itself, built in
 macro_rules! ui { ($($n:literal),* $(,)?) => { &[$(($n, include_bytes!(concat!("../ui/", $n))),)* ("changes.md", include_bytes!("../CHANGES.md"))] } }
+<<<<<<< HEAD
 static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "discord.js", "dress.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "launch.js", "looks.js", "lyrfx.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "px.js", "pxdoc.js", "pxpaint.js", "pxpixels.js", "pxpsd.js", "pxtools.js", "quality.js", "settings.js", "skins.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "moving.js", "songvideo.js", "drums.js", "film.js", "lyriccard.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2", "fonts/anton.woff2", "fonts/pirata.woff2", "fonts/marker.woff2", "fonts/serif.woff2", "fonts/vt.woff2"];
+=======
+static UI: &[(&str, &[u8])] = ui!["index.html", "style.css", "icon.svg", "licences.txt", "artists.js", "backdrop.js", "convert.js", "core.js", "details.js", "discord.js", "editor.js", "find.js", "fx.js", "grab.js", "icons.js", "listen.js", "launch.js", "looks.js", "main.js", "motion.js", "music.js", "nav.js", "pattern.js", "pitch.js", "player.js", "presets.js", "px.js", "pxdoc.js", "pxpaint.js", "pxpixels.js", "pxpsd.js", "pxtools.js", "quality.js", "queue.js", "settings.js", "small.js", "smart.js", "sound.js", "spectrum-worker.js", "spectrum.js", "stage.js", "studio.js", "mix.js", "moving.js", "songvideo.js", "drums.js", "film.js", "lyriccard.js", "tap.js", "tags.js", "themes.js", "timeline.js", "trackers.js", "update.js", "fonts/sg.woff2", "fonts/sg-ext.woff2", "fonts/sn.woff2", "fonts/sn-ext.woff2"];
+>>>>>>> origin/download-window
 
 fn mime(p: &str) -> &'static str {
     match ext_of(p).as_str() { "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8", "txt" | "md" => "text/plain; charset=utf-8", "js" => "text/javascript; charset=utf-8", "woff2" => "font/woff2", "svg" => "image/svg+xml", "png" => "image/png", "jpg" => "image/jpeg", "ico" => "image/x-icon", "gif" => "image/gif", "webp" => "image/webp", "apng" => "image/apng",
