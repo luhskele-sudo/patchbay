@@ -5,6 +5,7 @@
 - **Artists:** an album you open shares the colours of its cover with the whole window: the page, sidebar, buttons and playback bar. They go back to your theme when you leave it, and a dark theme stays dark. Settings, Artist pages has "Only the page" and "Off" too.
 - **Artists:** "More by" the artist under an album's songs, starting with what came out closest to it.
 - **Artists:** a switch to only count released copies as songs you have, in Settings under Artist pages and in How songs are saved. With it on, leaks and files without an album don't count, so you can save or stream the released song instead. It's off until you turn it on.
+- **Player:** music videos in the background. For songs with an official video, it plays silently behind the playing screen or behind every page, with a slider for how see-through it is. Patchbay compares the sound of the two, so intros and extra scenes don't put it out of step. Songs without one keep your usual background. It's under Background in Appearance and off until you turn it on, because it uses more internet and graphics power.
 ### Changed
 - **Artists:** "monthly audience" is now "monthly listeners".
 ### Fixed
