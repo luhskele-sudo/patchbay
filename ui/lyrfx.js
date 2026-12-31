@@ -44,7 +44,7 @@ export function words(l, end, o) {
   l.toks = o.fill === "line" && !l.words ? null : toks;
   for (const k of items) {
     if (k === " ") { (box || { append: (x) => out.push(x) }).append(" "); continue; }
-    k.el = h("span", { class: /[\u0590-\u08ff]/.test(k.t) ? "w rtl" : "w" }, k.t); k.v = -1;
+    k.el = h("span", { class: !l.toks ? null : /[\u0590-\u08ff]/.test(k.t) ? "w rtl" : "w" }, k.t); k.v = -1;
     if (k.back && o.back) { if (!box) out.push((box = h("span", { class: main ? "bv apart" : "bv" }))); box.append(k.el); } else { box = null; out.push(k.el); }
   }
   return out;

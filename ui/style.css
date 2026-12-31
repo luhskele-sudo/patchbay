@@ -838,10 +838,13 @@ body[data-tab=player] .toasts{bottom:calc(100px + var(--navb));transition:transl
 .words{position:relative;min-width:0;height:100%;overflow:hidden;transition:opacity .35s}.no-lyrics .words{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .25s,visibility .3s}
 .lyr{height:100%;overflow:hidden auto;scrollbar-width:none;padding:0 0 0 clamp(18px,3.4vw,58px);mask-image:linear-gradient(transparent 3%,#000 20%,#000 66%,transparent 92%);outline:0}
 .lines{padding:42vh 0 60vh;font-size:calc(clamp(21px,2.65vw,40px)*var(--ls,1));font-weight:700;letter-spacing:-.022em;line-height:1.24;user-select:text}
-.lyr.timed p{padding:.36em 14px .36em 0;cursor:pointer;color:var(--text);opacity:.4;transform-origin:0 50%;transform:scale(.965);transition:opacity .45s var(--ease),filter .45s var(--ease),transform .55s var(--ease);filter:blur(calc(var(--d,3)*.75px));text-wrap:pretty}
+.lyr.timed p{padding:.36em 14px .36em 0;cursor:pointer;color:var(--text);opacity:.4;transform-origin:0 50%;transform:scale(.965);transition:opacity .45s var(--ease),color .45s var(--ease),filter .45s var(--ease),transform .55s var(--ease),scale .45s var(--ease);filter:blur(calc(var(--d,3)*.75px));text-wrap:pretty}
 .lyr.timed p.on{opacity:1;filter:none;transform:none}.lyr.timed p:hover{opacity:.8;filter:none}
 :is(.no-blur .lyr.timed,.lyr.free) p{filter:none}.lyr.free p:not(.on){opacity:.55}
-.lyr.timed p.on .w{opacity:.45;transition:opacity .25s}.lyr.timed p.on .w:is(.sung,.now){opacity:1}
+/* a word is its line's own colour, turned down by --lit until it's sung. Both fade together, so nothing jumps when the next line takes over */
+@property --lit{syntax:"<number>";inherits:false;initial-value:100}
+.lyr.timed .w{color:color-mix(in srgb,currentColor calc(var(--lit)*1%),transparent);transition:--lit .45s var(--ease)}
+.lyr.timed p.on .w:not(.sung){--lit:36}.lyr.timed[data-fill=line] p.on .w:not(.sung){--lit:45}.lyr.timed p.on .w.sung{transition-duration:.2s}
 .lyr p.rest{display:flex;gap:.28em;height:1.2em;align-items:center;opacity:0!important}.lyr p.rest.on{opacity:1!important}.rest i{width:.32em;height:.32em;border-radius:50%;background:currentColor;opacity:calc(.25 + .75*var(--u,0));transform:scale(calc(.8 + .3*var(--u,0)))}
 .lyr.plain .lines{font-size:calc(clamp(17px,1.55vw,22px)*var(--ls,1));font-weight:560;line-height:1.55;letter-spacing:-.005em;padding:15vh 14px 32vh 0}.lyr.plain p{min-height:.7em}
 .lyr.lnote{display:grid;place-items:center;padding-bottom:80px}.lyr.lnote .lines{padding:0;font-size:15px;font-weight:500;letter-spacing:0}.lynone{display:grid;gap:14px;justify-items:center}.lynone p{color:color-mix(in srgb,var(--text) 74%,transparent)}
@@ -1307,16 +1310,14 @@ html:not([data-bknob=plain]) :is(.deckbar .seekw,.trybar,.smallp) .ln:is(:hover,
 .lyr:not(.lnote)[data-align=center] p{text-align:center;transform-origin:50% 50%;padding-inline:14px}.lyr:not(.lnote)[data-align=right] p{text-align:right;transform-origin:100% 50%}.lyr[data-align=center] .rest{justify-content:center}.lyr[data-align=right] .rest{justify-content:flex-end}
 .lyr.timed p.on{color:var(--lyc)}
 .lyr.timed[data-near=few]:not(.free) p:not(.on,:hover){opacity:max(0,calc(.52 - .15*var(--d,3)))}.lyr.timed[data-near=few]:not(.free) p.was:not(:hover){opacity:max(0,calc(.3 - .16*var(--d,3)))}.lyr.timed[data-near=one]:not(.free) p:not(.on,:hover){opacity:0}
-.lyr.timed:not([data-fill=line]) p.on .w{opacity:1;color:color-mix(in srgb,var(--lyc) 36%,transparent);transition:color .16s}
-.lyr.timed:not([data-fill=line]) p.on .w.sung{color:var(--lyc)}
-.lyr.timed[data-fill=sweep] p.on .w{transition:none}.lyr.timed[data-fill=sweep] p.on .w.now{color:transparent;background:linear-gradient(90deg,var(--lyc) calc(var(--p) - 6%),color-mix(in srgb,var(--lyc) 36%,transparent) calc(var(--p) + 12%));-webkit-background-clip:text;background-clip:text}
-.lyr.timed[data-fill=sweep] p.on .w.now.rtl{background-image:linear-gradient(270deg,var(--lyc) calc(var(--p) - 6%),color-mix(in srgb,var(--lyc) 36%,transparent) calc(var(--p) + 12%))}
-.lyr.timed[data-fill=sweep][data-shimmer=on] p.on .w.now{background-image:linear-gradient(90deg,var(--lyw) calc(var(--p) - 6%),color-mix(in srgb,var(--lyc) 36%,transparent) calc(var(--p) + 12%))}
-.lyr.timed[data-fill=word] p.on .w{display:inline-block;transition:color .14s,translate .34s var(--spring)}.lyr.timed[data-fill=word] p.on .w:not(.sung){translate:0 .07em}
+.lyr.timed[data-fill=sweep] p.on .w.sung{transition:none}.lyr.timed[data-fill=sweep] p.on .w.now{color:inherit;-webkit-text-fill-color:transparent;text-shadow:none;background:linear-gradient(90deg,currentColor calc(var(--p) - 6%),color-mix(in srgb,currentColor calc(var(--lit)*1%),transparent) calc(var(--p) + 12%));-webkit-background-clip:text;background-clip:text}
+.lyr.timed[data-fill=sweep] p.on .w.now.rtl{background-image:linear-gradient(270deg,currentColor calc(var(--p) - 6%),color-mix(in srgb,currentColor calc(var(--lit)*1%),transparent) calc(var(--p) + 12%))}
+.lyr.timed[data-fill=sweep][data-shimmer=on] p.on .w.now{background-image:linear-gradient(90deg,var(--lyw) calc(var(--p) - 6%),color-mix(in srgb,currentColor calc(var(--lit)*1%),transparent) calc(var(--p) + 12%))}
+.lyr.timed[data-fill=word] .w{display:inline-block;transition:--lit .45s var(--ease),translate .34s var(--spring)}.lyr.timed[data-fill=word] p.on .w.sung{transition-duration:.14s,.34s}.lyr.timed[data-fill=word] p.on .w:not(.sung){translate:0 .07em}
 .lyr.timed[data-shimmer=on] p.on .w.sung{animation:lyshine 1s ease-out}.lyr.timed[data-shimmer=on][data-fill=line] p.on:not(:has(.w.sung)){animation:lyshine 1.4s ease-out}
 @keyframes lyshine{0%{color:var(--lyw);text-shadow:0 0 .5em color-mix(in srgb,var(--lyc) 80%,transparent)}to{text-shadow:0 0 .5em transparent}}
-.lyr.timed[data-glow=on] p.on{filter:drop-shadow(0 0 .28em color-mix(in srgb,var(--lyc) 62%,transparent))}
-.lyr.timed[data-beat=on] p.on{scale:calc(1 + .045*var(--beat,0))}
+.lyr.timed[data-glow=on] p.on{filter:blur(0) drop-shadow(0 0 .28em color-mix(in srgb,var(--lyc) 62%,transparent))}
+.lyr.timed[data-beat=on] p.on{transition-property:opacity,color,filter,transform;scale:calc(1 + .045*var(--beat,0))}
 .bv{font-size:.64em;letter-spacing:-.005em;opacity:.86}.bv.apart{display:block;margin-top:.12em;line-height:1.3}
 .falls{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .tryly{height:158px;overflow:hidden;color:var(--text)}.tryly .lyr{height:100%;overflow:hidden;padding:0 20px;mask-image:none;display:grid;align-items:center}.tryly .lines{padding:0!important;font-size:calc(22px*var(--lz,1))!important}.tryly p{cursor:default!important;padding-block:.2em!important}
