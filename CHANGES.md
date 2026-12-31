@@ -1,5 +1,15 @@
 # What's new in Patchbay
 
+## 3.17.0
+### New
+- **Artists:** an album you open shares the colours of its cover with the whole window: the page, sidebar, buttons and playback bar. They go back to your theme when you leave it, and a dark theme stays dark. Settings, Artist pages has "Only the page" and "Off" too.
+- **Artists:** "More by" the artist under an album's songs, starting with what came out closest to it.
+- **Artists:** a switch to only count released copies as songs you have, in Settings under Artist pages and in How songs are saved. With it on, leaks and files without an album don't count, so you can save or stream the released song instead. It's off until you turn it on.
+### Changed
+- **Artists:** "monthly audience" is now "monthly listeners".
+### Fixed
+- **Artists:** if you have several files of a song, an album's page now uses the one tagged with that album, also if the name is spelled a little differently. Before, it took the one closest in length, which could be a leak filed under another album.
+
 ## 3.16.0
 ### New
 - **Player:** playback buttons of your own. Appearance has a Buttons page with 21 play buttons, 13 pairs of skip buttons and 9 knobs for the line, such as a crop circle with big wheels, a bell that rings or a record that turns. Pick one of 16 sets with ideas from artists and their albums, or mix them yourself. You can use your own pictures too.

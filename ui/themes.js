@@ -34,8 +34,9 @@ export function rgb(colour) { cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; c
 export const hex = (colour) => "#" + rgb(colour).map((x) => x.toString(16).padStart(2, "0")).join("");
 const lum = (p) => { const [r, g, b] = p.map((v) => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
 export const contrast = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))]; return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
-export function toLch(colour) {
-  const [r, g, b] = rgb(colour).map((v) => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+export const toLch = (colour) => lch(...rgb(colour));
+function lch(...p) {
+  const [r, g, b] = p.map((v) => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
   const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
   const A = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, B = .0259040371 * l + .7827717662 * m - .808675766 * s;
   return [.2104542553 * l + .793617785 * m - .0040720468 * s, Math.hypot(A, B), (Math.atan2(B, A) * 180 / Math.PI + 360) % 360];
@@ -63,6 +64,27 @@ export function lucky(mode, last) {
   let th; do th = any(0, 360); while (was != null && apart(th, was) < 50);                                         // and never the same light twice running
   return { id: LUCKY, name: "Surprise", span: +any(0, 1.5).toFixed(2), wall: hex(dark ? ok(any(.13, .27), any(.01, .06), any(0, 360)) : ok(any(.89, .94), any(.008, .035), any(0, 360))),
     light: hex(dark ? ok(any(.55, .9), any(.09, .2), th) : ok(any(.42, .56), any(.09, .19), th)), back: hues.map((x) => hex(dark ? ok(any(.4, .75), any(.09, .22), x) : ok(any(.68, .88), any(.07, .16), x))) };
+}
+
+/** The two colours a picture is remembered by, as hues with their strength. Nothing for black and white. `p` is its pixels. */
+export function standout(p) {
+  const bins = Array.from({ length: 24 }, () => [0, 0, 0]); let all = 0;
+  for (let i = 0; i < p.length; i += 4) {
+    const [l, c, h] = lch(p[i], p[i + 1], p[i + 2]); all++; if (c < .035 || l < .16) continue;
+    const w = c * c * 60 + c, r = h * Math.PI / 180, b = bins[Math.floor(h / 15) % 24]; b[0] += w; b[1] += w * c * Math.cos(r); b[2] += w * c * Math.sin(r);
+  }
+  const l = bins.map((b, i) => { const n = bins[(i + 1) % 24], w = b[0] + n[0], x = b[1] + n[1], y = b[2] + n[2]; return { w, c: w && Math.hypot(x, y) / w, h: (Math.atan2(y, x) * 180 / Math.PI + 360) % 360 }; }).sort((a, b) => b.w - a.w);      // two neighbours at a time, so a colour on the border counts whole
+  if (l[0].w < all * .0045) return [];
+  const far = l.find((x) => x.w > l[0].w * .12 && Math.abs(((x.h - l[0].h + 540) % 360) - 180) > 40);
+  return far ? [l[0], far] : [l[0]];
+}
+/** A theme made from a picture. It's as dark or as light as the theme the person chose, so black stays black. */
+export function fromArt(p, base = worn()) {
+  const dark = base.mode === "dark", [a, b] = standout(p), wl = base.room[1], c = a ? Math.min(.17, Math.max(.085, a.c)) : 0, h = a?.h ?? 0;
+  const t = own({ id: base.id, name: base.name, span: 0, wall: ok(wl, a ? (dark ? .04 : .026) : 0, h), light: ok(dark ? .8 : .47, c, h) });
+  Object.assign(t, { h, c: a ? (dark ? .04 : .026) : 0, room: base.room, far: b?.h ?? h + 30 });
+  t.back = (a ? [ok(dark ? .5 : .78, Math.min(.16, c), h), ok(dark ? .42 : .82, Math.min(.14, b ? b.c : c * .7), b?.h ?? h + 30), ok(dark ? .36 : .86, c * .7, h)] : [ok(dark ? .42 : .86, 0, 0), ok(dark ? .34 : .9, 0, 0), ok(dark ? .3 : .92, 0, 0)]);
+  return t;
 }
 
 /** Every colour of a theme, as CSS variables. */
@@ -94,7 +116,7 @@ export function washes(t) {
     : [ok(r2 - .05, t.c * 1.8, t.h), ok(.985, t.c * .4, t.h), ok(.87, Math.min(.09, k * .7), t.th), ok(.9, Math.min(.08, k * .6), t.far)].map(rgb);
 }
 
-let on = null;
+let on = null, lent = null;
 /** The theme on the window now, which while making one is not the saved one yet. */
 export const worn = () => on || current();
 /** May artwork colour the background? A theme with its own background colours answers for itself. */
@@ -105,16 +127,22 @@ export function setArt(v) {
   keep(t.id === LUCKY ? { lucky: { ...o, art: v } } : { mine: mine().map((x) => (x === o ? { ...o, art: v } : x)) });
   on = own(recipe(t.id));
 }
+/** Colours the window borrows for a while, such as those of an open album. They're never saved, and the theme underneath stays the person's own. */
+export function lend(t) { if (lent === t) return; lent = t; put(t || worn()); }
 /** Put a theme on the window. */
 export function wear(t, save = true) {
-  const root = document.documentElement, st = root.style, v = paint(t); on = t;
+  on = t; lent = null; put(t);
+  if (save) keep({ theme: t.id, bar: bar(t).slice(1) }, { theme: t.mode });
+}
+/** The colour of the window's title bar. */
+const bar = (t) => hex(ok(t.room[0] - (t.mode === "dark" ? .055 : .03), t.c, t.h));
+function put(t) {
+  const root = document.documentElement, st = root.style, v = paint(t);
   for (const [k, x] of Object.entries(v)) st.setProperty(k === "--dim" ? "--dim0" : k, x);
   for (const k of GLOW) if (!v[k]) st.removeProperty(k);
   root.dataset.theme = t.mode; root.dataset.skin = t.id;
-  const bar = hex(ok(t.room[0] - (t.mode === "dark" ? .055 : .03), t.c, t.h));
-  document.querySelector("meta[name=theme-color]").content = bar;
-  if (S.native) api("window", { op: "theme", dark: t.mode === "dark", colour: bar.slice(1) }).catch(() => {});
-  if (save) keep({ theme: t.id, bar: bar.slice(1) }, { theme: t.mode });
+  document.querySelector("meta[name=theme-color]").content = bar(t);
+  if (S.native) api("window", { op: "theme", dark: t.mode === "dark", colour: bar(t).slice(1) }).catch(() => {});
 }
 let tm;
 /** Remember how the window looks, along with the other settings. */

@@ -123,7 +123,7 @@ fn read_album(id: &str) -> Res<Value> {
     let (kind, year) = (bits.next().unwrap_or(""), bits.last().unwrap_or(""));
     let mut l: Vec<Value> = every(at(&v, "contents"), "musicShelfRenderer").into_iter().flat_map(songs).collect();
     let by = runs(at(h, "straplineTextOne"));
-    for (i, x) in l.iter_mut().enumerate() { if !on(x, "n") { x["n"] = json!(format!("{}", i + 1)) } if !on(x, "by") { x["by"] = json!(by) } }
+    for (i, x) in l.iter_mut().enumerate() { if !on(x, "n") || text(x, "n") == "0" { x["n"] = json!(format!("{}", i + 1)) } if text(x, "by").ends_with(" - Topic") { x["by"] = json!(by) } if !on(x, "by") { x["by"] = json!(by) } }
     if l.is_empty() { say!("YouTube Music doesn't list any songs for that album") }
     if l.iter().any(|x| on(x, "mv")) { sounds(&v, &mut l) }
     Ok(json!({"id": id, "t": runs(at(h, "title")), "by": by, "kind": kind, "y": year, "pic": picture(at(h, "thumbnail")), "about": runs(at(first(at(h, "description"), "musicDescriptionShelfRenderer"), "description")), "songs": l}))

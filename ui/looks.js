@@ -33,7 +33,7 @@ S.openLooks = (p) => {
   el = h("aside", { class: "looks glass", "aria-label": "Appearance" }, h("div", { class: "lh" }, h("h2", {}, "Appearance"), iconBtn("Close", "x", () => close())),
     h("div", { class: "lt" }, el0()), body = h("div", { class: "lb" }));
   document.body.append(el);
-  document.querySelector(".looksb")?.setAttribute("aria-pressed", "true");
+  document.querySelector(".looksb")?.setAttribute("aria-pressed", "true"); S.dressing = true; level();
   move(el, [{ opacity: 0, transform: "translateX(26px)" }, { opacity: 1, transform: "none" }], { duration: 300 });
   show(part);
 };
@@ -42,7 +42,7 @@ const el0 = () => (seg = segmented(part, [["theme", "Theme"], ["back", "Backgrou
 function close() {
   drop?.();
   const e = el; el = null;
-  document.querySelector(".looksb")?.setAttribute("aria-pressed", "false");
+  document.querySelector(".looksb")?.setAttribute("aria-pressed", "false"); S.dressing = false; level();
   const a = move(e, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(26px)" }], { duration: 180, fill: "forwards" });
   a ? (a.onfinish = () => e.remove()) : e.remove();
 }
