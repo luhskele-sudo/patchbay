@@ -1,0 +1,14 @@
+name: Check backgrounds on Windows
+on: { push: { branches: [windows-test-backs] } }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: npm i --no-save playwright-core >/dev/null 2>&1; node win.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: "*.png", if-no-files-found: ignore }

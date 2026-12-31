@@ -1,0 +1,10 @@
+import http from "http"; import fs from "fs"; import { chromium } from "playwright-core";
+const T={js:"text/javascript",html:"text/html",css:"text/css",svg:"image/svg+xml"};
+http.createServer((q,r)=>{const f="."+q.url.split("?")[0];try{const b=fs.readFileSync(f);r.setHeader("content-type",T[f.split(".").pop()]||"application/octet-stream");r.end(b)}catch{r.statusCode=404;r.end()}}).listen(8123,"127.0.0.1");
+const b=await chromium.launch({channel:"msedge",args:["--use-angle=d3d11","--ignore-gpu-blocklist"]}),p=await b.newPage({viewport:{width:1620,height:1500}});let bad=0;
+p.on("console",m=>{if(/Backdrop|error/i.test(m.text())){bad++;console.log(m.text())}});p.on("pageerror",e=>{bad++;console.log("ERR",e.message)});
+await p.goto("http://127.0.0.1:8123/sheet.html");
+const r=await p.evaluate(async()=>{const {Backdrop,BACKDROPS,wash}=await import("/ui/backdrop.js");const d=new Backdrop(document.getElementById("c")),gl=d.gl,out=[];if(!gl)return ["no webgl"];const i=gl.getExtension("WEBGL_debug_renderer_info");out.push(i?gl.getParameter(i.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER));out.push("parallel "+!!d.par);
+ d.t=123;d.cap=.2145;d.colours(wash([[14,15,22],[60,70,130],[190,70,120],[40,140,150]]),true);const px=new Uint8Array(4);
+ for(const [k] of BACKDROPS){if(k==="still")continue;const t=performance.now(),q=d.prog(k),c=performance.now()-t;if(!q){out.push("FAIL "+k);continue}d.c.width=800;d.c.height=450;d.draw(k,800,450);const cv=document.createElement("canvas");cv.width=800;cv.height=450;cv.style.width="400px";const g=cv.getContext("2d");g.drawImage(d.c,0,0);const D=g.getImageData(0,0,800,450).data;let hi=0,lo=255;for(let i=0;i<D.length;i+=4){hi=Math.max(hi,D[i+1]);lo=Math.min(lo,D[i+1])}out.push(`${hi-lo>4?"ok":"FAIL flat"} ${k} compile ${Math.round(c)}ms range ${lo}-${hi}`);const f=document.createElement("div");f.append(cv,k);document.getElementById("o").append(f)}return out});
+console.log(r.join("\n"));await p.screenshot({path:"sheet.png"});await b.close();process.exit(bad||r.some(x=>x.startsWith("FAIL")||x==="no webgl")?1:0);

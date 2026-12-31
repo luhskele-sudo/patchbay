@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1b1c20">
+<title>Patchbay</title>
+<link rel="icon" href="/ui/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/ui/fonts/sn.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<div class="room" aria-hidden="true"><canvas></canvas></div>
+<div class="edge" aria-hidden="true"></div>
+<nav class="rail glass" aria-label="Tools"></nav>
+<main id="main"></main>
+<footer class="tray glass" aria-label="Exports"></footer>
+<div class="toasts" role="status" aria-live="polite" popover="manual"></div>
+<div class="dropveil"><p>Drop to add</p></div>
+<script type="module" src="/ui/main.js"></script>
+</body>
+</html>
