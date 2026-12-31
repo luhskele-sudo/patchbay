@@ -582,7 +582,7 @@ export class PlayerPage {
     if (m.dataset.for !== x.id + (x.cv || "")) { m.dataset.for = x.id + (x.cv || ""); m.replaceChildren(h("button", { type: "button", class: "cvb", "aria-label": "Show what's playing", title: `${title(x)}, ${artist(x)}`, onclick: () => { go("player"); this.open(true); } }, pic(x)), h("div", { class: "t" }, h("b", {}, title(x)), h("span", {}, artist(x))), h("button", { type: "button", class: "pp", onclick: () => music.toggle() }), h("button", { type: "button", class: "nx", "aria-label": "Next song", onclick: () => music.next() }, icon("skip-forward"))); }
     const b = m.querySelector(".pp"), ic = music.playing ? "pause" : "play"; if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); b.setAttribute("aria-label", ic === "pause" ? "Pause" : "Play"); }
   }
-  backs(e) { const b = e.currentTarget.getBoundingClientRect(), on = look("back", "smoke"); menu(b.left - 60, b.top - 12, [...BACKDROPS.map(([k, n, ic]) => ({ label: n, icon: ic, on: on === k, run: () => backdrop(k) })), null, { label: "More looks", icon: "swatch-book", run: () => S.openLooks("back") }]); }
+  backs(e) { const b = e.currentTarget.getBoundingClientRect(), on = look("back", "smoke"); menu(b.left - 60, b.top - 12, [...BACKDROPS.map(([k, n, ic]) => ({ label: n, icon: ic, on: on === k, run: () => backdrop(k) })), null, { label: "More looks", icon: "swatch-book", run: () => S.openLooks("back") }], "cols"); }
   sound() { soundPanel(this.sndB.offsetWidth ? this.sndB.getBoundingClientRect() : { right: this.barEl.getBoundingClientRect().right - 40 }); }
   options(e) {
     const at = e.currentTarget.getBoundingClientRect(), t = (l, k, n) => check(l, show(k), (v) => this.set({ [k]: v }), n);

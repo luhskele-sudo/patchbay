@@ -1,6 +1,6 @@
 // The Appearance panel. It sits beside the page, so every choice shows at once.
 import { S, attempt, btn, check, field, h, icon, iconBtn, segmented, slider, toast } from "./core.js";
-import { BACKDROPS } from "./backdrop.js";
+import { GROUPED } from "./backdrop.js";
 import { drawNav, fits, GROUPS, NAVS, tabs } from "./nav.js";
 import { PARTS, hiddenParts, hidePart } from "./listen.js";
 import { level, move, relight, still } from "./motion.js";
@@ -113,11 +113,13 @@ function maker(m) {
 // ---- background
 export function backdrop(style) { keep({ back: style }); S.drop.set({ style }); relight(); }
 function back() {
-  const pics = S.drop?.samples(BACKDROPS.map((b) => b[0])) || {}, on = look("back", "smoke");
-  const tiles = h("div", { class: "bks" }, BACKDROPS.map(([k, n, ic]) => h("button", { type: "button", class: "bk", "aria-pressed": on === k, "data-id": k, onclick: () => { backdrop(k); tiles.querySelectorAll(".bk").forEach((b) => b.setAttribute("aria-pressed", b.dataset.id === k)); } }, h("i", { class: "pic" }, pics[k] || icon(ic)), h("span", {}, n))));
+  const on = look("back", "smoke"), all = {};
+  const tile = ([k, n, ic]) => (all[k] = h("button", { type: "button", class: "bk", "aria-pressed": on === k, "data-id": k, onclick: () => { backdrop(k); for (const [x, b] of Object.entries(all)) b.setAttribute("aria-pressed", x === k); } }, h("i", { class: "pic" }, icon(ic)), h("span", {}, n)));
+  const groups = GROUPED.map(([name, list]) => part2(name, h("div", { class: "bks", role: "group", "aria-label": name }, list.map(tile))));
+  S.drop?.samples(Object.keys(all), (k, pic) => { all[k].firstChild.replaceChildren(pic); return all[k].isConnected; });
   return [
     !S.drop?.gl && h("p", { class: "note" }, "Moving backgrounds need graphics support that this window doesn't have, so the still one is shown."),
-    part2("Style", tiles),
+    ...groups,
     part2("Movement", slider({ label: "Speed", min: .2, max: 3, step: .1, def: 1, unit: "×", get: () => look("speed", 1), set: (v) => { keep({ speed: v }); level(); } }), slider({ label: "Brightness", min: 0, max: 1, step: .05, def: .7, scale: 100, digits: 0, unit: "%", get: () => look("strength", .7), set: (v) => { keep({ strength: v }); level(); } })),
     part2("Colour", check("Take colours from artwork", artOn(), (v) => { setArt(v); relight(); }, worn().back ? `Uses the cover, picture or video you have open instead of the background colours of ${worn().name}` : "Uses the cover, picture or video you have open instead of the theme's colours"),
       check("Move with the music", look("beat", true), (v) => keep({ beat: v }), "The background breathes with whatever the Player is playing")),

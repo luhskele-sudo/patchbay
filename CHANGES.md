@@ -1,5 +1,11 @@
 # What's new in Patchbay
 
+## 3.14.0
+### New
+- **Appearance:** twelve more moving backgrounds: Silk, Pool, Ripple, Embers, Bokeh, Rain, Beams, Eclipse, Threads, Halftone, Glass and Mosaic. They take the colours of your theme or the artwork, move with the music, and follow Speed and Brightness like the others.
+### Changed
+- **Appearance:** the backgrounds are in groups, and their pictures appear one by one, so the panel opens without waiting for them.
+
 ## 3.13.1
 ### New
 - **Artists:** add a song, a whole album or several picked albums to a playlist. If you don't have all the songs, Patchbay asks whether to download the rest, and they go into the playlist in the album's order as they arrive.
