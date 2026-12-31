@@ -400,6 +400,7 @@ kbd{font:600 12px/1 UI,sans-serif;color:var(--dim)}
 .menu button:disabled{opacity:.42;cursor:default}
 .menu hr{border:0;height:1px;background:var(--line);margin:5px 10px}
 .menu kbd{padding-left:22px;font-weight:500}
+.menu.cols:popover-open{display:grid;grid-template-columns:1fr 1fr;column-gap:4px;max-height:calc(100vh - 16px);overflow:auto}.menu.cols hr{grid-column:1/-1}
 .sugg{max-height:260px;overflow-y:auto;max-width:340px;min-width:0}
 .dropveil{position:fixed;inset:6px;border-radius:24px;z-index:40;display:grid;place-items:end center;padding:0 0 76px var(--rw);pointer-events:none;opacity:0;transform:scale(1.012);transition:opacity .2s,transform .3s var(--ease);box-shadow:inset 0 0 0 2px var(--tone),inset 0 0 90px -10px color-mix(in srgb,var(--tone) 45%,transparent)}
 .dropveil.on{opacity:1;transform:none}

@@ -190,9 +190,9 @@ export function startTips() {
 }
 
 // ---- right-click menus
-export function menu(x, y, items) {
+export function menu(x, y, items, cls = "") {
   document.querySelector(".menu")?.remove();
-  const m = h("div", { class: "menu", role: "menu", popover: "auto" }, items.filter((i, k, a) => i || (k && a[k - 1])).map((i) => (i ? h("button", { type: "button", role: "menuitem", disabled: i.off, onclick: () => { m.hidePopover(); i.run(); } }, icon(i.icon || "x"), h("span", {}, i.label), i.key && h("kbd", {}, i.key), i.on && h("i", { class: "tk" }, icon("check"))) : h("hr"))));
+  const m = h("div", { class: `menu ${cls}`, role: "menu", popover: "auto" }, items.filter((i, k, a) => i || (k && a[k - 1])).map((i) => (i ? h("button", { type: "button", role: "menuitem", disabled: i.off, onclick: () => { m.hidePopover(); i.run(); } }, icon(i.icon || "x"), h("span", {}, i.label), i.key && h("kbd", {}, i.key), i.on && h("i", { class: "tk" }, icon("check"))) : h("hr"))));
   document.body.append(m);
   m.addEventListener("toggle", (e) => { if (e.newState === "closed") setTimeout(() => m.remove(), 200); });
   m.addEventListener("keydown", (e) => {

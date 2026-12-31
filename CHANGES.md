@@ -6,6 +6,11 @@
 - **Player:** give the buttons the colour of the text, theme, artwork or your own, a chrome or glowing finish, and another size. They also show in the sidebar and the small player. Right-click a playback button to get there.
 - **Lyrics:** the new Lyrics page in Appearance has 12 styles and 8 typefaces. Words can light up one by one or fill in as they're sung, with shimmer, glow, and sparks, embers, snow, petals, hearts or stars falling from them.
 - **Lyrics:** choose the colour and side, how many lines are in sight, capitals, and whether backing vocals in brackets are smaller. Most lyrics only say when a line starts, so the time of each word is a guess unless the lyrics have their own.
+## 3.14.0
+### New
+- **Appearance:** twelve more moving backgrounds: Silk, Pool, Ripple, Embers, Bokeh, Rain, Beams, Eclipse, Threads, Halftone, Glass and Mosaic. They take the colours of your theme or the artwork, move with the music, and follow Speed and Brightness like the others.
+### Changed
+- **Appearance:** the backgrounds are in groups, and their pictures appear one by one, so the panel opens without waiting for them.
 
 ## 3.13.1
 ### New
