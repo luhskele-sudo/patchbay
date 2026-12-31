@@ -4,6 +4,7 @@ import { level, menu, move, still } from "./motion.js";
 import { lib, music, onMusic, saveLists } from "./music.js";
 import { LOUDER, RATES, louderNote, upscale } from "./grab.js";
 import { quality } from "./film.js";
+import { fromArt, lend, paint, worn } from "./themes.js";
 import { bare, flat, hue } from "./trackers.js";
 
 const U = () => (S.settings.ui?.artists || {});
@@ -17,6 +18,12 @@ const kept = (id) => (id ? `/artist/${id}?k=${encodeURIComponent(KEY)}` : null);
 const long = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr ${m % 60} min`; };
 /** Google's covers come in whatever size the address asks for. */
 const sized = (u, n) => (/googleusercontent\.com|ggpht\.com/.test(u || "") ? u.replace(/=[wsh]\d+[^/]*$/, `=w${n}-h${n}-l90-rj`) : u);
+/** YouTube Music says "monthly audience" where everyone else says listeners. */
+const heard = (s) => (s || "").replace(/\bmonthly audience\b/i, "monthly listeners");
+/** How far an album's colours reach: the whole window, only its page, or nowhere. */
+export const DYES = [["all", "Whole window"], ["page", "Only the page"], ["off", "Off"]];
+export const dye = () => U().dye || "all";
+export const setDye = (v) => { put({ dye: v }); S.pages.player?.ar?.colour(); };
 const LISTS = { albums: "Albums", singles: "Singles & EPs", videos: "Music videos", live: "Live performances", top: "Top songs" };
 
 function cover(u, n = 400, cls = "", ic = "disc-3") {
@@ -32,12 +39,12 @@ function face(a, n = 480) {
 
 export class Artists {
   constructor(page) {
-    this.page = page; this.trail = [{ k: "home" }]; this.people = new Map(); this.albums = new Map(); this.tops = new Map(); this.vids = new Map(); this.asked = new Map(); this.jobs = new Map(); this.byJob = new Map(); this.zips = new Map(); this.picked = new Map(); this.wishes = []; this.q = ""; this.hits = null;
+    this.page = page; this.trail = [{ k: "home" }]; this.people = new Map(); this.albums = new Map(); this.tops = new Map(); this.vids = new Map(); this.asked = new Map(); this.jobs = new Map(); this.byJob = new Map(); this.zips = new Map(); this.picked = new Map(); this.wishes = []; this.dyes = new Map(); this.q = ""; this.hits = null;
     this.back0 = icb("Back", "arrow-left", () => this.back(), "round1"); this.barN = h("b", {}); this.starB = icb("", "star", () => this.star(this.who), "round1 hb"); this.allB = icb("Save everything", "download", () => this.everything(this.who), "round1"); this.moreB = icb("More", "ellipsis", (e) => this.artistMenu(e, this.who), "round1");
     this.bar = h("div", { class: "abar", hidden: true }, this.back0, this.barN, h("div", { class: "spc" }), this.starB, this.allB, this.moreB);
-    this.aph = h("div", { class: "aph" }); this.main = h("div", { class: "tmain" });
+    this.dyeE = h("div", { class: "dye", "aria-hidden": "true" }); this.aph = h("div", { class: "aph" }); this.main = h("div", { class: "tmain" });
     this.pickN = h("b", {}); this.pickB = h("div", { class: "pickbar glass", role: "toolbar", "aria-label": "Picked albums", inert: true }, this.pickN, btn("Save songs", "download", attempt(() => this.takePicked(false)), "main"), btn("Save as zip", "archive", attempt(() => this.takePicked(true))), btn("Add to a playlist", "list-plus", attempt(() => this.listPicked())), icb("Stop picking", "x", () => this.unpick()));
-    this.el = h("div", { class: "trk arts", hidden: true }, this.aph, this.main, this.bar, this.pickB);
+    this.el = h("div", { class: "trk arts", hidden: true }, this.dyeE, this.aph, this.main, this.bar, this.pickB);
     onNews("artist", (m) => { if (this.people.has(m.id)) this.person(m.id, true).then(() => { if (this.at.k === "artist" && this.at.id === m.id) this.draw(true); }).catch(() => {}); });
     onNews("tool", (m) => { if (this.getB) this.getB.querySelector(".l").textContent = `Getting yt-dlp, ${Math.round(m.p * 100)}%`; });
     onMusic((w) => { if (w === "library") { this.index = null; this.settle(); } if (this.shown() && ["library", "song", "state"].includes(w)) this.marks(); });
@@ -71,7 +78,7 @@ export class Artists {
   }
   draw(keep, from, id) {
     const a = this.at, my = (this.my = (this.my || 0) + 1), deep = !["home", "find"].includes(a.k), again = this.scr && this.drawn === a ? this.scr.scrollTop : a.top || 0;
-    this.drawn = a; this.scr = null; this.backing(a.k === "artist" ? this.people.get(a.id) : null);
+    this.drawn = a; this.scr = null; this.backing(a.k === "artist" ? this.people.get(a.id) : null); this.colour();
     this.el.classList.toggle("deep", deep); this.page.libEl.classList.toggle("over", deep && !this.el.hidden); this.bar.hidden = !deep;
     if (deep) this.el.style.setProperty("--hh", `${this.page.libEl.firstChild.offsetHeight || 70}px`);
     ({ home: () => this.home(), find: () => this.findPage(), artist: () => this.artist(a, my), list: () => this.list(a, my), album: () => this.album(a, my) })[a.k]();
@@ -95,6 +102,23 @@ export class Artists {
     this.scr.style.setProperty("--mt", `${Math.min(1, t / (hero ? 180 : 40))}`);
     if (hero) { this.aph.style.transform = still() ? `translateY(${-t}px)` : `translateY(${-t * .55}px)`; this.aph.style.opacity = Math.max(0, 1 - t / (H * .92)); }
     this.bar.classList.toggle("named", t > (hero ? H - 130 : (this.main.querySelector(".chead")?.offsetHeight || 60) - 20));
+  }
+  /** An open album lends its colours to the page or to the whole window, and takes them back when you leave it. While Appearance is open, the window shows the person's own theme. */
+  async colour() {
+    const a = this.at, how = dye(), pic = a.k === "album" && how !== "off" && !S.dressing && this.shown() ? (this.albums.get(a.id) || a.card).pic || a.card.pic : "", base = worn(), key = pic ? `${how}|${pic}|${base.id}|${base.mode}|${base.room}` : "";
+    if (this.dyed === key) return; this.dyed = key; let t = null;
+    if (pic) {
+      const k = `${pic}|${base.id}|${base.mode}|${base.room}`; t = this.dyes.get(k);
+      if (!t) try {
+        const i = new Image(), c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true }); c.width = c.height = 32; i.crossOrigin = "anonymous"; i.referrerPolicy = "no-referrer"; i.src = sized(pic, 96); await i.decode();
+        g.drawImage(i, 0, 0, 32, 32); t = fromArt(g.getImageData(0, 0, 32, 32).data, base); this.dyes.set(k, t);
+      } catch { /* no picture, so the window keeps its own colours */ }
+      if (this.dyed !== key) return; if (!t) this.dyed = null;
+    }
+    lend(t && how === "all" ? t : null);
+    const st = this.el.style, v = t && how === "page" ? paint(t) : {}; for (const x of this.vars || []) st.removeProperty(x);
+    if (v["--dim"]) Object.assign(v, { "--tone": v["--player"], "--hue": v["--h-player"] }); this.vars = Object.keys(v); for (const x of this.vars) st.setProperty(x, v[x]);
+    this.el.classList.toggle("dyed", !!t); if (t) t.back.forEach((x, i) => this.dyeE.style.setProperty(`--d${i + 1}`, x));       // when it goes, the wash fades out in the colours it had
   }
   drawBar() {
     const a = this.at, p = this.who, on = p && this.liked(p.id);
@@ -142,7 +166,7 @@ export class Artists {
       this.main.replaceChildren(emptyState({ title: "Keep your favorite artists here", text: "Follow an artist to browse their top songs, albums, singles and videos from YouTube Music. Play them straight away, or save what you like and it arrives in your library with its cover, album and track number.", tone: "player", left: ["Albums", "Singles", "Videos"], right: ["Browse", "Play", "Save"], buttons: [btn("Find an artist", "search", () => this.find(), "main")] }));
       return;
     }
-    const card = (a) => h("div", { class: "card", "data-in": "" }, h("button", { type: "button", class: "cb round", "aria-label": `Open ${a.name}`, onclick: () => this.show(a), onpointerenter: () => this.soon(() => this.person(a.id)), onpointerleave: () => clearTimeout(this.stm), oncontextmenu: (e) => { e.preventDefault(); this.artistMenu(e, a); } }, face(a)), h("b", {}, a.name), h("span", { class: "dim" }, a.aud), icb(`More for ${a.name}`, "ellipsis", (e) => this.artistMenu(e, a), "cm"));
+    const card = (a) => h("div", { class: "card", "data-in": "" }, h("button", { type: "button", class: "cb round", "aria-label": `Open ${a.name}`, onclick: () => this.show(a), onpointerenter: () => this.soon(() => this.person(a.id)), onpointerleave: () => clearTimeout(this.stm), oncontextmenu: (e) => { e.preventDefault(); this.artistMenu(e, a); } }, face(a)), h("b", {}, a.name), h("span", { class: "dim" }, heard(a.aud)), icb(`More for ${a.name}`, "ellipsis", (e) => this.artistMenu(e, a), "cm"));
     this.main.replaceChildren(h("div", { class: "cards" }, l.map(card), h("div", { class: "card", "data-in": "" }, h("button", { type: "button", class: "cb round newc", "aria-label": "Find more artists", onclick: () => this.find() }, h("div", { class: "cv round" }, icon("plus"))), h("b", {}, "More artists"))));
   }
   show(a) { this.go({ k: "artist", id: a.id, card: a }); }
@@ -150,7 +174,7 @@ export class Artists {
   soon(f) { clearTimeout(this.stm); this.stm = setTimeout(() => f().catch(() => {}), 140); }
   artistMenu(e, a) {
     if (!a) return; const r = e.clientX && e.type === "contextmenu" ? null : e.target.closest("button").getBoundingClientRect(), mine = this.liked(a.id), here = this.at.k !== "home";
-    menu(r ? Math.max(8, r.right - 230) : e.clientX, r ? r.bottom + 4 : e.clientY, [!here && { label: "Open", icon: "disc-3", run: () => this.show(a) }, { label: "Look for new releases", icon: "refresh-cw", run: attempt(async () => { await this.person(a.id, true, true); this.tops.delete(a.id); this.vids.delete(a.id); if (this.at.k !== "home") this.draw(true); toast(`${a.name} is up to date`); }) }, { label: "Open in YouTube Music", icon: "external-link", run: () => open(`https://music.youtube.com/channel/${a.id}`, "_blank", "noopener") }, { label: "How songs are saved", icon: "sliders-horizontal", run: () => this.how() }, { label: "Streaming", icon: "radio", run: () => this.about0() }, busy(this.zips.get(a.id)) ? { label: "Stop the zip", icon: "x", run: attempt(() => api("cancel", { job: this.zips.get(a.id).id })) } : { label: "Save everything", icon: "download", run: () => this.everything(a) }, null, { label: mine ? "Take off your artists" : "Add to your artists", icon: mine ? "x" : "star", run: () => this.star(a) }].filter(Boolean));
+    menu(r ? Math.max(8, r.right - 230) : e.clientX, r ? r.bottom + 4 : e.clientY, [!here && { label: "Open", icon: "disc-3", run: () => this.show(a) }, { label: "Look for new releases", icon: "refresh-cw", run: attempt(async () => { await this.person(a.id, true, true); this.tops.delete(a.id); this.vids.delete(a.id); if (this.at.k !== "home") this.draw(true); toast(`${a.name} is up to date`); }) }, { label: "Open in YouTube Music", icon: "external-link", run: () => open(`https://music.youtube.com/channel/${a.id}`, "_blank", "noopener") }, { label: "How songs are saved", icon: "sliders-horizontal", run: () => this.how() }, { label: "Streaming", icon: "radio", run: () => this.about0() }, this.at.k === "album" && { label: "Album colours", icon: "palette", run: () => S.openSettings("look") }, busy(this.zips.get(a.id)) ? { label: "Stop the zip", icon: "x", run: attempt(() => api("cancel", { job: this.zips.get(a.id).id })) } : { label: "Save everything", icon: "download", run: () => this.everything(a) }, null, { label: mine ? "Take off your artists" : "Add to your artists", icon: mine ? "x" : "star", run: () => this.star(a) }].filter(Boolean));
   }
 
   // ---------------------------------------------------------------- finding someone
@@ -163,7 +187,7 @@ export class Artists {
       const q = this.q.trim(); if (!q) return; const my = (this.fq = (this.fq || 0) + 1); wrap.classList.add("looking");
       try { const r = await api("artistfind", { q }); if (my !== this.fq) return; this.hits = { q, l: r.found }; if (this.at === a) fill(); } catch (e) { if (my === this.fq && this.at === a) note(e.message); } finally { if (my === this.fq) wrap.classList.remove("looking"); }
     };
-    const row = (p) => h("div", { class: "hbr arow1" }, h("button", { type: "button", class: "hb0", onclick: () => this.show(p), onpointerenter: () => this.soon(() => this.person(p.id)), onpointerleave: () => clearTimeout(this.stm) }, face(p, 120), h("span", {}, h("b", {}, p.name), h("span", { class: "dim" }, p.sub)), icon("chevron-down")), this.starBtn(p));
+    const row = (p) => h("div", { class: "hbr arow1" }, h("button", { type: "button", class: "hb0", onclick: () => this.show(p), onpointerenter: () => this.soon(() => this.person(p.id)), onpointerleave: () => clearTimeout(this.stm) }, face(p, 120), h("span", {}, h("b", {}, p.name), h("span", { class: "dim" }, heard(p.sub))), icon("chevron-down")), this.starBtn(p));
     const fill = () => {
       if (this.hits) { if (!this.hits.l.length) return note(`No artist matches “${this.hits.q}”`); box.replaceChildren(...this.hits.l.map(row)); return; }
       const n = new Map(); for (const x of lib.songs.values()) { const w = x.loose ? "" : (x.aa || x.a || "").split(/, | & /)[0]; if (w && !/^various/i.test(w)) n.set(w, (n.get(w) || 0) + 1); }
@@ -181,7 +205,7 @@ export class Artists {
     const p = this.people.get(a.id), c = p || a.card;
     if (!p) { this.need(this.person(a.id), my, () => { this.draw(true); this.fresh(); }); }
     const own = p ? this.ownBy(p.name) : [], tops = () => this.tops.get(p.id) || p.top;
-    const hero = h("div", { class: "ahero" + (p && !p.hero ? " plain" : "") }, h("div", { class: "aname" }, p && !p.hero && face(c), h("h2", {}, c.name), h("p", { class: "dim" }, c.aud || c.sub || ""),
+    const hero = h("div", { class: "ahero" + (p && !p.hero ? " plain" : "") }, h("div", { class: "aname" }, p && !p.hero && face(c), h("h2", {}, c.name), h("p", { class: "dim" }, heard(c.aud || c.sub)),
       h("div", { class: "around" }, p?.about && icb(`About ${c.name}`, "info", () => this.about(p), "round1"), p && (own.length > 0 || p.top.length > 0) && h("button", { type: "button", class: "aplay", "aria-label": `Play ${c.name}`, title: own.length ? `Play the ${count(own.length, "song")} you have` : "Stream their top songs", onclick: () => (own.length ? music.start(own.map((x) => x.id), 0, false) : this.play(tops(), 0)) }, icon("play")), this.starBtn(c, "round1"))));
     if (!p) { this.main.replaceChildren(h("div", { class: "ascr" }, hero, h("div", { class: "ain" }, this.ghosts(5), this.ghosts(6)))); return; }
     const shelf = (what, l, one, cls = "") => l.length > 0 && this.shelf(LISTS[what], l, one, cls, () => this.go({ k: "list", id: p.id, what, card: a.card }));
@@ -193,7 +217,7 @@ export class Artists {
         last && h("section", {}, h("h3", {}, "Latest release"), h("button", { type: "button", class: "alast", "data-id": last.id, onclick: (e) => this.openAlbum(last, p, e.currentTarget), onpointerenter: () => this.soon(() => this.record(last.id)), onpointerleave: () => clearTimeout(this.stm) }, cover(last.pic, 480), h("span", {}, h("span", { class: "dim" }, last.kind || "Release"), h("b", {}, last.t, last.ex && this.ex()), h("span", { class: "dim" }, last.y)))),
         top.length > 0 && h("section", {}, this.title(LISTS.top, () => this.go({ k: "list", id: p.id, what: "top", card: a.card })), slots)),
       shelf("albums", p.albums, (x) => this.release(x, p)), shelf("singles", p.singles, (x) => this.release(x, p)), shelf("videos", vids, (x) => this.video(x, p, this.vids.get(p.id) || vids), "wide vids"), shelf("live", p.live, (x) => this.video(x, p, p.live), "wide"),
-      p.like.length > 0 && this.shelf("Similar artists", p.like, (x) => { const w = { id: x.id, name: x.t, pic: x.pic, sub: x.sub }; return h("div", { class: "card" }, h("button", { type: "button", class: "cb round", "aria-label": `Open ${x.t}`, onclick: () => this.show(w), onpointerenter: () => this.soon(() => this.person(x.id)), onpointerleave: () => clearTimeout(this.stm) }, face(w, 400)), h("b", {}, x.t), h("span", { class: "dim" }, x.sub)); }))));
+      p.like.length > 0 && this.shelf("Similar artists", p.like, (x) => { const w = { id: x.id, name: x.t, pic: x.pic, sub: x.sub }; return h("div", { class: "card" }, h("button", { type: "button", class: "cb round", "aria-label": `Open ${x.t}`, onclick: () => this.show(w), onpointerenter: () => this.soon(() => this.person(x.id)), onpointerleave: () => clearTimeout(this.stm) }, face(w, 400)), h("b", {}, x.t), h("span", { class: "dim" }, heard(x.sub))); }))));
     this.marks();
     // the row starts with the page's ten videos and grows when the rest are known
     if (vids.length && p.vidsId && !this.vids.has(p.id)) { const row = this.main.querySelector(".ashelf.vids"); this.videosOf(p).then((l) => { if (!row?.isConnected) return; [...row.children].forEach((c, i) => { if (l[i].secs) c.querySelector(".vcv").append(this.len(l[i])); }); row.append(...l.slice(row.children.length, 24).map((x) => this.video(x, p, l))); row.dispatchEvent(new Event("scroll")); this.marks(); }, () => {}); }
@@ -201,7 +225,7 @@ export class Artists {
   /** What was waited for comes in softly. */
   fresh() { move(this.main.querySelector(".ain"), [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: 380 }); }
   ghosts(n) { return h("div", { class: "aghost skel", "aria-hidden": "true" }, Array.from({ length: n }, () => h("i"))); }
-  about(p) { modal(p.name, h("p", { class: "dim" }, p.aud), h("p", { class: "tx" }, p.about)); }
+  about(p) { modal(p.name, h("p", { class: "dim" }, heard(p.aud)), h("p", { class: "tx" }, p.about)); }
   ex() { return h("em", { class: "ex", title: "Explicit" }, "E"); }
   title(t, all) { return h("h3", {}, all ? h("button", { type: "button", class: "amore", onclick: all }, t, icon("chevron-down")) : t); }
   shelf(name, l, one, cls = "", all) {
@@ -238,8 +262,15 @@ export class Artists {
     if (!d) this.need(this.record(a.id), my, () => { this.draw(true); this.fresh(); });
     this.acts = h("div", { class: "row wrap" });
     this.main.replaceChildren(h("div", { class: "ascr low" }, h("div", { class: "chead" }, cover(c.pic, 600, "big"), h("div", { class: "ct" }, h("h2", {}, c.t), h("p", {}, d?.by || this.who?.name || ""), h("p", { class: "dim" }, [c.kind, c.y, d && count(d.songs.length, "song"), secs && long(secs)].filter(Boolean).join(", ")), this.acts)),
-      h("div", { class: "ain asongs inalbum" }, d ? d.songs.map((x, i) => this.row({ ...x, alid: a.id }, d.songs, i, true)) : Array.from({ length: 6 }, () => h("div", { class: "song askel skel" }, h("i"), h("i")))), d?.about && h("p", { class: "tx aabout" }, d.about)));
-    this.marks();
+      h("div", { class: "ain asongs inalbum" }, d ? d.songs.map((x, i) => this.row({ ...x, alid: a.id }, d.songs, i, true)) : Array.from({ length: 6 }, () => h("div", { class: "song askel skel" }, h("i"), h("i")))), d?.about && h("p", { class: "tx aabout" }, d.about), this.moreE = h("div", { class: "ain" })));
+    this.marks(); if (d) this.moreBy(a, my);
+  }
+  /** Under the songs: what else they released, starting with what came out closest to this one. */
+  async moreBy(a, my) {
+    const p = a.from && await this.person(a.from).catch(() => null); if (!p || my !== this.my) return;
+    const y = +(this.albums.get(a.id)?.y || a.card.y) || 0, l = p.out.filter((x) => x.id !== a.id && bare(x.t) !== bare(a.card.t)), al = l.filter((x) => x.kind === "Album"), near = (x) => (y && +x.y ? Math.abs(x.y - y) : 99);
+    const show = (al.length > 2 ? al : l).map((x, i) => [x, near(x), i]).sort((m, n) => m[1] - n[1] || m[2] - n[2]).map((x) => x[0]).slice(0, 12); if (!show.length) return;
+    this.moreE.replaceChildren(this.shelf(`More by ${p.name}`, show, (x) => this.release(x, p), "", () => this.show({ id: p.id, name: p.name, ...p }))); this.picks(); if (a.top && this.scr) this.scr.scrollTop = a.top;
   }
   albumActs() {
     const d = this.at.k === "album" && this.albums.get(this.at.id); if (!d || !this.acts) return;

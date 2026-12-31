@@ -119,6 +119,7 @@ export function level() {
   document.querySelector(".room")?.classList.toggle("soft", dim);
   const bare = S.tab === "player" && !big && !!S.pages.player?.apart?.bare;
   if (bare !== !!d.bare) { d.bare = bare; clearTimeout(d.nap); document.querySelector(".room")?.classList.toggle("bare", bare); if (bare) d.nap = setTimeout(() => { d.rest = true; }, 700); else { d.rest = false; d.go(); } }
+  S.pages.player?.ar?.colour();
   d.full = !!big; d.speed = look("speed", 1); d.draw();
 }
 export async function showLight(tab) {
