@@ -1,0 +1,25 @@
+A=open('card.py',encoding='utf-8').read(); exec(A[:A.index('async def main')])
+async def main():
+    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.16.0',v); time.sleep(2)
+    await p.js(f'await c.api("settings",{{seen:"3.16.0",intro:"never"}});document.querySelectorAll("dialog[open]").forEach(d=>d.close());await c.api("libadd",{{path:{json.dumps(os.path.join(HERE,"song"))}}});return 1'); await p.until('(await c.api("library")).songs.length',1)
+    await p.js('const m=await import("/ui/music.js");window.M=m.music;await m.loadLibrary();c.go("player");await m.music.start([[...m.lib.songs.keys()][0]],0,false);S.pages.player.open(true);return 1'); time.sleep(2)
+    win32gui.SetForegroundWindow(win()); s=await p.js('return devicePixelRatio'); o=list(win32gui.ClientToScreen(win(),(0,0)))
+    await p.js('window._m=null;addEventListener("pointermove",e=>{window._m=[e.clientX,e.clientY]},true);return 1'); u.SetCursorPos(o[0]+390,o[1]+300); time.sleep(.2); u.SetCursorPos(o[0]+400,o[1]+300); time.sleep(.4)
+    d=json.loads(await p.js('return JSON.stringify(window._m)')); o=[o[0]+400-d[0]*s,o[1]+300-d[1]*s]
+    async def click(sel,text='',right=False):
+        r=json.loads(await p.js(f'const e=[...document.querySelectorAll({json.dumps(sel)})].find(e=>e.textContent.includes({json.dumps(text)}));e.scrollIntoView({{block:"center"}});await new Promise(k=>setTimeout(k,200));const r=e.getBoundingClientRect();return JSON.stringify([r.left+r.width/2,r.top+r.height/2])'))
+        u.SetCursorPos(int(o[0]+r[0]*s)-3,int(o[1]+r[1]*s)); time.sleep(.2); u.SetCursorPos(int(o[0]+r[0]*s),int(o[1]+r[1]*s)); time.sleep(.2); a=8 if right else 2; u.mouse_event(a,0,0,0,0); time.sleep(.05); u.mouse_event(a*2,0,0,0,0); time.sleep(.9)
+    await click('.deckbar .pp','',True); await click('.menu button','Change these'); ok('right-click opens Buttons',await p.js('return !!document.querySelector(".trybar")'))
+    for n in ['Vampire','Robots','Crop circle']:
+        await click('.bset',n); ok(n,await p.js(f'return document.querySelector(".bset[data-n=\\"{n}\\"]").getAttribute("aria-pressed")')=='true'); shot(n[:4]+'.png')
+    a=await p.js('return M.playing'); await click('.deckbar .pp'); b=await p.js('return M.playing'); ok('drawn button plays and pauses',a!=b,(a,b))
+    if not b: await click('.deckbar .pp')
+    await click('.looks .seg button','Lyrics'); await click('.ly1','Sparkler'); await p.js('M.seek(4.5);return 1'); time.sleep(1.4)
+    r=json.loads(await p.js('const e=document.querySelector(".words p.on");return JSON.stringify([e.querySelectorAll(".sung").length,e.querySelectorAll(".w").length,S.pages.player.falling.l.length])')); ok('words fill in, sparks fall',0<r[0]<r[1] and r[2]>0,r); shot('spark.png')
+    await click('.ly1','Gothic'); await p.js('M.seek(4.5);return 1'); time.sleep(1.4); ok('typeface loaded',await p.js('return document.fonts.check("20px LPirata")')); shot('goth.png')
+    n=await p.js('let n=0,t=performance.now();await new Promise(k=>{const f=()=>{n++;performance.now()-t<2000?requestAnimationFrame(f):k()};f()});return n/2'); print('frames a second',n)
+    await p.js('S.openLooks();S.small(true);return 1'); time.sleep(1.5); ok('small player has them',await p.js('return !!document.querySelector(".smallp .pp .bface")')); shot('small.png')
+    quit()
+try: asyncio.run(main())
+except Exception: traceback.print_exc(); bad+=1; shot('err.png')
+print('BAD',bad); sys.exit(bad>0)
