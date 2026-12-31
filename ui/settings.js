@@ -47,7 +47,8 @@ const SUBJECTS = [
     const s = S.settings, to = (part) => () => { d.close(); S.openLooks(part); };
     return [line("Light or dark", "Switches between the last theme you used of each", segmented(s.theme, [["dark", "Dark"], ["light", "Light"]], (v) => { if (current().mode === v) return; const was = current().id; use(find(look(v, v === "light" ? "daylight" : "graphite"))); keepLook({ [v === "light" ? "dark" : "light"]: was }); }, "Light or dark")),
       line("Theme", `Now ${current().name}`, btn("Choose a theme", "swatch-book", to("theme"))), line("Background", "The moving light behind the page", btn("Choose a background", "waves", to("back"))),
-      line("Sidebar", "Its shape, and which pages it shows", btn("Arrange the sidebar", "panel-left", to("nav"))), line("Player", "Which buttons and parts are shown", btn("Arrange the Player", "disc-3", to("bits")))];
+      line("Sidebar", "Its shape, and which pages it shows", btn("Arrange the sidebar", "panel-left", to("nav"))), line("Player", "Which buttons and parts are shown", btn("Arrange the Player", "disc-3", to("bits"))),
+      line("Playback buttons", "Drawings, colours and your own pictures", btn("Choose buttons", "play", to("btns"))), line("Lyrics", "Typefaces, words that fill in, and effects", btn("Choose a lyric style", "mic-vocal", to("words")))];
   }],
   ["discord", "Discord", "headphones", () => discordSettings(line)],
   ["open", "Opening Patchbay", "power", (d) => [

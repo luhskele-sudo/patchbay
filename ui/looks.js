@@ -3,6 +3,8 @@ import { S, attempt, btn, check, field, h, icon, iconBtn, segmented, slider, toa
 import { BACKDROPS } from "./backdrop.js";
 import { drawNav, fits, GROUPS, NAVS, tabs } from "./nav.js";
 import { PARTS, hiddenParts, hidePart } from "./listen.js";
+import { buttonsPage, wordsPage } from "./dress.js";
+import { dressButtons } from "./skins.js";
 import { level, move, relight, still } from "./motion.js";
 import { artOn, current, find, hex, keep, look, LUCKY, lucky, mine, own, paint, recipe, setArt, THEMES, washes, wear, worn } from "./themes.js";
 
@@ -15,6 +17,7 @@ export function dress() {
   if (!s.ui?.look?.theme && s.theme === "light") keep({ theme: "daylight" });
   wear(current(), false);
   document.documentElement.dataset.glass = look("glass", "frost");
+  dressButtons();
 }
 export function use(t, then) {
   const go = () => { wear(t); relight(); redraw(); then?.(); };                     // `then` draws what depends on the new theme
@@ -22,6 +25,7 @@ export function use(t, then) {
   el?.querySelectorAll(".sw").forEach((b) => b.setAttribute("aria-pressed", b.dataset.id === t.id));
 }
 S.openLooks = (p) => {
+  if (p === "again") return void (el && show(part));          // something outside the controls changed what they show
   if (el) return p && p !== part ? show(p) : close();
   part = p || part;
   el = h("aside", { class: "looks glass", "aria-label": "Appearance" }, h("div", { class: "lh" }, h("h2", {}, "Appearance"), iconBtn("Close", "x", () => close())),
@@ -32,7 +36,7 @@ S.openLooks = (p) => {
   show(part);
 };
 let seg;
-const el0 = () => (seg = segmented(part, [["theme", "Theme"], ["back", "Background"], ["nav", "Sidebar"], ["bits", "Player"]], show, "What to change"));
+const el0 = () => (seg = segmented(part, [["theme", "Theme"], ["back", "Background"], ["nav", "Sidebar"], ["bits", "Player"], ["btns", "Buttons"], ["words", "Lyrics"]], show, "What to change"));
 function close() {
   drop?.();
   const e = el; el = null;
@@ -45,7 +49,7 @@ addEventListener("keydown", (e) => { if (e.key === "Escape" && el && !document.q
 function show(p) {
   drop?.();
   part = p; seg.set(p);
-  body.replaceChildren(...{ theme, back, nav, bits }[p]().filter(Boolean)); body.scrollTop = 0;
+  body.replaceChildren(...{ theme, back, nav, bits, btns: buttonsPage, words: wordsPage }[p]().filter(Boolean)); body.scrollTop = 0;
 }
 const part2 = (t, ...k) => h("section", { class: "ls" }, t && h("h3", {}, t), ...k);
 

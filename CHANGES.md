@@ -1,5 +1,12 @@
 # What's new in Patchbay
 
+## 3.16.0
+### New
+- **Player:** playback buttons of your own. Appearance has a Buttons page with 21 play buttons, 13 pairs of skip buttons and 9 knobs for the line, such as a crop circle with big wheels, a bell that rings or a record that turns. Pick one of 16 sets with ideas from artists and their albums, or mix them yourself. You can use your own pictures too.
+- **Player:** give the buttons the colour of the text, theme, artwork or your own, a chrome or glowing finish, and another size. They also show in the sidebar and the small player. Right-click a playback button to get there.
+- **Lyrics:** the new Lyrics page in Appearance has 12 styles and 8 typefaces. Words can light up one by one or fill in as they're sung, with shimmer, glow, and sparks, embers, snow, petals, hearts or stars falling from them.
+- **Lyrics:** choose the colour and side, how many lines are in sight, capitals, and whether backing vocals in brackets are smaller. Most lyrics only say when a line starts, so the time of each word is a guess unless the lyrics have their own.
+
 ## 3.13.1
 ### New
 - **Artists:** add a song, a whole album or several picked albums to a playlist. If you don't have all the songs, Patchbay asks whether to download the rest, and they go into the playlist in the album's order as they arrive.

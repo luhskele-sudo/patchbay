@@ -49,7 +49,7 @@ export function thumb(w) {
     const b = w.querySelector("[aria-pressed=true]");
     t.hidden = !b;
     if (!b || !b.offsetWidth) return;
-    t.style.width = `${b.offsetWidth}px`; t.style.transform = `translateX(${b.offsetLeft}px)`;
+    t.style.width = `${b.offsetWidth}px`; t.style.transform = `translate(${b.offsetLeft}px,${Math.max(0, b.offsetTop - 3)}px)`;
     if (!w.classList.contains("set")) requestAnimationFrame(() => w.classList.add("set"));
   };
   w.append(t);

@@ -2,6 +2,7 @@
 import { S, api, clamp, clock, h, icon } from "./core.js";
 import { Loop } from "./moving.js";
 import { art, artist, like, music, onMusic, title } from "./music.js";
+import { playFace, progress, skipFace } from "./skins.js";
 
 const SIZE = { strip: [400, 92], cover: [280, 280] };
 const mine = () => S.settings.ui?.small || "strip";
@@ -15,7 +16,7 @@ function build() {
     seek: h("input", { type: "range", class: "ln", min: 0, max: 1000, step: 1, value: 0, "aria-label": "Position", oninput: () => { held = true; fill(p.seek.value / 1000); }, onchange: () => { held = false; music.seek(p.seek.value / 1000 * music.dur); p.seek.blur(); } }), left: h("span", { class: "tm" }),
   };
   el = h("section", { class: "smallp", "aria-label": "Small player", hidden: true }, p.pic,
-    h("div", { class: "kw" }, h("div", { class: "kt" }, p.t, p.a), h("div", { class: "kb" }, b("Previous", "skip-back", () => music.prev()), p.pp, b("Next", "skip-forward", () => music.next())),
+    h("div", { class: "kw" }, h("div", { class: "kt" }, p.t, p.a), h("div", { class: "kb" }, p.pv = b("Previous", "skip-back", () => music.prev(), "sk"), p.pp, p.nx = b("Next", "skip-forward", () => music.next(), "sk")),
       h("div", { class: "kx" }, p.heart, b("Change shape", "square", () => shape(mine() === "strip" ? "cover" : "strip"), "sq"), b("Back to the whole window (Esc)", "maximize-2", () => small(false)))),
     h("div", { class: "ks" }, p.seek, p.left));
   document.body.append(el);
@@ -31,11 +32,11 @@ function build() {
   setInterval(() => on && time(), 250);
 }
 const fill = (f) => parts.seek.style.setProperty("--f", `${f * 100}%`);
-function time() { if (held) return; const d = music.dur, f = d ? clamp(music.t / d, 0, 1) : 0; parts.seek.value = f * 1000; fill(f); parts.left.textContent = d ? `−${clock(Math.ceil(d - Math.min(music.t, d)), 0)}` : ""; }
+function time() { if (held) return; const d = music.dur, f = d ? clamp(music.t / d, 0, 1) : 0; parts.seek.value = f * 1000; fill(f); progress(parts.pp, f); parts.left.textContent = d ? `−${clock(Math.ceil(d - Math.min(music.t, d)), 0)}` : ""; }
 function draw() {
-  const x = music.song, p = parts, ic = music.playing ? "pause" : "play";
+  const x = music.song, p = parts;
   p.t.textContent = x ? title(x) : "Nothing playing"; p.a.textContent = x ? artist(x) : ""; p.t.title = p.t.textContent;
-  if (p.pp.dataset.ic !== ic) { p.pp.dataset.ic = ic; p.pp.replaceChildren(icon(ic)); }
+  playFace(p.pp, music.playing); skipFace(p.pv, -1); skipFace(p.nx, 1);
   p.heart.classList.toggle("liked", !!x?.k); p.heart.hidden = !x || x.loose;
   const src = art(x, 480) || ""; if (p.src !== src) { p.src = src; p.pic.replaceChildren(src ? h("img", { src, alt: "" }) : icon("music-4")); el.style.setProperty("--pic", src ? `url("${src}")` : "none"); }
   loop.use(); time();
@@ -56,7 +57,7 @@ export function small(to = !on) {
   if (to) { draw(); shape(mine()); } else api("window", { op: "small", on: false }).catch(() => {});
   loop.use(); S.pages.player.eyes();
 }
-S.small = small;
+S.small = small; small.redraw = () => on && draw();
 addEventListener("keydown", (e) => {
   if (!on) return;
   e.stopImmediatePropagation();

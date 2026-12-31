@@ -6,7 +6,9 @@ import { level, menu, move, setLight, still } from "./motion.js";
 import { art, artist, lib, like, loadLibrary, music, onMusic, saveLists, title } from "./music.js";
 import { Recap, Twins, pick, renew, smartEditor } from "./smart.js";
 import { openLyricCard } from "./lyriccard.js";
+import { Falling, LYRICS, dressLyrics, hush, singTo, words } from "./lyrfx.js";
 import { Loop, movingFor } from "./moving.js";
+import { playFace, progress, skipFace } from "./skins.js";
 import { small } from "./small.js";
 import { soundPanel } from "./sound.js";
 import { keep as keepLook, look, toLch } from "./themes.js";
@@ -67,6 +69,10 @@ export function parseLyrics(text) {
   if (keep[0].t > 6 && keep[0].text) keep.unshift({ t: .01, text: "" });
   return { timed: true, lines: keep };
 }
+
+/** How the lyrics look, kept with what the big view shows. */
+export const lyricLook = () => ({ ...LYRICS, ...S.settings.ui?.stage?.ly });
+export function setLyricLook(x) { put({ ly: { ...lyricLook(), ...x } }); S.pages.player.restyle(); }
 
 /** What can be hidden from Appearance: [name, what it's called, how to find it]. */
 export const PARTS = {
@@ -161,7 +167,7 @@ export class PlayerPage {
     f(); return true;
   }
   heard(w) {
-    if (w === "frame") { this.drawViz(); this.sing(); return; }
+    if (w === "frame") { this.drawViz(); this.sing(); this.pulse(); return; }
     if (w === "quiet") { this.drawViz(); return; }
     if (w === "scan") { const s = lib.scan; this.scan.hidden = !s; if (s) this.scan.textContent = `Reading ${s.done.toLocaleString()} of ${s.total.toLocaleString()}`; return; }
     if (w === "library") { this.scan.hidden = !lib.scan; this.groups = null; this.fill(true); if (music.song) this.drawSong(true); }
@@ -173,6 +179,10 @@ export class PlayerPage {
     if (["state", "queue", "volume", "like", "song"].includes(w)) this.drawBar();
     if (w === "state") { this.rows.draw(true); this.sing(true); }
   }
+  /** Let the drawn play button feel the bass. */
+  pulse() { if (S.tab === "player" && this.pp.classList.contains("drawn") && document.documentElement.dataset.bmove === "on") this.pp.style.setProperty("--beat", music.beat.toFixed(3)); }
+  /** The buttons were changed in Appearance. */
+  refit() { this.drawBar(); S.small?.redraw?.(); }
   tick() {
     if (this.sleepAt > 0 && Date.now() > this.sleepAt) this.sleepNow();
     if (S.tab === "player") this.time();
@@ -187,7 +197,7 @@ export class PlayerPage {
       for (let k = 0; k < d.length; k += 4) { const hi = Math.max(d[k], d[k + 1], d[k + 2]), s = (hi - Math.min(d[k], d[k + 1], d[k + 2])) * (.35 + hi / 255); if (s > best) { best = s; got = [d[k], d[k + 1], d[k + 2]]; } }
       if (best > 34) { const [, a, b] = toLch(`rgb(${got})`); got = document.documentElement.dataset.theme === "light" ? `oklch(.5 ${Math.min(.16, a)} ${b})` : `oklch(.86 ${Math.min(.13, a)} ${b})`; } else got = null;
     } catch { got = null; }
-    this.artInk = got; got ? this.nowEl.style.setProperty("--artc", got) : this.nowEl.style.removeProperty("--artc"); this.drawViz();
+    this.artInk = got; got ? document.documentElement.style.setProperty("--bart", got) : document.documentElement.style.removeProperty("--bart"); got ? this.nowEl.style.setProperty("--artc", got) : this.nowEl.style.removeProperty("--artc"); this.drawViz();
   }
 
   // ---------------------------------------------------------------- the library
@@ -417,16 +427,16 @@ export class PlayerPage {
     this.factsEl = h("dl", {});
     this.lines = h("div", { class: "lines" });
     this.lyEl = h("div", { class: "lyr", tabIndex: -1, onwheel: () => this.loose(), onpointerdown: (e) => { if (e.pointerType === "touch") this.loose(); } }, this.lines);
-    this.lyTools = h("div", { class: "lyt" });
+    this.lyTools = h("div", { class: "lyt" }); dressLyrics(this.lyEl, lyricLook());
     this.viz = h("canvas", { class: "viz", "aria-hidden": "true" });
     this.film = new Film(this); this.loop = new Loop(this.pics, () => this.now && S.tab === "player" && show("cover") && !music.song?.vid && !S.small?.on);
     this.nowEl = h("div", { class: "nowp", inert: true, ondblclick: (e) => { if (!e.target.closest("button,.lyr p,.filmt")) this.wide(!this.full); } }, this.viz,
-      h("div", { class: "lead" }, h("div", { class: "fold1 fc" }, h("div", {}, this.artEl)), h("div", { class: "fold1 ft" }, h("div", { class: "ti" }, this.tt, this.aa)), h("div", { class: "fold1 ff" }, h("div", {}, this.factsEl))), h("div", { class: "words" }, this.lyEl, this.lyTools),
+      h("div", { class: "lead" }, h("div", { class: "fold1 fc" }, h("div", {}, this.artEl)), h("div", { class: "fold1 ft" }, h("div", { class: "ti" }, this.tt, this.aa)), h("div", { class: "fold1 ff" }, h("div", {}, this.factsEl))), this.wordsEl = h("div", { class: "words" }, this.lyEl, this.lyTools),
       this.film.el, h("div", { class: "nothing" }, h("h2", {}, "Nothing playing"), h("p", { class: "dim" }, "Pick a song from your library, or drop one here."), btn("Browse your music", "library-big", () => this.open(false))));
     this.qList = h("div", { class: "ql" }); this.qHead = h("span", { class: "dim small" });
     this.queueEl = h("aside", { class: "queue glass", "aria-label": "Queue", inert: true }, h("div", { class: "lh" }, h("div", {}, h("h2", {}, "Next up"), this.qHead), icb("Save as a playlist", "list-plus", () => music.queue.length && this.nameList([...new Set(music.queue)])), icb("Clear what's next", "trash-2", () => { const was = music.queue, cur = was[music.at]; if (was.length < 2) return; music.queue = [cur]; music.at = 0; music.plain = null; music.keep(); this.drawQueue(); toast("Cleared the queue", false, { label: "Undo", run: () => { const c = music.queue[music.at]; music.queue = was; music.at = Math.max(0, was.indexOf(c)); music.keep(); this.drawQueue(); } }); }), icb("Close", "x", () => this.queue(false))), this.qList);
-    this.set({}, true);
-    new ResizeObserver(() => { this.sizeViz(); this.follow(true); }).observe(this.nowEl);
+    this.falling = new Falling(this.wordsEl); this.set({}, true);
+    new ResizeObserver(() => { this.sizeViz(); this.falling.size(); this.follow(true); }).observe(this.nowEl);
   }
   /** Moving pictures only run while they can be seen. */
   eyes() { this.film.use(); this.loop.use(); }
@@ -459,6 +469,13 @@ export class PlayerPage {
   }
 
   // ---- lyrics on stage
+  /** The look was changed in Appearance: build the lines again where they are. */
+  restyle() {
+    const o = lyricLook(), was = this.styled; dressLyrics(this.lyEl, o); this.styled = `${o.fill}${o.back}`; this.falling.clear(); this.lyEl.style.removeProperty("--beat");
+    if (this.words?.lines.length && was !== this.styled) this.words.lines.forEach((l, i) => l.text && l.el && this.line(l, i));
+    this.sing(true); setTimeout(() => this.follow(true), 60);
+  }
+  line(l, i) { const w = words(l, this.words.lines[i + 1]?.t ?? l.t + 6, this.words.timed ? lyricLook() : { fill: "line", back: lyricLook().back }); l.el.replaceChildren(...(Array.isArray(w) ? w : [w])); }
   async lyrics() {
     const x = music.song, my = (this.ly = (this.ly || 0) + 1);
     this.words = null; this.lineAt = -1; this.free = 0;
@@ -473,15 +490,15 @@ export class PlayerPage {
   wordsNote(t, ...more) { this.words = { timed: false, lines: [] }; this.lyEl.className = "lyr lnote"; this.lines.replaceChildren(h("div", { class: "lynone" }, h("p", { class: "dim" }, t), more)); this.drawTools({}); }
   putLyrics(r) {
     if (!r.text?.trim()) return this.wordsNote("No lyrics with this song", btn("Find lyrics", "search", attempt(() => this.findLyrics())));
-    const w = (this.words = parseLyrics(r.text)); this.lineAt = -1;
+    const w = (this.words = parseLyrics(r.text)); this.lineAt = -1; this.falling.clear();
     this.lyEl.className = `lyr ${w.timed ? "timed" : "plain"}`;
-    this.lines.replaceChildren(...w.lines.map((l, i) => { const p = h("p", { class: l.text ? "" : w.timed ? "rest" : "br", onclick: w.timed ? () => { music.seek(l.t - (music.song.nu || 0)); music.play(); this.free = 0; } : null }, l.words ? l.words.map((v) => h("span", {}, v[1])) : l.text || (w.timed ? [h("i"), h("i"), h("i")] : "")); l.el = p; return p; }));
+    this.lines.replaceChildren(...w.lines.map((l, i) => { const p = h("p", { class: l.text ? "" : w.timed ? "rest" : "br", onclick: w.timed ? () => { music.seek(l.t - (music.song.nu || 0)); music.play(); this.free = 0; } : null }, !l.text && w.timed ? [h("i"), h("i"), h("i")] : ""); l.el = p; if (l.text) this.line(l, i); return p; }));
     this.drawTools(r); this.lyEl.scrollTop = 0; this.sing(true); this.follow(true);
   }
   drawTools(r) {
     const x = music.song, timed = this.words?.timed, nudge = (d) => { x.nu = +(((x.nu || 0) + d).toFixed(2)); api("libnudge", { id: x.id, by: x.nu }).catch(() => {}); this.lineAt = -1; this.sing(true); say.textContent = off(); }, off = () => (x.nu ? `${x.nu > 0 ? "+" : "−"}${Math.abs(x.nu).toFixed(2)} s` : "On time"), say = h("span", { class: "nu", title: "Lyrics timing for this song" }, x ? off() : "");
     this.lyTools.replaceChildren(...[r.from === "found" && btn("Keep these lyrics", "save", (e) => { const b = e.currentTarget.getBoundingClientRect(); const save = (how, what) => attempt(async () => { await api("libkeeplyrics", { id: x.id, how, text: r.text }); this.found.delete(x.id); x.ly = true; toast(what); this.drawTools({}); }); menu(b.left, b.bottom + 6, [{ label: "In the song's tags", icon: "tag", run: save("tag", "Lyrics saved in the song") }, { label: "In a file beside it (.lrc)", icon: "file-down", run: save("file", "Lyrics saved beside the song") }]); }, "sm"),
-      this.words?.lines.some((l) => l.text) && icb("Make a lyric card", "message-square-quote", () => openLyricCard(x, this.words.lines, this.lineAt)), this.words?.lines.length > 0 && icb("Find other lyrics", "search", attempt(() => this.findLyrics(true))), timed && h("div", { class: "row nud" }, icb("Lyrics earlier", "minus", () => nudge(.1)), say, icb("Lyrics later", "plus", () => nudge(-.1)))].filter(Boolean));
+      this.words?.lines.some((l) => l.text) && icb("Make a lyric card", "message-square-quote", () => openLyricCard(x, this.words.lines, this.lineAt)), this.words?.lines.length > 0 && icb("Change how lyrics look", "palette", () => S.openLooks("words")), this.words?.lines.length > 0 && icb("Find other lyrics", "search", attempt(() => this.findLyrics(true))), timed && h("div", { class: "row nud" }, icb("Lyrics earlier", "minus", () => nudge(.1)), say, icb("Lyrics later", "plus", () => nudge(-.1)))].filter(Boolean));
   }
   async findLyrics(choose) {
     const x = music.song; if (!x) return;
@@ -497,13 +514,17 @@ export class PlayerPage {
     if (!this.now || !this.words?.timed || S.tab !== "player" || !show("lyrics")) return;
     const t = music.t + (music.song?.nu || 0) + .12, l = this.words.lines; let k = this.lineAt;
     if (force || k < 0 || l[k].t > t || (l[k + 1] && l[k + 1].t <= t)) { let a = 0, b = l.length; while (a < b) { const m = (a + b) >> 1; l[m].t <= t ? (a = m + 1) : (b = m); } k = a - 1; }
+    const o = lyricLook();
     if (k !== this.lineAt || force) {
       this.lineAt = k;
-      l.forEach((x, i) => { const d = Math.abs(i - Math.max(0, k)); x.el.classList.toggle("on", i === k); x.el.classList.toggle("was", i < k); x.el.style.setProperty("--d", Math.min(6, d)); });
+      l.forEach((x, i) => { const d = Math.abs(i - Math.max(0, k)); x.el.classList.toggle("on", i === k); x.el.classList.toggle("was", i < k); x.el.style.setProperty("--d", Math.min(6, d)); if (i !== k) hush(x); });
       this.follow();
     }
     const c = l[k]; if (!c) return;
-    if (c.words) c.el.querySelectorAll("span").forEach((s, i) => s.classList.toggle("sung", c.words[i][0] <= t)); else if (!c.text) { const u = (t - c.t) / Math.max(1, (l[k + 1]?.t ?? c.t + 8) - c.t); c.el.querySelectorAll("i").forEach((d, i) => d.style.setProperty("--u", Math.max(0, Math.min(1, u * 3 - i)))); }
+    if (o.beat) this.lyEl.style.setProperty("--beat", music.playing ? music.beat.toFixed(3) : 0);
+    const word = singTo(c, t, o.fill === "sweep");
+    if (o.falls !== "off" && music.playing && !force && (c.text || o.falls === "snow")) { if (word || !c.toks || o.falls === "snow") { const st = getComputedStyle(c.el); this.falling.feed(o.falls, word, c.el, { c: st.getPropertyValue("--lyc") && st.color, plain: getComputedStyle(this.nowEl).color }); } }
+    if (!c.text) { const u = (t - c.t) / Math.max(1, (l[k + 1]?.t ?? c.t + 8) - c.t); c.el.querySelectorAll("i").forEach((d, i) => d.style.setProperty("--u", Math.max(0, Math.min(1, u * 3 - i)))); }
   }
   loose() { this.free = performance.now() + 3500; this.lyEl.classList.add("free"); clearTimeout(this.ftm); this.ftm = setTimeout(() => { this.lyEl.classList.remove("free"); this.follow(); }, 3550); cancelAnimationFrame(this.glide); }
   follow(jump) {
@@ -548,8 +569,10 @@ export class PlayerPage {
 
   // ---------------------------------------------------------------- the control bar
   bar() {
+    const styles = (e) => { e.preventDefault(); e.stopPropagation(); menu(e.clientX, e.clientY, [{ label: "Change these buttons", icon: "palette", run: () => S.openLooks("btns") }]); };
     this.shB = icb("Shuffle", "shuffle", () => music.toggleShuffle(), "tg"); this.rpB = icb("Repeat", "repeat", () => music.cycleRepeat(), "tg");
-    this.pp = h("button", { type: "button", class: "pp", "aria-label": "Play", title: "Play or pause (Space)", onclick: () => (music.song ? music.toggle() : this.list?.length && this.play(0)) }, icon("play"));
+    this.pp = h("button", { type: "button", class: "pp", "aria-label": "Play", title: "Play or pause (Space)", oncontextmenu: styles, onclick: () => (music.song ? music.toggle() : this.list?.length && this.play(0)) });
+    this.pvB = icb("Previous", "skip-back", () => music.prev(), "sk", { oncontextmenu: styles }); this.nxB = icb("Next", "skip-forward", () => music.next(), "sk", { oncontextmenu: styles });
     this.t0 = h("span", { class: "tm" }, "0:00"); this.t1 = h("button", { type: "button", class: "tm", title: "Time left or full length", onclick: () => { put({ remain: !show("remain") }); this.time(); } }, "0:00");
     this.seekI = h("input", { type: "range", class: "ln", min: 0, max: 1000, step: 1, value: 0, "aria-label": "Position", oninput: () => { this.held = true; this.seekI.style.setProperty("--f", `${this.seekI.value / 10}%`); this.t0.textContent = clock(this.seekI.value / 1000 * music.dur, 0); }, onchange: () => { this.held = false; music.seek(this.seekI.value / 1000 * music.dur); this.seekI.blur(); } });
     this.volB = icb("Mute (M)", "volume-2", () => music.mute());
@@ -560,27 +583,27 @@ export class PlayerPage {
     this.heart = icb("Like (H)", "heart", () => music.song && like(music.song), "hb");
     this.who = h("button", { type: "button", class: "who", "aria-label": "Show what's playing", onclick: () => this.open(true) });
     this.upB = icb("Library", "chevron-down", () => this.open(!this.now), "up");
-    this.barEl = h("div", { class: "deckbar glass" }, this.upB, this.who, h("div", { class: "trs" }, this.shB, icb("Previous", "skip-back", () => music.prev(), "sk"), this.pp, icb("Next", "skip-forward", () => music.next(), "sk"), this.rpB), h("div", { class: "seekw" }, this.t0, this.seekI, this.t1), this.heart, h("div", { class: "vw" }, this.volB, this.volI),
+    this.barEl = h("div", { class: "deckbar glass" }, this.upB, this.who, h("div", { class: "trs" }, this.shB, this.pvB, this.pp, this.nxB, this.rpB), h("div", { class: "seekw" }, this.t0, this.seekI, this.t1), this.heart, h("div", { class: "vw" }, this.volB, this.volI),
       h("div", { class: "xt" }, this.findB = icb("Search (/)", "search", () => this.palette()), this.sndB = icb("Sound (E)", "sliders-vertical", () => this.sound(), "tg"), this.backB = icb("Background", "palette", (e) => this.backs(e), "ns"), this.lyB, this.quB, this.optB = icb("What to show", "sliders-horizontal", (e) => this.options(e), "ns"), this.smB = icb("Small player (W)", "picture-in-picture-2", () => small()), this.fullB));
     this.smB.hidden = !S.native;                   // a browser window can't stay on top
     this.set({}, true); this.drawBar();
   }
   drawBar() {
     const p = music.playing, x = music.song, swap = (b, ic) => { if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); } };
-    swap(this.pp, p ? "pause" : "play"); this.pp.setAttribute("aria-label", p ? "Pause" : "Play");
+    playFace(this.pp, p); skipFace(this.pvB, -1); skipFace(this.nxB, 1); this.pp.setAttribute("aria-label", p ? "Pause" : "Play");
     swap(this.rpB, music.repeat === "one" ? "repeat-1" : "repeat"); this.rpB.setAttribute("aria-pressed", music.repeat !== "off"); this.rpB.dataset.tip = { off: "Repeat", all: "Repeating the queue", one: "Repeating this song" }[music.repeat]; this.shB.setAttribute("aria-pressed", !!music.shuffled); this.quB.setAttribute("aria-pressed", !!this.queueOn);
     swap(this.volB, music.muted || !music.vol ? "volume-x" : music.vol < .45 ? "volume-1" : "volume-2"); this.volI.value = music.muted ? 0 : music.vol * 100; this.volI.style.setProperty("--f", `${this.volI.value}%`);
     this.heart.classList.toggle("liked", !!x?.k); this.heart.hidden = !x || x.loose; this.barEl.classList.toggle("off", !x); this.nowEl.classList.toggle("going", p); this.pp.classList.toggle("wait", music.waiting);
     if (this.whoFor !== x?.id || !x) { this.whoFor = x?.id; this.who.replaceChildren(...(x ? [pic(x), h("span", {}, h("b", {}, title(x)), h("span", { class: "dim" }, artist(x)))] : [h("div", { class: "cv" }, icon("music-4")), h("span", {}, h("b", {}, "Nothing playing"), h("span", { class: "dim" }, "Double-click a song"))])); }
     this.time(); this.miniDraw();
   }
-  time() { if (this.held) return; const d = music.dur, t = Math.min(music.t, d), f = d ? t / d : 0; this.t0.textContent = clock(Math.floor(t), 0); this.t1.textContent = show("remain") && d ? `−${clock(Math.ceil(d - t), 0)}` : clock(d, 0); this.seekI.value = f * 1000; this.seekI.style.setProperty("--f", `${f * 100}%`); }
+  time() { if (this.held) return; const d = music.dur, t = Math.min(music.t, d), f = d ? t / d : 0; this.t0.textContent = clock(Math.floor(t), 0); this.t1.textContent = show("remain") && d ? `−${clock(Math.ceil(d - t), 0)}` : clock(d, 0); this.seekI.value = f * 1000; this.seekI.style.setProperty("--f", `${f * 100}%`); progress(this.pp, f); const m = document.querySelector(".rail .mini .pp"); m && progress(m, f); }
   /** The small player in the sidebar, for when another page is open. */
   miniDraw() {
     const m = document.querySelector(".rail .mini"); if (!m) return;
     const x = music.song; m.hidden = !x; if (!x) return;
-    if (m.dataset.for !== x.id + (x.cv || "")) { m.dataset.for = x.id + (x.cv || ""); m.replaceChildren(h("button", { type: "button", class: "cvb", "aria-label": "Show what's playing", title: `${title(x)}, ${artist(x)}`, onclick: () => { go("player"); this.open(true); } }, pic(x)), h("div", { class: "t" }, h("b", {}, title(x)), h("span", {}, artist(x))), h("button", { type: "button", class: "pp", onclick: () => music.toggle() }), h("button", { type: "button", class: "nx", "aria-label": "Next song", onclick: () => music.next() }, icon("skip-forward"))); }
-    const b = m.querySelector(".pp"), ic = music.playing ? "pause" : "play"; if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); b.setAttribute("aria-label", ic === "pause" ? "Pause" : "Play"); }
+    if (m.dataset.for !== x.id + (x.cv || "")) { m.dataset.for = x.id + (x.cv || ""); m.replaceChildren(h("button", { type: "button", class: "cvb", "aria-label": "Show what's playing", title: `${title(x)}, ${artist(x)}`, onclick: () => { go("player"); this.open(true); } }, pic(x)), h("div", { class: "t" }, h("b", {}, title(x)), h("span", {}, artist(x))), h("button", { type: "button", class: "pp", onclick: () => music.toggle() }), h("button", { type: "button", class: "nx", "aria-label": "Next song", onclick: () => music.next() })); }
+    const b = m.querySelector(".pp"); playFace(b, music.playing); skipFace(m.querySelector(".nx"), 1); b.setAttribute("aria-label", music.playing ? "Pause" : "Play");
   }
   backs(e) { const b = e.currentTarget.getBoundingClientRect(), on = look("back", "smoke"); menu(b.left - 60, b.top - 12, [...BACKDROPS.map(([k, n, ic]) => ({ label: n, icon: ic, on: on === k, run: () => backdrop(k) })), null, { label: "More looks", icon: "swatch-book", run: () => S.openLooks("back") }]); }
   sound() { soundPanel(this.sndB.offsetWidth ? this.sndB.getBoundingClientRect() : { right: this.barEl.getBoundingClientRect().right - 40 }); }
@@ -588,7 +611,7 @@ export class PlayerPage {
     const at = e.currentTarget.getBoundingClientRect(), t = (l, k, n) => check(l, show(k), (v) => this.set({ [k]: v }), n);
     const p = h("div", { class: "pop glass", popover: "auto" }, h("h3", {}, "Show"), t("Cover", "cover"), t("Moving covers", "moving"), t("Title and artist", "titles"), t("Song details", "facts"), t("Lyrics", "lyrics"),
       h("h3", {}, "Cover"), segmented(show("shape"), [["square", "Square"], ["vinyl", "Vinyl"], ["round", "Round"]], (v) => this.set({ shape: v }), "Cover shape"), h("h3", {}, "Visualiser"), segmented(show("viz"), [["off", "Off"], ["bars", "Bars"], ["wave", "Wave"], ["ring", "Ring"]], (v) => this.set({ viz: v }), "Visualiser"),
-      h("h3", {}, "Lyrics"), slider({ label: "Size", min: .6, max: 1.6, step: .05, def: 1, scale: 100, digits: 0, unit: "%", get: () => show("size"), set: (v) => this.set({ size: v }) }), t("Soften the other lines", "blur"), t("Look for missing lyrics", "auto", "Sends the title and artist to LRCLIB"),
+      h("h3", {}, "Lyrics"), slider({ label: "Size", min: .6, max: 1.6, step: .05, def: 1, scale: 100, digits: 0, unit: "%", get: () => show("size"), set: (v) => this.set({ size: v }) }), t("Soften the other lines", "blur"), t("Look for missing lyrics", "auto", "Sends the title and artist to LRCLIB"), btn("More lyric styles", "palette", () => { p.hidePopover(); S.openLooks("words"); }, "sm"),
       field("Background", select(look("back", "smoke"), BACKDROPS.map(([k, n]) => [k, n]), (v) => backdrop(v))),
       h("h3", {}, "Playing"), t("Hide the controls when idle", "idle"),
       field("Stop playing", select(this.sleepSet || "off", [["off", "Never"], ["song", "After this song"], ["15", "In 15 minutes"], ["30", "In 30 minutes"], ["60", "In an hour"]], (v) => { this.sleepSet = v; this.sleepAt = v === "off" || v === "song" ? 0 : Date.now() + v * 60000; music.stopAfter = v === "song"; })));

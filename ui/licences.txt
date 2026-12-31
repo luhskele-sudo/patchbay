@@ -1,4 +1,4 @@
-Patchbay 3.13.1
+Patchbay 3.16.0
 
 Patchbay is free software under the GNU General Public License, version 3 or later. It comes with no warranty.
 It is built from the work of many people. Their parts, and the terms they come under:
@@ -10,6 +10,8 @@ libwebp 1.3.2, libavif 1.0.4 and libaom 3.8.2. BSD licences.
 libjpeg-turbo 2.1.5. This software is based in part on the work of the Independent JPEG Group.
 Microsoft WebView2 loader. BSD-style licence from Microsoft.
 SN Pro and Schibsted Grotesk typefaces. SIL Open Font Licence 1.1.
+Anton, Pirata One, Instrument Serif and VT323 typefaces, for lyrics. SIL Open Font Licence 1.1.
+Permanent Marker typeface, for lyrics, by Font Diner. Apache License 2.0.
 Lucide icons. ISC licence.
 QuickJS-NG 0.18.0 (quickjs-ng.github.io), used by yt-dlp to read YouTube. MIT licence. Copyright (c) 2017-2024 Fabrice Bellard, Charlie Gordon, Ben Noordhuis, Saul Ibarra Corretge and contributors.
 
@@ -1846,9 +1848,13 @@ that were granted to the IJG for code derived from their software.
 
 
 ==============================================================================
-SN Pro and Schibsted Grotesk
+SN Pro, Schibsted Grotesk, Anton, Pirata One, Instrument Serif and VT323
 ==============================================================================
 
+Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
+Copyright (c) 2012, Rodrigo Fuenzalida, Nicolas Massi (www.taip.com.ar / abc.taip.com.ar), with Reserved Font Name 'Pirata'
+Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
+Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)
 Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk) SchibstedGrotesk-Italic[wght].ttf: Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
