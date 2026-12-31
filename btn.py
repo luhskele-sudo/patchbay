@@ -12,6 +12,7 @@ async def main():
     await click('.deckbar .pp','',True); await click('.menu button','Change these'); ok('right-click opens Buttons',await p.js('return !!document.querySelector(".trybar")'))
     for n in ['Vampire','Robots','Crop circle']:
         await click('.bset',n); ok(n,await p.js(f'return document.querySelector(".bset[data-n=\\"{n}\\"]").getAttribute("aria-pressed")')=='true'); shot(n[:4]+'.png')
+    p.n+=1; await p.ws.send(json.dumps(dict(id=p.n,method='Emulation.setEmulatedMedia',params=dict(features=[dict(name='prefers-reduced-motion',value='no-preference')])))); print('animations were off on this machine:',await p.js('return matchMedia("(prefers-reduced-motion:reduce)").matches'))
     a=await p.js('return M.playing'); await click('.deckbar .pp'); b=await p.js('return M.playing'); ok('drawn button plays and pauses',a!=b,(a,b))
     if not b: await click('.deckbar .pp')
     await click('.looks .seg button','Lyrics'); await click('.ly1','Sparkler'); await p.js('M.seek(4.5);return 1'); time.sleep(1.4)
