@@ -4,7 +4,7 @@
 ### New
 - **Artists:** a switch to only count released copies as songs you have, in Settings under Artist pages and in How songs are saved. With it on, leaks and files without an album don't count, so you can save or stream the released song instead. It's off until you turn it on.
 ### Fixed
-- **Artists:** if you have several files of a song, an album's page now uses the one tagged with that album. Before, it took the one closest in length, which could be a leak filed under another album.
+- **Artists:** if you have several files of a song, an album's page now uses the one tagged with that album, also if the name is spelled a little differently. Before, it took the one closest in length, which could be a leak filed under another album.
 
 ## 3.16.0
 ### New

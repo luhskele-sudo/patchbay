@@ -19,6 +19,15 @@ const long = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` :
 const sized = (u, n) => (/googleusercontent\.com|ggpht\.com/.test(u || "") ? u.replace(/=[wsh]\d+[^/]*$/, `=w${n}-h${n}-l90-rj`) : u);
 /** An album's name without what stores add to it, so that "Solo - Single" is "Solo", and with `base` a deluxe edition is its album. */
 const named = (t, base) => { const x = String(t || "").replace(/\s+[-\u2013]\s+(single|ep)\s*$/i, ""); return bare(base ? x.replace(/\s*[([][^)\]]*\b(deluxe|edition|expanded|extended|bonus|complete|remaster(ed)?)\b[^)\]]*[)\]]/gi, "") : x) || flat(t).trim(); };
+/** Whether two names are the same album written a little differently: a slip or two, or "Vol. 1" left out. Other numbers have to agree. */
+function near(a, b) {
+  const vol = /\W*\b(vol(ume)?|pt|part)\b\W*(\d+)\W*$/i, [p, q] = [a, b].map((t) => String(t).match(vol)?.[3]); if (p && q && p !== q) return false;
+  const [m, n] = [a, b].map((t) => named(String(t).replace(vol, ""), true)), num = (t) => t.replace(/\D+/g, " ").trim(); if (m === n) return true;
+  if (Math.min(m.length, n.length) < 7 || Math.abs(m.length - n.length) > 2 || num(m) !== num(n)) return false;
+  let row = Array.from({ length: n.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= m.length; i++) { const next = [i]; for (let k = 1; k <= n.length; k++) next[k] = Math.min(next[k - 1] + 1, row[k] + 1, row[k - 1] + (m[i - 1] !== n[k - 1])); row = next; }
+  return row[n.length] <= (m.length < 12 ? 1 : 2);
+}
 export const strict = () => !!U().strict;
 /** The switch for it, the same in Settings and under How songs are saved. */
 export const strictSwitch = () => check("Only count released copies as songs you have", strict(), (v) => { put({ strict: v }); const a = S.pages.player?.ar; if (a?.at.k !== "home") a?.marks(); }, "On artist pages, a file counts only if the album in its tags is by that artist and really has the song. Leaks and files without an album don't, so the released song can be saved or streamed instead");
@@ -303,11 +312,11 @@ export class Artists {
     return (this.index = { by, who, files });
   }
   ownBy(name) { return [...(this.look().who.get(bare(name)) || [])].sort((a, b) => (b.y || "").localeCompare(a.y || "") || (a.al || "").localeCompare(b.al || "") || (parseInt(a.n) || 999) - (parseInt(b.n) || 999)); }
-  /** Your files of a song by this artist, each with how well its album fits: 3 this very album, 2 another edition of it, 1 anything else. */
+  /** Your files of a song by this artist, each with how well its album fits: 4 this very album, 3 another edition of it, 2 a name so close that it must be meant, 1 anything else. */
   copies(x) {
     const l = this.look().by.get(bare(x.t)); if (!l) return []; const names = [x.by, this.who?.name].filter(Boolean).flatMap((n) => [n, ...n.split(/, | & /)]).map(bare).filter(Boolean), al = this.albums.get(x.alid)?.t || x.al;
     return l.filter(({ w }) => names.some((n) => w.includes(n))).map(({ x: s }) => {
-      const fit = !al || !s.al ? 1 : named(s.al) === named(al) ? 3 : named(s.al, true) === named(al, true) ? 2 : 1;
+      const fit = !al || !s.al ? 1 : named(s.al) === named(al) ? 4 : named(s.al, true) === named(al, true) ? 3 : near(s.al, al) && !this.releases(s).length ? 2 : 1;
       return { s, fit, off: x.secs && s.l ? Math.abs(x.secs - s.l) : 1 };
     }).filter((c) => c.off < (c.fit > 1 ? 10 : 4));                                   // the album's own file may have a little more silence at its ends
   }
