@@ -1,4 +1,4 @@
-A=open('card.py',encoding='utf-8').read(); exec(A[:A.index('async def main')])
+A=open('card.py',encoding='utf-8').read(); exec(A[:A.index('\nasync def main')])
 async def main():
     subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.16.0',v); time.sleep(2)
     await p.js(f'await c.api("settings",{{seen:"3.16.0",intro:"never"}});document.querySelectorAll("dialog[open]").forEach(d=>d.close());await c.api("libadd",{{path:{json.dumps(os.path.join(HERE,"song"))}}});return 1'); await p.until('(await c.api("library")).songs.length',1)
