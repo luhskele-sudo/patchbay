@@ -1,5 +1,5 @@
 //! Saving music from links, with yt-dlp. Patchbay fetches yt-dlp itself, checks it, and does the converting and tagging.
-use crate::{artists, env::*, finder, images, jobs::{hub, queue, Job, Piece}, library, media::{self, re}, quality, say, tags, util::*};
+use crate::{apple, artists, env::*, finder, images, jobs::{hub, queue, Job, Piece}, library, media::{self, re}, quality, say, tags, util::*};
 use serde_json::{json, Value};
 use sha2::Digest;
 use std::{fs, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, process::{Child, Stdio}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Arc, Mutex}, time::Duration};
@@ -255,7 +255,11 @@ fn find(b: &Value) -> Res<Value> {
     let mut q = cut(text(b, "q").trim(), 2000);
     let mut said = Value::Null;
     if re!(r"(?i)^https?://([\w-]+\.)?spotify\.com/").is_match(&q) { say!("Spotify's songs are copy-protected, so they can't be saved. Type the song's name to look for it elsewhere") }
-    if re!(r"(?i)^https?://(music|itunes)\.apple\.com/").is_match(&q) {
+    if let Some(mut l) = apple::playlist(&q)? {
+        let songs = l["songs"].take();
+        return Ok(json!({"found": songs, "list": l, "said": null}))
+    }
+    if apple::is(&q) {
         // Apple's own files are locked too, but the link says which song it is
         let r = finder::apple(&q, "song", "US")?;
         let Some(t) = r.first().map(|x| at(x, "tags")) else { say!("Apple's songs are copy-protected, so they can't be saved. Type the song's name to look for it elsewhere") };
@@ -449,9 +453,11 @@ fn work_in(j: &Job, out: &str, url: &str, o: &Value, tmp: &Path) -> Res<()> {
     j.busy("Tagging");
     let mut art: Option<Vec<u8>> = None;
     let mut from = "the page";
-    if !sure.is_empty() { art = artists::cover(text(at(o, "tags"), "art")); from = "the album" }
+    if !sure.is_empty() { let u = text(at(o, "tags"), "art"); art = if on(o, "apple") { finder::artwork(u, 1200, false, true).ok().and_then(|p| fs::read(p).ok()) } else { artists::cover(u) }; from = if on(o, "apple") { "Apple" } else { "the album" } }
     if on(o, "proper") {
-        if let Some(x) = proper(&t, i.duration, text(o, "country")) {
+        // a link to the song itself leaves nothing to guess
+        let exact = on(o, "apple").then(|| finder::apple(text(o, "apple"), "song", text(o, "country")).ok()?.into_iter().find(|x| on(x, "tags"))).flatten();
+        if let Some(x) = exact.or_else(|| proper(&t, i.duration, text(o, "country"))) {
             for (k, v) in at(&x, "tags").as_object().into_iter().flatten() { if v != "" && !sure.iter().any(|x| x.0 == k) { t[k] = v.clone() } }
             if t["advisory"] == "0" { t["advisory"] = json!("") }
             if art.is_none() { art = finder::artwork(text(&x, "art"), 1200, false, true).ok().and_then(|p| fs::read(p).ok()) }
@@ -534,6 +540,7 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
             _ => json!({"have": tool().is_some(), "version": version(), "getting": GETTING.load(SeqCst)}),
         },
         "grabfind" => find(b)?,
+        "grabmatch" => apple::matches(b),
         "grab" => {
             if tool().is_none() && at(b, "items").as_array().map_or(true, |a| a.iter().any(|x| !on(x, "have"))) { say!("Patchbay needs yt-dlp first. Press Get yt-dlp on the Grab page") }
             let o = at(b, "options").clone();
@@ -549,7 +556,7 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
             for it in at(b, "items").as_array().map_or(&[][..], |a| a).iter().take(3000) {
                 let (url, title) = (s(text(it, "url")), s(text(it, "title")));
                 if !link(&url) { say!("That isn't a web link") }
-                let o = with(&o, &[("title", json!(title)), ("tags", at(it, "tags").clone()), ("swap", at(it, "swap").clone())]);
+                let o = with(&o, &[("title", json!(title)), ("tags", at(it, "tags").clone()), ("swap", at(it, "swap").clone()), ("apple", at(it, "apple").clone())]);
                 let shelve = on(&o, "library") && fmt != "mp4";
                 let mut j = Job::fresh(if title.is_empty() { url.clone() } else { title.clone() }, if fmt == "mp4" { "video" } else { "audio" }, if fmt == "best" { "m4a" } else { fmt }, move |j, out| work(j, out, &url, &o));
                 j.art = s([text(it, "art"), text(at(it, "tags"), "art")].into_iter().find(|a| !a.is_empty()).unwrap_or(""));

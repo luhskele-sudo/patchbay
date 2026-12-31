@@ -454,6 +454,9 @@ export class Artists {
     try { await this.save(left); } catch (e) { this.wishes = this.wishes.filter((y) => y !== w); throw e; }
     w.going = false; toast(`Downloading ${count(left.length, "song")} for ${p.name}`); this.settle();
   }
+  /** The same for songs that Grab is saving. */
+  track(id, v, job) { this.byJob.set(id, v); this.jobs.set(v, job); }
+  want(w) { this.wishes.push(w); this.settle(); w.going = false; this.settle(); }
   /** Put songs that have arrived into the playlists they were meant for, each in its own place among the others. */
   settle() {
     if (this.settling || !this.wishes.length) return; this.settling = true; let changed = false;

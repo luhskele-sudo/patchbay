@@ -20,10 +20,11 @@ pub fn today(secs: f64) -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     format!("{:04}{:02}{:02}", yoe + era * 400 + (m <= 2) as i64, m, doy - (153 * mp + 2) / 5 + 1)
 }
-fn ask(what: &str, more: &[(&str, &str)]) -> Res<Value> {
+fn ask(what: &str, more: &[(&str, &str)]) -> Res<Value> { ask_by(&agent(), 25, what, more) }
+fn ask_by(by: &ureq::Agent, wait: u64, what: &str, more: &[(&str, &str)]) -> Res<Value> {
     let mut b = json!({"context": {"client": {"clientName": "WEB_REMIX", "clientVersion": format!("1.{}.01.00", today(now() - 86400.0)), "hl": "en", "gl": "US"}}});
     for (k, v) in more { if !v.is_empty() { b[*k] = json!(v) } }
-    let r = agent().post(format!("{SITE}{what}?prettyPrint=false")).config().timeout_global(Some(Duration::from_secs(25))).http_status_as_error(false).build()
+    let r = by.post(format!("{SITE}{what}?prettyPrint=false")).config().timeout_global(Some(Duration::from_secs(wait))).http_status_as_error(false).build()
         .header("Content-Type", "application/json").header("Origin", "https://music.youtube.com").header("User-Agent", format!("Patchbay/{VERSION}")).send(b.to_string());
     #[cfg(feature = "testing")]
     if let Err(e) = &r { eprintln!("{what}: {e:?}") }
@@ -32,8 +33,8 @@ fn ask(what: &str, more: &[(&str, &str)]) -> Res<Value> {
     let t = r.into_body().into_with_config().limit(40_000_000).read_to_vec().map_err(|_| Fail::Msg(s("YouTube Music's answer was cut off. Try again")))?;
     serde_json::from_slice(&t).map_err(|_| Fail::Msg(s("YouTube Music sent an answer Patchbay couldn't read")))
 }
-/// The same, with a second try when the first one is lost on the way.
-fn sure(what: &str, more: &[(&str, &str)]) -> Res<Value> { ask(what, more).or_else(|_| { std::thread::sleep(Duration::from_millis(400)); ask(what, more) }) }
+/// The same, with a second try when the first one is lost on the way. Many questions in a row share their connections, which is a lot quicker, and one that hangs is soon asked again.
+fn sure(what: &str, more: &[(&str, &str)]) -> Res<Value> { static A: OnceLock<ureq::Agent> = OnceLock::new(); ask_by(A.get_or_init(agent), 5, what, more).or_else(|_| { std::thread::sleep(Duration::from_millis(400)); ask(what, more) }) }
 fn valid(id: &str) -> Res<()> { if id.is_empty() || id.len() > 90 || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_') { say!("That isn't an artist page") } Ok(()) }
 
 // ---------------------------------------------------------------- reading the answers
@@ -131,7 +132,7 @@ fn read_album(id: &str) -> Res<Value> {
 
 // ---------------------------------------------------------------- the album version of a song
 /// Songs as albums have them, never videos.
-fn tracks(q: &str) -> Res<Vec<Value>> {
+pub fn tracks(q: &str) -> Res<Vec<Value>> {
     let v = sure("search", &[("query", q), ("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA==")])?;
     Ok(every(&v, "musicResponsiveListItemRenderer").into_iter().map(|x| {
         let mut c = song(x);
@@ -140,8 +141,8 @@ fn tracks(q: &str) -> Res<Vec<Value>> {
         c
     }).filter(|c| on(c, "v") && on(c, "t") && !on(c, "mv") && num(c, "secs", 0.0) > 0.0).collect())
 }
-fn plain_title(t: &str) -> String { finder::words(&re!(r"(?i)\s*[\(\[](feat|ft|with|prod)\b[^\)\]]*[\)\]]|\s+(feat|ft)\.?\s.*$").replace_all(t, "")) }
-fn people(t: &str) -> Vec<String> { re!(r"(?i)\s*(?:,|&|\bx\b|\band\b|\bfeat\b\.?|\bft\b\.?)\s*").split(t).map(finder::words).filter(|x| !x.is_empty()).collect() }
+pub fn plain_title(t: &str) -> String { finder::words(&re!(r"(?i)\s*[\(\[](feat|ft|with|prod)\b[^\)\]]*[\)\]]|\s+(feat|ft)\.?\s.*$").replace_all(t, "")) }
+pub fn people(t: &str) -> Vec<String> { re!(r"(?i)\s*(?:,|&|\bx\b|\band\b|\bfeat\b\.?|\bft\b\.?)\s*").split(t).map(finder::words).filter(|x| !x.is_empty()).collect() }
 /// The one with exactly this title, by the same artist. A video may be longer than its song, but hardly shorter.
 fn same<'a>(l: &'a [Value], title: &str, by: &str, len: f64) -> Option<&'a Value> {
     let (t, who) = (plain_title(title), people(by));

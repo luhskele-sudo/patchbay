@@ -1,5 +1,10 @@
 # What's new in Patchbay
 
+## 3.18.0
+### New
+- **Grab:** paste a link to an Apple Music playlist and Patchbay looks for every song in it. Songs that couldn't be found, or that may be another version, are marked, and the magnifying glass beside a song lets you choose another one yourself. Saved songs get their name, album and cover from Apple. The sound comes from YouTube Music, because Apple's own files are copy-protected.
+- **Grab:** an Apple Music playlist also becomes a playlist in the Player, with the same name and order. Songs you already have go in without being saved again. Paste the link again later to add what's new.
+
 ## 3.17.1
 ### Fixed
 - **Lyrics:** no more flash when the next line starts. With a colour of its own, a line turned bright white for a moment before it faded, and the next one went almost black before it lit up. Both now fade smoothly, in every style.
