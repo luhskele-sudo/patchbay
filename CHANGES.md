@@ -1,5 +1,10 @@
 # What's new in Patchbay
 
+## 3.17.1
+### Fixed
+- **Lyrics:** no more flash when the next line starts. With a colour of its own, a line turned bright white for a moment before it faded, and the next one went almost black before it lit up. Both now fade smoothly, in every style.
+- **Lyrics:** with a music video in the background, the word being sung no longer goes darker than the words around it.
+
 ## 3.17.0
 ### New
 - **Artists:** an album you open shares the colours of its cover with the whole window: the page, sidebar, buttons and playback bar. They go back to your theme when you leave it, and a dark theme stays dark. Settings, Artist pages has "Only the page" and "Off" too.
