@@ -1,11 +1,11 @@
 name: Check on Windows
-on: { push: { branches: [windows-test-buttons] } }
+on: { push: { branches: [windows-test-albums] } }
 permissions: { contents: read }
 jobs:
   check:
     runs-on: windows-latest
     timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { test: [btn.py, bigwin.py] } }
+    strategy: { fail-fast: false, matrix: { test: [alb317.py, btn.py, bigwin.py] } }
     steps:
       - uses: actions/checkout@v4
       - shell: bash

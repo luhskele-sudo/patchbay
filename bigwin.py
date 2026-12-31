@@ -3,7 +3,7 @@ import zipfile
 O=os.path.join(HERE,'Ut å'); os.makedirs(O,exist_ok=True); os.environ['PATCHBAY_YTDLP']=os.path.join(HERE,'slow.exe'); os.environ['FAKE_SONG']=os.path.join(HERE,'quiet.webm'); u=C.windll.user32
 J='[...c.jobs.values()][0]'
 async def main():
-    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.16.0',v); time.sleep(3)
+    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.17.0',v); time.sleep(3)
     await p.js(f'document.querySelector(".launch")?.click();await c.api("settings",{{outMode:"folder",outDir:{json.dumps(O)}}});c.go("grab")')
     it=[{'url':'https://y.t/watch?v='+('bad' if i==1 else f'ok{i}'),'title':t,'n':i+1,'dir':'','tags':{'title':t,'artist':'Blå'}} for i,t in enumerate(['Ett','Två','Tre','Fyra','Fem','Sex'])]
     await p.js('await c.api("grab",{zip:"Blå, allt",ref:"",items:'+json.dumps(it)+',options:{format:"best",proper:false}})'); time.sleep(1.2)
