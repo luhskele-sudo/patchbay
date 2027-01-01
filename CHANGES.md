@@ -2,7 +2,7 @@
 
 ## 3.20.0
 ### New
-- **Player:** chrome daggers to skip with, under Skip buttons on the Buttons page in Appearance. They're on their own and not part of a set.
+- **Player:** chrome daggers to skip with, hanging tip down, under Skip buttons on the Buttons page in Appearance. They're on their own and not part of a set.
 - **Player:** crescents to skip with, made to match the new Crop circle set.
 ### Changed
 - **Player:** the Crop circle set is now like the crop circle from Yeat's 2093, with its spokes, dots, crescents and the four signs around it, which light up in turn while music plays. The old drawing is still there under Play button as Labyrinth, and if you were using it, nothing changes until you pick something else.

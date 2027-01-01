@@ -1267,7 +1267,7 @@ dialog.upnew h2{font-size:24px;font-weight:690;letter-spacing:-.02em}dialog.upne
 .pp:has(>.bpic){position:relative}.bover{position:absolute;inset:0;display:grid;place-items:center;color:#fff;filter:drop-shadow(0 0 3px rgb(0 0 0/.9));opacity:.92}.bover svg{width:42%!important;height:42%!important;fill:currentColor!important}
 .bface .turn{transform-origin:24px 24px}.bface .live{opacity:.3;transition:opacity .4s}.going .bface .live{opacity:1}.bface .live.bf{opacity:0}.going .bface .live.bf{opacity:.3}
 .bface .iris{transform-origin:24px 24px;transition:transform .6s var(--spring)}.going .bface .iris{transform:rotate(38deg) scale(1.02)}.bface .bite1,.bface .bite2{transition:transform .35s var(--spring)}.bface:not(.going *) .bite1{transform:translateY(1.5px)}.bface:not(.going *) .bite2{transform:translateY(-1.5px)}
-.kf .wide{transform-origin:16px 12px;transform:scale(1.1)}:is(.bt,.bset) .kf .wide{transform:scale(.84)}
+.kf .down{transform-origin:16px 12px;transform:rotate(90deg) scale(1.25)}
 [data-bmove=on] .going .bface .lit{animation:pflit 4s linear infinite}@keyframes pflit{0%{opacity:.22}8%,45%{opacity:1}100%{opacity:.22}}
 .bface .sign{stroke-width:2.100;stroke-linecap:butt!important}
 .bface .alt{fill:oklch(from var(--bc) l c calc(h - 122))}
