@@ -1,5 +1,12 @@
 # What's new in Patchbay
 
+## 3.20.0
+### New
+- **Player:** chrome daggers to skip with, under Skip buttons on the Buttons page in Appearance. They're on their own and not part of a set.
+- **Player:** crescents to skip with, made to match the new Crop circle set.
+### Changed
+- **Player:** the Crop circle set is now like the crop circle from Yeat's 2093, with its spokes, dots, crescents and the four signs around it, which light up in turn while music plays. The old drawing is still there under Play button as Labyrinth, and if you were using it, nothing changes until you pick something else.
+
 ## 3.19.0
 ### New
 - **Player:** playback buttons inspired by Slayr, on the Buttons page in Appearance. Bloodshot has an eye in a burning red and blue sun that opens and bleeds while music plays, swords to skip with, and a sword that moves along the line. Thorns has a ring of thorns, barbed arrows and a drop of blood. Mix the parts with the others, or give them another colour.
