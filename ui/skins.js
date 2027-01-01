@@ -1,6 +1,7 @@
 // The playback buttons: drawings for play, skip and the seek knob, and the sets that go together.
 import { ICONS } from "./icons.js";
 import { h } from "./core.js";
+import { move } from "./motion.js";
 import { look, rgb } from "./themes.js";
 
 const TAU = Math.PI * 2, n2 = (x) => +x.toFixed(2);
@@ -34,7 +35,7 @@ export const PLAYS = {
   tile: { name: "Tile", mark: ["soft", 24.6, 24, 1.05], on: 1, d: '<rect class="bf" x="3" y="3" width="42" height="42" rx="13"/>' },
   outline: { name: "Outline", mark: ["soft", 25, 24, .95], d: ring(21.5, 2.2) },
   record: { name: "Record", note: "Turns while it plays", mark: ["soft", 24.5, 24, .62], on: 1, d: `<g class="turn">${disc(22.5)}${[19, 16.4, 13.8].map((r) => cut(r, .8, 'opacity=".55"')).join("")}<path class="bq" opacity=".3" d="M24 24 14 4.500A22.500 22.500 0 0 1 24 1.500zM24 24 34 43.500A22.500 22.500 0 0 1 24 46.500z"/></g>${cut(10.2, 1.4)}` },
-  glyphs: { name: "Crop circle", note: "After Yeat's 2093. The signs light up in turn while it plays", mark: ["soft", 24.4, 24, .53], on: 1, d: `<g class="crop"><circle class="bs" cx="24" cy="24" r="13.700" stroke-width="1.700"/>${round(8, (a, i) => line([24, 24], at(i % 2 ? 13.7 : 15.9, a), 1.4) + (i % 2 ? `<circle class="bf" cx="${at(13.7, a)[0]}" cy="${at(13.7, a)[1]}" r="2.300"/>` : ""))}${GLYPHS.map((g, i) => `<g transform="rotate(${i * 90} 24 24)"><path class="bf" d="M17.280 3.040A7.900 7.900 0 1 0 30.720 3.040A6.750 6.750 0 1 1 17.280 3.040z"/><g class="lit" style="animation-delay:${i - 4}s" transform="rotate(${-i * 90} 24 3.700)">${g}</g></g>`).join("")}</g>${disc(6.8)}` },
+  glyphs: { name: "Crop circle", note: "After Yeat's 2093. Turns slowly while it plays", mark: ["soft", 24.4, 24, .53], on: 1, d: `<g class="turn slow"><circle class="bs" cx="24" cy="24" r="13.700" stroke-width="1.700"/>${round(8, (a, i) => line([24, 24], at(i % 2 ? 13.7 : 15.9, a), 1.4) + (i % 2 ? `<circle class="bf" cx="${at(13.7, a)[0]}" cy="${at(13.7, a)[1]}" r="2.300"/>` : ""))}${GLYPHS.map((g, i) => `<g transform="rotate(${i * 90} 24 24)"><path class="bf" d="M17.280 3.040A7.900 7.900 0 1 0 30.720 3.040A6.750 6.750 0 1 1 17.280 3.040z"/><g transform="rotate(${-i * 90} 24 3.700)">${g}</g></g>`).join("")}</g>${disc(6.8)}` },
   crop: { name: "Labyrinth", note: "After Yeat", mark: ["shard", 24.4, 24, .66], on: 1, d: `<g class="turn">${ring(22, 1.9)}${ring(18.2, 1.9, 'pathLength="64" stroke-dasharray="6 2"')}${ring(14.4, 1.9, 'pathLength="64" stroke-dasharray="2 2 5 1 4 2" stroke-dashoffset="3"')}${round(16, (a, i) => (i % 4 === 3 ? "" : line(at(i % 2 ? 14.4 : 18.2, a + .1), at(i % 2 ? 18.2 : 22, a + .1), 1.9)))}</g>${disc(10.6)}` },
   shutter: { name: "Shutter", note: "After Yeat. Opens when you press play", mark: ["shard", 24.4, 24, .66], on: 1, d: `${ring(22, 1.8)}<g class="iris">${round(7, (a) => `<path class="bs" stroke-width="1.8" d="M${at(21.5, a)}L${at(10.6, a + 1.15)}"/><path class="bf" opacity=".34" d="M${at(21.5, a)}L${at(10.6, a + 1.15)}L${at(21.5, a + TAU / 7)}z"/>`)}</g>${disc(10.4)}` },
   chain: { name: "Chain", note: "After Yeat", mark: ["shard", 24.6, 24, .92], d: `<g class="turn">${round(9, (a) => `<g transform="rotate(${deg(a)} 24 24)"><rect class="bs" x="18.200" y="2.300" width="11.600" height="6.400" rx="3.200" stroke-width="2"/><path class="bs" d="M30.500 6.300l3.300 1.200" stroke-width="2.800"/></g>`)}</g>` },
@@ -135,6 +136,21 @@ export function skipFace(b, dir, want) {
   const o = want ? { ...buttons(), ...want } : buttons(), own = o.skip === "own" && pics().skip, k = SKIPS[o.skip]?.d ? o.skip : own ? "own" : "plain", key = k + o.fin + (own ? own.length : "");
   if (b.dataset.face === key) return; b.dataset.face = key; b.classList.toggle("drawn", k !== "plain");
   b.replaceChildren(k === "own" ? picture(own, dir) : k === "plain" ? plainIcon(dir < 0 ? "skip-back" : "skip-forward") : svg("0 0 32 24", "kf", SKIPS[k].d, o.fin === "chrome", dir));
+  drop(b, dir);
+}
+
+// The daggers stab down when a song is skipped: up a little, down hard, a shiver, and back.
+const STAB = { duration: 520, easing: "linear" }, stabbed = {};
+function drop(b, dir) {
+  const g = b.querySelector(".down"), t = performance.now() - (stabbed[dir] ?? -1e9); if (!g || t > STAB.duration) return;
+  g.getAnimations().forEach((a) => a.cancel());
+  const a = move(g, [{ translate: "0 0", easing: "ease-out" }, { translate: "0 -6px", offset: .26, easing: "cubic-bezier(.7,0,1,.6)" }, { translate: "0 6.500px", scale: "1 1.04", offset: .42 }, { translate: "-.8px 6px", offset: .49 }, { translate: ".7px 6.300px", offset: .56 }, { translate: "0 6px", offset: .64, easing: "cubic-bezier(.3,0,.2,1)" }, { translate: "0 0" }], STAB);
+  if (a) a.currentTime = t;            // a button drawn again halfway through goes on where it was
+}
+/** A song was skipped (1) or rewound (-1). `box` keeps it to one part of the window. */
+export function stab(dir, box = document) {
+  stabbed[dir] = performance.now();
+  box.querySelectorAll(".down").forEach((g) => { const v = g.closest("svg"); if (!v.closest(".bt") && v.classList.contains("flip") === dir < 0) drop(v.parentNode, dir); });
 }
 /** Tell the rest of the window which colour, finish and size the buttons have. */
 export function dressButtons() {

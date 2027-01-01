@@ -146,8 +146,8 @@ class Music {
     return this.at + 1 < this.queue.length ? this.at + 1 : this.repeat === "all" || !auto ? 0 : -1;
   }
   async jump(k) { if (k < 0 || k >= this.queue.length) return; this.at = k; this.resume = 0; await this.load(true); }
-  next() { return this.jump(this.nextAt(false)); }
-  prev() { return this.t > 4 || this.queue.length < 2 ? this.seek(0) : this.jump((this.at - 1 + this.queue.length) % this.queue.length); }
+  next() { tell("next"); return this.jump(this.nextAt(false)); }
+  prev() { tell("prev"); return this.t > 4 || this.queue.length < 2 ? this.seek(0) : this.jump((this.at - 1 + this.queue.length) % this.queue.length); }
 
   /** Songs whose files were just rewritten, such as with a new cover, are opened again where they were: the sound no longer starts at the same place in the file. */
   moved(was) {
@@ -200,7 +200,7 @@ class Music {
     if (x.web) return this.lost(x);
     toast(`${title(x)} couldn't be played, so it was skipped`, true);
     if (++this.fails > 3 || this.queue.length < 2) return this.state();
-    this.next();
+    this.jump(this.nextAt(false));
   }
   /** A stream that wouldn't play. One missing song is skipped, but without internet the rest would go the same way. */
   async lost(x) {
@@ -211,7 +211,7 @@ class Music {
     const all = /internet|sign-in|a break|yt-dlp|took too long/i.test(why) || !why;
     this.loadedId = null; this.resume = at; this.el.pause();
     if (all || ++this.fails > 3 || this.queue.length < 2) { toast(`${title(x)} couldn't be played. ${why || "The connection was cut off. Press play to try again"}`, true); tell("song"); return this.state(); }
-    toast(`${title(x)} was skipped. ${why}`, true); this.resume = 0; this.next();
+    toast(`${title(x)} was skipped. ${why}`, true); this.resume = 0; this.jump(this.nextAt(false));
   }
   ended() { const k = this.stopAfter ? -1 : this.nextAt(true); if (this.stopAfter) { this.stopAfter = false; tell("slept"); this.at = Math.max(0, this.at); this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } if (k < 0) { this.resume = 0; this.at = 0; this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } this.at = k; if (this.repeat === "one") { this.counted = false; this.el.currentTime = 0; this.el.play(); return; } this.load(true); }
   watch() {

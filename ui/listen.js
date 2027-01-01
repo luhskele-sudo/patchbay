@@ -8,7 +8,7 @@ import { Recap, Twins, pick, renew, smartEditor } from "./smart.js";
 import { openLyricCard } from "./lyriccard.js";
 import { Falling, LYRICS, dressLyrics, hush, singTo, words } from "./lyrfx.js";
 import { Loop, movingFor } from "./moving.js";
-import { playFace, progress, skipFace } from "./skins.js";
+import { playFace, progress, skipFace, stab } from "./skins.js";
 import { small } from "./small.js";
 import { soundPanel } from "./sound.js";
 import { keep as keepLook, look, toLch } from "./themes.js";
@@ -102,7 +102,7 @@ export class PlayerPage {
     this.el = h("section", { class: "page player", "data-tab": "player" }, this.libEl, this.nowEl, this.queueEl, this.barEl);
     this.trim();
     this.el.addEventListener("pointermove", () => this.wake()); document.querySelector(".tray")?.addEventListener("pointermove", () => this.now && S.tab === "player" && this.wake()); this.el.addEventListener("pointerdown", () => this.wake());
-    onMusic((w) => this.heard(w));
+    onMusic((w) => { if (w === "next" || w === "prev") stab(w === "next" ? 1 : -1); else this.heard(w); });
     addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && this.full && !S.native) this.wide(false); });
     setInterval(() => this.tick(), 250);
     this.boot = new Promise((ok) => setTimeout(() => loadLibrary().then(() => music.recall()).catch((e) => toast(e.message, true)).then(ok), 60));

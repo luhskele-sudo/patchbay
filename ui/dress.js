@@ -3,7 +3,7 @@ import { S, attempt, btn, check, h, icon, iconBtn, pick, segmented, slider, toas
 import { lyricLook, setLyricLook } from "./listen.js";
 import { FALLS, FILLS, FONTS, Falling, LYRICS, STYLES, dressLyrics, hush, singTo, words } from "./lyrfx.js";
 import { still } from "./motion.js";
-import { KNOBS, PLAYS, SETS, SKIPS, buttons, dressButtons, playFace, progress, shrink, skipFace } from "./skins.js";
+import { KNOBS, PLAYS, SETS, SKIPS, buttons, dressButtons, playFace, progress, shrink, skipFace, stab } from "./skins.js";
 import { keep, look } from "./themes.js";
 
 const part = (t, ...k) => h("section", { class: "ls" }, t && h("h3", {}, t), ...k);
@@ -20,7 +20,7 @@ const press = (box, on) => box.querySelectorAll("[data-id]").forEach((b) => b.se
 // ---- playback buttons
 export function buttonsPage() {
   let going = true, at = .35;
-  const pp = h("button", { type: "button", class: "pp", "aria-label": "Try it", onclick: () => { going = !going; draw(); } }), pv = h("span", { class: "sk" }), nx = h("span", { class: "sk" });
+  const pp = h("button", { type: "button", class: "pp", "aria-label": "Try it", onclick: () => { going = !going; draw(); } }), pv = h("span", { class: "sk", onclick: () => stab(-1, seen) }), nx = h("span", { class: "sk", onclick: () => stab(1, seen) });
   const line = h("input", { type: "range", class: "ln", min: 0, max: 100, value: 35, "aria-label": "Try the line", oninput: () => { at = line.value / 100; draw(); } });
   const seen = h("div", { class: "trybar" }, h("div", { class: "trs" }, pv, pp, nx), line);
   const draw = () => { playFace(pp, going); skipFace(pv, -1); skipFace(nx, 1); progress(pp, at); line.style.setProperty("--f", `${at * 100}%`); };
@@ -34,7 +34,7 @@ export function buttonsPage() {
   const tile = (kind, id, o) => {
     const face = h("i", { class: `pic ${kind === "play" ? "pp" : "sks"}` }), mine = id === "own", has = look("btnPics", {})[kind];
     if (mine && !has) face.append(icon("image")); else if (kind === "play") playFace(face, false, { play: id, fin: "flat" }); else { const a = h("span", { class: "sk" }), b = h("span", { class: "sk" }); skipFace(a, -1, { skip: id, fin: "flat" }); skipFace(b, 1, { skip: id, fin: "flat" }); face.append(a, b); }
-    const t = h("button", { type: "button", class: "bt", "data-id": id, title: o.note, "aria-pressed": buttons()[kind] === id, onclick: () => (mine && !has ? own(kind)() : set({ [kind]: id })) }, face, h("span", {}, o.name));
+    const t = h("button", { type: "button", class: "bt", "data-id": id, title: o.note, "aria-pressed": buttons()[kind] === id, onclick: () => (mine && !has ? own(kind)() : (set({ [kind]: id }), kind === "skip" && (stab(-1, seen), stab(1, seen)))) }, face, h("span", {}, o.name));
     return mine && has ? h("div", { class: "swm" }, t, iconBtn("Choose another picture", "pencil", own(kind))) : t;
   };
   const plays = h("div", { class: "bts" }), skips = h("div", { class: "bts" }), knobs = h("div", { class: "bts kn" }, Object.entries(KNOBS).map(([k, [n, c]]) => h("button", { type: "button", class: "bt", "data-id": k, "aria-pressed": buttons().knob === k, onclick: () => set({ knob: k }) }, h("i", { class: "pic" }, h("i", { class: "kb1", style: c ? { "clip-path": c, width: k === "sword" ? "40px" : "" } : { "border-radius": "50%", width: "13px", height: "13px" } })), h("span", {}, n))));
