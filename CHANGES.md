@@ -1,5 +1,10 @@
 # What's new in Patchbay
 
+## 3.20.1
+### Changed
+- **Player:** the chrome daggers stab down when you skip or rewind, with the mouse, the keyboard or your media keys.
+- **Player:** the Crop circle turns slowly while music plays, instead of its signs lighting up one by one.
+
 ## 3.20.0
 ### New
 - **Player:** chrome daggers to skip with, hanging tip down, under Skip buttons on the Buttons page in Appearance. They're on their own and not part of a set.
