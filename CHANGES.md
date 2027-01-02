@@ -1,5 +1,12 @@
 # What's new in Patchbay
 
+## 3.21.0
+### New
+- **Player:** quick edits. Right-click a song and choose Quick edit to give it its own start, its own end and its own volume, such as to skip a long intro or to turn up a song that's quieter than the rest. Try it out on the waveform before you save. It only changes how Patchbay plays the song, so the file stays as it is, and you can take the edit off at any time.
+- **Player:** songs with a quick edit have small scissors beside their name, and the line in the playback bar is fainter where a song is left out.
+### Changed
+- **Empty pages and the update screen:** the lines are now joined to the format tags. Each one runs from a dot inside one tag to a dot inside the next.
+
 ## 3.20.1
 ### Changed
 - **Player:** the chrome daggers stab down when you skip or rewind, with the mouse, the keyboard or your media keys.
