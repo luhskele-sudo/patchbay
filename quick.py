@@ -13,7 +13,7 @@ async def main():
     w=await p.js('return document.querySelector(".qew").getContext("2d").getImageData(0,0,2000,200).data.some(Boolean)'); ok('waveform is drawn',w)
     async def typed(l,v): await p.js(f'const i=document.querySelector(`.qed2 input[aria-label="{l}"]`);i.value="{v}";i.dispatchEvent(new Event("change"));return 1')
     await typed('Start','0:04'); await typed('End','0:08'); await typed('Volume, value','6')
-    await click('.qed2 .qep .btn','Play'); time.sleep(.5); ok('the try plays',await p.js('return document.querySelector(".qed2 .qep .btn").textContent')=='Pause'); shot('quick.png')
+    await click('.qed2 .qep .btn','Hear'); ok('the try plays',await p.js('return document.querySelector(".qed2 .qep .btn").textContent')=='Pause'); shot('quick.png')
     await click('.qed2 .btn','Save'); e=json.loads(await p.js('return JSON.stringify(M.song.ed||{})')); ok('saved',e=={'s':4,'e':8,'g':6},e)
     await p.js('M.repeat="one";await M.start([M.song.id],0,false);return 1'); time.sleep(.6); t=await p.js('return M.t'); ok('starts at its start',4<=t<5.8,t); ok('louder',abs(await p.js('return M.decks[M.deck].level.gain.value')-1.995)<.05)
     await p.js('window._hi=0;setInterval(()=>{window._hi=Math.max(window._hi,M.t)},20);M.seek(7);return 1'); time.sleep(2.2); t=await p.js('return M.t'); hi=await p.js('return window._hi'); ok('ends at its end and starts over',4<=t<6.5 and 7.85<hi<8.1,(t,hi)); shot('quickbar.png')
