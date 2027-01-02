@@ -1,7 +1,7 @@
 A=open('card.py',encoding='utf-8').read(); exec(A[:A.index('\nasync def main')])
 async def main():
-    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.20.1',v); time.sleep(2)
-    await p.js(f'await c.api("settings",{{seen:"3.20.1",intro:"never"}});document.querySelectorAll("dialog[open]").forEach(d=>d.close());await c.api("libadd",{{path:{json.dumps(os.path.join(HERE,"song"))}}});return 1'); await p.until('(await c.api("library")).songs.length',1)
+    subprocess.Popen(['Patchbay.exe']); p=await Page().on(); await p.until('!!S.version',True); v=await p.js('return S.version'); ok('version',v=='3.21.0',v); time.sleep(2)
+    await p.js(f'await c.api("settings",{{seen:"3.21.0",intro:"never"}});document.querySelectorAll("dialog[open]").forEach(d=>d.close());await c.api("libadd",{{path:{json.dumps(os.path.join(HERE,"song"))}}});return 1'); await p.until('(await c.api("library")).songs.length',1)
     await p.js('const m=await import("/ui/music.js");window.M=m.music;await m.loadLibrary();c.go("player");await m.music.start([[...m.lib.songs.keys()][0]],0,false);S.pages.player.open(true);return 1'); time.sleep(2)
     win32gui.SetForegroundWindow(win()); s=await p.js('return devicePixelRatio'); o=list(win32gui.ClientToScreen(win(),(0,0)))
     await p.js('window._m=null;addEventListener("pointermove",e=>{window._m=[e.clientX,e.clientY]},true);return 1'); u.SetCursorPos(o[0]+390,o[1]+300); time.sleep(.2); u.SetCursorPos(o[0]+400,o[1]+300); time.sleep(.4)
