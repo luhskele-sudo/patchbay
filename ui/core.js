@@ -158,20 +158,24 @@ export function modal(title, ...kids) {
 // ---- the picture on an empty page: patch cables joining what goes in to what comes out
 let serial = 0;
 export function emptyState({ title, text, tone, left, right, buttons }) {
-  const n = Math.max(left.length, right.length), G = 42, H = n * G + 26, W = 560, JW = 92, id = `cb${++serial}`;
-  const y = (i, k) => 20 + i * G + ((n - k) * G) / 2, order = right.map((_, i) => (i * 2 + 1) % right.length);
-  let c = "", p = "", j = "";
-  left.forEach((_, i) => {
-    const t = order[i % order.length] ?? 0, y0 = y(i, left.length), y1 = y(t, right.length), sag = 26 + 7 * ((i * 2) % 3);
-    const d = `M${JW + 4} ${y0}C${JW + 120} ${y0 + sag} ${W - JW - 120} ${y1 + sag} ${W - JW - 4} ${y1}`;
-    c += `<path class="shade" d="${d}"/><path class="cable" d="${d}" pathLength="1" stroke="url(#${id})" style="--i:${i}"/><path class="gloss" d="${d}" pathLength="1" style="--i:${i}"/>`;
+  const n = Math.max(left.length, right.length), G = 42, H = n * G + 26, W = 560, JW = 112, IN = 10, id = `cb${++serial}`;
+  const y = (i, k) => 20 + i * G + ((n - k) * G) / 2, all = right.map((_, i) => i), order = [...all.filter((i) => i % 2), ...all.filter((i) => !(i % 2))];
+  let c = "", p = "", j = "", s = "", o = "";
+  // as many lines as the longer side has tags, so no tag is left without one
+  for (let i = 0; i < n; i++) {
+    const t = order[i % order.length], y0 = y(i % left.length, left.length), y1 = y(t, right.length), sag = 26 + 7 * ((i * 2) % 3);
+    const d = `M${JW - IN} ${y0}C${JW + 120} ${y0 + sag} ${W - JW - 120} ${y1 + sag} ${W - JW + IN} ${y1}`;
+    s += `<path class="shade" d="${d}"/>`;
+    c += `<path class="cable" d="${d}" pathLength="1" stroke="url(#${id})" style="--i:${i}"/><path class="gloss" d="${d}" pathLength="1" style="--i:${i}"/>`;
     p += `<path class="pulse" d="${d}" pathLength="1" style="--i:${i}"/>`;
-  });
-  const jack = (x, yy, t, out) => `<g><rect class="jack" x="${x}" y="${yy - 15}" width="${JW}" height="30" rx="10"/><circle class="hole" cx="${out ? x + 4 : x + JW - 4}" cy="${yy}" r="4.5"/><text x="${x + JW / 2}" y="${yy + 4.5}" text-anchor="middle">${t}</text></g>`;
-  left.forEach((t, i) => { j += jack(0, y(i, left.length), t, false); });
-  right.forEach((t, i) => { j += jack(W - JW, y(i, right.length), t, true); });
+  }
+  // every line starts and ends on a dot inside its tag, so the dots and lines lie over the tags
+  const dot = (x, yy) => `<circle class="dot" cx="${x}" cy="${yy}" r="5"/>`;
+  const jack = (x, yy, t, mid) => `<g><rect class="jack" x="${x}" y="${yy - 15}" width="${JW}" height="30" rx="10"/><text x="${mid}" y="${yy + 4.5}" text-anchor="middle">${t}</text></g>`;
+  left.forEach((t, i) => { j += jack(0, y(i, left.length), t, JW / 2 - 3); o += dot(JW - IN, y(i, left.length)); });
+  right.forEach((t, i) => { j += jack(W - JW, y(i, right.length), t, W - JW / 2 + 3); o += dot(W - JW + IN, y(i, right.length)); });
   const t = document.createElement("template");
-  t.innerHTML = `<svg class="cords" viewBox="-2 0 ${W + 4} ${H}" aria-hidden="true"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${JW}" x2="${W - JW}"><stop stop-color="var(--${tone || "audio"})"/><stop offset="1" stop-color="var(--${tone ? "far" : "image"})"/></linearGradient></defs>${c}${p}${j}</svg>`;
+  t.innerHTML = `<svg class="cords" viewBox="-2 0 ${W + 4} ${H}" aria-hidden="true"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${JW}" x2="${W - JW}"><stop stop-color="var(--${tone || "audio"})"/><stop offset="1" stop-color="var(--${tone ? "far" : "image"})"/></linearGradient></defs>${s}${j}${c}${p}${o}</svg>`;
   return h("div", { class: "empty" }, t.content.firstChild, h("h2", {}, title), h("p", {}, text), h("div", { class: "row wrap" }, buttons));
 }
 

@@ -1,5 +1,5 @@
 // The Player's engine: the library, the queue, two decks that can overlap, and how loud the music is right now.
-import { PLAIN, Rack, shaped } from "./fx.js";
+import { PLAIN, Rack, limiter, shaped } from "./fx.js";
 import { KEY, S, api, clamp, onNews, toast, url } from "./core.js";
 
 export const lib = { songs: new Map(), folders: [], lists: [], busy: false, loaded: false, scan: null };
@@ -40,6 +40,12 @@ let writing = Promise.resolve();
 export const saveLists = () => { writing = writing.then(() => api("liblists", { lists: lib.lists })).catch(() => {}); tell("library"); };      // one after the other, or an older list could be written last
 export async function like(x) { if (x.loose) return; x.k = !x.k; tell("like"); await api("liblike", { id: x.id, on: x.k }); }
 
+/** Where a song starts and stops playing: the ends of its file, unless a quick edit says otherwise. `d` is the file's length, if that's known. */
+export function span(x, d = x?.l || 0) {
+  const a = Math.max(0, x?.ed?.s || 0), b = x?.ed?.e || 0, s = d && a > d - 1 ? 0 : a;        // the file may have been swapped for a shorter one
+  return [s, b > s + .5 && (!d || b < d) ? b : d];
+}
+const file = (x) => (x.web ? stream(x) : `${url(`/song/${x.id}`)}&v=${x.mt || 0}x${x.sz || 0}`);
 const loud = new Map();                             // how much each song is turned up or down for even volume
 class Music {
   constructor() {
@@ -51,8 +57,14 @@ class Music {
   get playing() { return !!this.el && !this.el.paused && !this.el.ended && !this.el.error; }
   /** Is it still on its way? */
   get waiting() { return this.playing && !!this.song?.web && (this.el.readyState < 3 || !!this.held); }
-  get t() { return this.el && this.loadedId === this.song?.id ? this.el.currentTime : this.resume || 0; }
+  get t() { const d = this.decks?.[this.deck]; return d && this.loadedId === this.song?.id ? d.at ?? d.el.currentTime : this.within(this.resume); }
   get dur() { const d = this.el?.duration; return this.loadedId === this.song?.id && isFinite(d) && d > 0 ? d : this.song?.l || 0; }
+  get from() { return span(this.song, this.dur)[0]; }
+  get till() { return span(this.song, this.dur)[1]; }
+  /** A moment in the song, or its start if that part is left out. */
+  within(t) { const [a, b] = span(this.song, this.dur); return t > a && (!b || t < b - .05) ? t : a; }
+  /** Put a deck at a moment, as soon as it knows its file. */
+  cue(d, t) { if (d.el.readyState > 0) { d.at = null; if (Math.abs(d.el.currentTime - t) > .005) d.el.currentTime = t; } else d.at = t; }
   wire() {
     if (this.decks) return;
     const c = this.ctx = new AudioContext({ latencyHint: "playback" });
@@ -61,7 +73,8 @@ class Music {
     this.decks = [0, 1].map(() => {
       const el = new Audio(); el.preload = "auto"; el.preservesPitch = true;
       const gain = new GainNode(c); const level = new GainNode(c); c.createMediaElementSource(el).connect(level).connect(gain).connect(this.rack.in);
-      const d = { el, gain, level, id: null };
+      const d = { el, gain, level, id: null, at: null };
+      el.addEventListener("loadedmetadata", () => { if (d.at !== null) this.cue(d, d.at); });
       el.addEventListener("ended", () => { if (this.decks[this.deck] === d) this.ended(); });
       el.addEventListener("error", () => { if (this.decks[this.deck] === d && el.getAttribute("src")) this.broke(); else d.id = null; });
       for (const k of ["play", "pause", "seeked", "durationchange", "waiting", "playing", "loadstart", "canplay"]) el.addEventListener(k, () => { if (this.decks[this.deck] === d) this.state(); });
@@ -83,13 +96,36 @@ class Music {
   /** Even volume: bring every song to the level streaming services use, without letting quiet ones clip. */
   setEven(on) { this.even = on; this.keep(); this.decks?.forEach((d) => this.weigh(d, true)); tell("sound"); }
   weigh(d, glide) {
-    const id = d.id, to = (g) => { if (d.id !== id) return; const t = this.ctx.currentTime; d.level.gain.cancelScheduledValues(t); if (glide) d.level.gain.setTargetAtTime(g, t, .25); else d.level.gain.setValueAtTime(g, t); };
+    const id = d.id, up = 10 ** ((lib.songs.get(id)?.ed?.g || 0) / 20); this.guard(d, up > 1);
+    const to = (g) => { if (d.id !== id) return; g *= up; const t = this.ctx.currentTime; d.level.gain.cancelScheduledValues(t); if (glide) d.level.gain.setTargetAtTime(g, t, .25); else d.level.gain.setValueAtTime(g, t); };
     if (!this.even || !id || lib.songs.get(id)?.web) return to(1);
     const known = loud.get(id);
     if (known !== undefined) return to(known);
     to(.5);                                       // most songs are about this much louder than the target
     glide = true;
     api("libloud", { id }).then((r) => { const g = r.lufs == null ? 1 : 10 ** (Math.min(-14 - r.lufs, Math.max(0, -1 - (r.peak ?? 0))) / 20); loud.set(id, clamp(g, .05, 4)); if (this.even) to(loud.get(id)); }).catch(() => {});
+  }
+  /** A song turned up by hand goes through a limiter, so its loudest parts don't break up. */
+  guard(d, on) {
+    if (!!d.guarded === on) return;
+    d.guarded = on; if (on && !d.cap) { d.cap = limiter(this.ctx); d.cap.out.connect(d.gain); }
+    d.level.disconnect(); d.level.connect(on ? d.cap.in : d.gain);
+  }
+  /** A quick edit: where a song starts (s) and stops (e), in seconds, and how much louder it plays (g), in dB. Null takes it off. The file stays as it is. */
+  async edit(x, ed) {
+    const r = await api("libedit", { id: x.id, ...ed }); x = lib.songs.get(x.id) || x;
+    if (r.ed) x.ed = r.ed; else delete x.ed;
+    this.decks?.forEach((d) => d.id === x.id && this.weigh(d, true)); this.ready = null;
+    if (this.song === x) { this.mend(); if (this.loadedId === x.id) { const d = this.decks[this.deck], t = this.within(this.t); if (t !== this.t) this.cue(d, t); } }
+    tell("library"); tell("state");
+  }
+  /** Something to try an edit with, before it's kept. It sounds the way the Player would play it. */
+  tryout(x) {
+    this.wire(); const c = this.ctx, el = new Audio(); el.preload = "auto"; el.src = file(x);
+    const g = new GainNode(c), cap = limiter(c), src = c.createMediaElementSource(el), base = this.even ? loud.get(x.id) ?? 1 : 1; src.connect(g); let on = null;
+    const turn = (db) => { const up = db > 0; if (up !== on) { on = up; g.disconnect(); g.connect(up ? cap.in : this.rack.in); } g.gain.setTargetAtTime(base * 10 ** (db / 20), c.currentTime, .02); };
+    cap.out.connect(this.rack.in); el.defaultPlaybackRate = el.playbackRate = this.speed; el.preservesPitch = !this.sound.tape;
+    return { el, turn, play: async () => { if (c.state !== "running") await c.resume(); await el.play().catch(() => {}); }, end: () => { el.pause(); el.removeAttribute("src"); el.load(); src.disconnect(); g.disconnect(); cap.out.disconnect(); } };
   }
   volume() { if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : this.vol ** 2, this.ctx.currentTime, .02); }
   setVol(v) { this.vol = clamp(v, 0, 1); this.muted = false; this.volume(); this.keep(); tell("volume"); }
@@ -147,7 +183,7 @@ class Music {
   }
   async jump(k) { if (k < 0 || k >= this.queue.length) return; this.at = k; this.resume = 0; await this.load(true); }
   next() { tell("next"); return this.jump(this.nextAt(false)); }
-  prev() { tell("prev"); return this.t > 4 || this.queue.length < 2 ? this.seek(0) : this.jump((this.at - 1 + this.queue.length) % this.queue.length); }
+  prev() { tell("prev"); return this.t - this.from > 4 || this.queue.length < 2 ? this.seek(0) : this.jump((this.at - 1 + this.queue.length) % this.queue.length); }
 
   /** Songs whose files were just rewritten, such as with a new cover, are opened again where they were: the sound no longer starts at the same place in the file. */
   moved(was) {
@@ -155,25 +191,24 @@ class Music {
       const a = was.get(d.id), b = lib.songs.get(d.id), el = d.el;
       if (!a || !b || b.web || (a.mt === b.mt && a.sz === b.sz)) return;
       if (i !== this.deck || this.loadedId !== b.id) { if (el.paused) { d.id = null; this.ready = null; } return; }
-      const t = el.currentTime, on = this.playing; d.id = null; this.put(d, b);
-      el.addEventListener("loadedmetadata", () => { if (d.id === b.id) el.currentTime = t; }, { once: true });
+      const t = el.currentTime, on = this.playing; d.id = null; this.put(d, b); this.cue(d, t);
       if (on) el.play().catch(() => {});
     });
   }
   // ---- playing it
   // the address changes with the file, or the window would mix what it kept of the old file with the new one
-  put(d, x) { if (d.id === x.id && !d.el.error) return; d.id = x.id; d.el.src = x.web ? stream(x) : `${url(`/song/${x.id}`)}&v=${x.mt || 0}x${x.sz || 0}`; d.el.load(); this.weigh(d); }
+  put(d, x) { if (d.id === x.id && !d.el.error) return; d.id = x.id; d.at = null; d.el.src = file(x); d.el.load(); this.weigh(d); }
   async load(play) {
     const x = this.song;
     if (!x) return;
     this.wire(); this.note();
     const d = this.decks[this.deck], o = this.decks[1 - this.deck];
-    o.el.pause(); clearTimeout(this.over);
+    o.el.pause(); clearTimeout(this.over); clearTimeout(this.cut); this.cut = 0;
     if (o.id === x.id && !o.el.error && d.id !== x.id) { d.el.pause(); this.deck = 1 - this.deck; } else this.put(d, x);
     const n = this.decks[this.deck];
     n.gain.gain.cancelScheduledValues(0); n.gain.gain.value = 1;
     this.loadedId = x.id; this.counted = false; this.ready = null;
-    if (this.resume) { const at = this.resume; n.el.readyState > 0 ? (n.el.currentTime = at) : n.el.addEventListener("loadedmetadata", () => { n.el.currentTime = at; }, { once: true }); } else if (n.el.currentTime > 0) n.el.currentTime = 0;
+    this.cue(n, this.within(this.resume));
     this.resume = 0;
     this.card(); this.keep(); tell("song");
     if (play) await this.play();
@@ -193,8 +228,8 @@ class Music {
     if (id && (s >= 5 || done) && !lib.songs.get(id)?.loose) return api("libheard", { id, s, p: done || 0 }).catch(() => {});
   }
   toggle() { if (this.playing) this.pause(); else return this.play(); }
-  seek(t) { if (this.loadedId !== this.song?.id) { this.resume = t; } else this.el.currentTime = clamp(t, 0, Math.max(0, this.dur - .05)); tell("state"); }
-  state() { this.rack?.run(this.playing); if ("mediaSession" in navigator) { navigator.mediaSession.playbackState = this.playing ? "playing" : "paused"; try { navigator.mediaSession.setPositionState({ duration: this.dur || 0, position: Math.min(this.t, this.dur || 0), playbackRate: this.speed }); } catch { /* not known yet */ } } tell("state"); }
+  seek(t) { const a = this.from; t = clamp(t, a, Math.max(a, this.till - .05)); this.mend(); if (this.loadedId !== this.song?.id) this.resume = t; else this.cue(this.decks[this.deck], t); tell("state"); }
+  state() { this.rack?.run(this.playing); if ("mediaSession" in navigator) { navigator.mediaSession.playbackState = this.playing ? "playing" : "paused"; try { navigator.mediaSession.setPositionState({ duration: this.till || 0, position: Math.min(this.t, this.till || 0), playbackRate: this.speed }); } catch { /* not known yet */ } } tell("state"); }
   broke() {
     const x = this.song; this.decks[this.deck].id = null;
     if (x.web) return this.lost(x);
@@ -213,24 +248,35 @@ class Music {
     if (all || ++this.fails > 3 || this.queue.length < 2) { toast(`${title(x)} couldn't be played. ${why || "The connection was cut off. Press play to try again"}`, true); tell("song"); return this.state(); }
     toast(`${title(x)} was skipped. ${why}`, true); this.resume = 0; this.jump(this.nextAt(false));
   }
-  ended() { const k = this.stopAfter ? -1 : this.nextAt(true); if (this.stopAfter) { this.stopAfter = false; tell("slept"); this.at = Math.max(0, this.at); this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } if (k < 0) { this.resume = 0; this.at = 0; this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } this.at = k; if (this.repeat === "one") { this.counted = false; this.el.currentTime = 0; this.el.play(); return; } this.load(true); }
+  ended() { const k = this.stopAfter ? -1 : this.nextAt(true); if (this.stopAfter) { this.stopAfter = false; tell("slept"); this.at = Math.max(0, this.at); this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } if (k < 0) { this.resume = 0; this.at = 0; this.loadedId = null; this.keep(); tell("song"); tell("state"); return; } this.at = k; if (this.repeat === "one") { this.counted = false; this.cue(this.decks[this.deck], this.from); this.el.play(); return; } this.load(true); }
+  /** Stop at the end a quick edit set, with a fade too short to notice, so it doesn't click. */
+  close(left) {
+    const d = this.decks[this.deck], id = d.id, g = d.gain.gain, t = this.ctx.currentTime, wait = Math.max(.01, left);
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setValueAtTime(g.value, t + Math.max(0, wait - .04)); g.linearRampToValueAtTime(0, t + wait);
+    this.cut = setTimeout(() => {
+      if (this.decks[this.deck] !== d || d.id !== id || !this.playing || this.till - this.t > .1) return this.mend();
+      this.cut = 0; d.el.pause(); g.cancelScheduledValues(0); g.setValueAtTime(1, this.ctx.currentTime + .05); this.ended();
+    }, wait * 1000);
+  }
+  mend() { if (!this.cut) return; clearTimeout(this.cut); this.cut = 0; const g = this.decks[this.deck].gain.gain; g.cancelScheduledValues(0); g.value = 1; }
   watch() {
     const at = performance.now(), gone = Math.min(2, (at - (this.last || at)) / 1000); this.last = at;
     if (!this.playing) return;
     if (this.heardOf !== this.loadedId) { this.note(); this.heardOf = this.loadedId; }
     this.heard += gone;
-    const left = (this.dur - this.t) / this.speed, x = this.song;
-    if (!this.counted && this.t > Math.min(240, this.dur * .5)) { this.counted = true; this.again = null; this.finished = (this.finished || 0) + 1; x.p = (x.p || 0) + 1; x.lp = Date.now() / 1000; if (!x.loose) api("libplayed", { id: x.id }).catch(() => {}); }
+    const [from, till] = span(this.song, this.dur), left = (till - this.t) / this.speed, x = this.song;
+    if (!this.counted && this.t - from > Math.min(240, (till - from) * .5)) { this.counted = true; this.again = null; this.finished = (this.finished || 0) + 1; x.p = (x.p || 0) + 1; x.lp = Date.now() / 1000; if (!x.loose) api("libplayed", { id: x.id }).catch(() => {}); }
+    if (till < this.dur && left < .3 && !this.cut) this.close(left);
     if (this.stopAfter) return;
     const k = this.nextAt(true), n = lib.songs.get(this.queue[k]);
     if (!n || n.id === x.id) return;
     const o = this.decks[1 - this.deck];
-    if (left < Math.max(n.web ? 50 : 12, this.fade + 8) && this.ready !== n.id) { this.ready = n.id; this.put(o, n); }      // have the next one waiting, so there is no gap
-    if (this.fade > 0 && left < this.fade && left > .25 && this.dur > this.fade * 3 && o.id === n.id && o.el.readyState >= 3) {
-      const d = this.decks[this.deck], at = this.ctx.currentTime, span = left, curve = (f) => Float32Array.from({ length: 32 }, (_, i) => f(i / 31));
-      d.gain.gain.setValueCurveAtTime(curve((u) => Math.cos(u * Math.PI / 2)), at, span); o.gain.gain.setValueCurveAtTime(curve((u) => Math.sin(u * Math.PI / 2)), at, span);
-      this.deck = 1 - this.deck; this.at = k; this.loadedId = n.id; this.counted = false; this.ready = null; o.el.currentTime = 0; o.el.play().catch(() => {});
-      this.over = setTimeout(() => { d.el.pause(); d.gain.gain.cancelScheduledValues(0); d.gain.gain.value = 1; }, span * 1000 + 60);
+    if (left < Math.max(n.web ? 50 : 12, this.fade + 8) && this.ready !== n.id) { this.ready = n.id; this.put(o, n); this.cue(o, span(n)[0]); }      // have the next one waiting, so there is no gap
+    if (this.fade > 0 && left < this.fade && left > .25 && !this.cut && till - from > this.fade * 3 && o.id === n.id && o.el.readyState >= 3) {
+      const d = this.decks[this.deck], at = this.ctx.currentTime, long = left, curve = (f) => Float32Array.from({ length: 32 }, (_, i) => f(i / 31));
+      d.gain.gain.setValueCurveAtTime(curve((u) => Math.cos(u * Math.PI / 2)), at, long); o.gain.gain.setValueCurveAtTime(curve((u) => Math.sin(u * Math.PI / 2)), at, long);
+      this.deck = 1 - this.deck; this.at = k; this.loadedId = n.id; this.counted = false; this.ready = null; this.cue(o, span(n)[0]); o.el.play().catch(() => {});
+      this.over = setTimeout(() => { d.el.pause(); d.gain.gain.cancelScheduledValues(0); d.gain.gain.value = 1; }, long * 1000 + 60);
       this.card(); this.keep(); tell("song"); tell("state");
     }
   }

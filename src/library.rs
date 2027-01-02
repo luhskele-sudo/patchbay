@@ -61,6 +61,8 @@ fn view(id: &str, x: &Song, marks: &Value) -> Value {
     if x.loose { o.insert(s("loose"), json!(true)); }
     if on(at(marks, "likes"), id) { o.insert(s("k"), json!(true)); }
     for (a, b) in [("plays", "p"), ("last", "lp"), ("nudge", "nu")] { if let Some(v) = float(at(at(marks, a), id)) { o.insert(s(b), json!(v)); } }
+    let e = at(at(marks, "edits"), id);
+    if e.is_object() { o.insert(s("ed"), e.clone()); }
     Value::Object(o)
 }
 fn walk(d: &Path, o: &mut Vec<String>, deep: usize) {
@@ -108,7 +110,7 @@ fn watch() {
 }
 /// Songs that go by another id now, because their file was renamed or moved: their marks and playlists come along.
 fn rename_ids(l: &mut Lib, moved: &HashMap<String, String>) {
-    for k in ["likes", "plays", "last", "nudge", "loud", "judged"] {
+    for k in ["likes", "plays", "last", "nudge", "loud", "judged", "edits"] {
         let Some(m) = l.marks.get_mut(k).and_then(|m| m.as_object_mut()) else { continue };
         let held: Vec<_> = moved.iter().filter_map(|(a, b)| m.remove(a).map(|v| (b.clone(), v))).collect();
         for (b, v) in held { m.insert(b, v); }
@@ -354,6 +356,22 @@ pub fn handle(name: &str, b: &Value) -> Res<Value> {
             json!({"kept": kept})
         }
         "libnudge" => { let v = num(b, "by", 0.0); mark("nudge", id, if v == 0.0 { Value::Null } else { json!(v) }); json!({}) }
+        "libedit" => {                                 // where a song starts and stops in the Player, and how loud it is there. The file isn't touched
+            let (s0, e, g) = (num(b, "s", 0.0).max(0.0), num(b, "e", 0.0).max(0.0), num(b, "g", 0.0).clamp(-12.0, 12.0));
+            if e > 0.0 && e < s0 + 1.0 { return say!("The end has to come after the start") }
+            let mut o = Map::new();
+            for (k, v) in [("s", s0), ("e", e), ("g", g)] { if v != 0.0 { o.insert(s(k), json!(v)); } }
+            let ed = if o.is_empty() { Value::Null } else { Value::Object(o) };
+            mark("edits", id, ed.clone());
+            json!({"ed": ed})
+        }
+        "libwave" => {                                 // a small waveform: the lowest and highest of each of 600 parts
+            let x = song(id)?;
+            let (p, _) = crate::media::peaks(&x.path, num(&x.row, "l", 0.0))?;
+            let n = p.len() / 2;
+            let w: Vec<u8> = (0..n.min(600)).flat_map(|i| { let c = &p[i * n / n.min(600) * 2..(i + 1) * n / n.min(600) * 2]; [*c.iter().step_by(2).min().unwrap(), *c.iter().skip(1).step_by(2).max().unwrap()] }).collect();
+            json!({"wave": w})
+        }
         "liblists" => { let mut l = lib().write().unwrap(); l.marks["lists"] = at(b, "lists").clone(); put("library-marks.json", &l.marks); json!({}) }
         "libfrom" => {                                 // files opened just to listen to
             let mut out = vec![];

@@ -65,10 +65,10 @@ export const lookNow = attempt(async () => {
 // ---------------------------------------------------------------- the update screen
 /** Two tags, this version and the next, drawn like the ones on the empty pages. Joining them starts the update, and the line fills as it downloads. */
 function wire(old, next, connect) {
-  const W = 560, H = 86, T = 104, Y = 30, A = T + 4, B = W - T - 4, REST = [A + 74, Y + 20], tag = (x, t, out) => `<rect class="jack" x="${x}" y="${Y - 17}" width="${T}" height="34" rx="11"/><circle class="hole" cx="${out ? x + 4 : x + T - 4}" cy="${Y}" r="4.5"/><text x="${x + T / 2}" y="${Y + 5}" text-anchor="middle">${t}</text>`;
+  const W = 560, H = 86, T = 104, Y = 30, A = T - 11, B = W - T + 11, REST = [A + 89, Y + 20], tag = (x, t, out) => `<rect class="jack" x="${x}" y="${Y - 17}" width="${T}" height="34" rx="11"/>${out ? `<circle class="dot open" cx="${B}" cy="${Y}" r="5"/>` : ""}<text x="${x + T / 2}" y="${Y + 5}" text-anchor="middle">${t}</text>`;
   const t = document.createElement("template");
-  t.innerHTML = `<svg class="cords" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="upw" gradientUnits="userSpaceOnUse" x1="${A}" x2="${B}"><stop stop-color="var(--audio)"/><stop offset="1" stop-color="var(--image)"/></linearGradient></defs><g class="w"><g class="now">${tag(0, old, false)}</g><g class="next">${tag(W - T, next, true)}</g>
-    <path class="shade"/><path class="cable" pathLength="1" stroke="url(#upw)"/><path class="gloss" pathLength="1"/><path class="fill" pathLength="1" stroke="url(#upw)"/><path class="pulse" pathLength="1"/><circle class="grab" r="24"/><circle class="tip-end" r="5" fill="var(--text)"/></g></svg>`;
+  t.innerHTML = `<svg class="cords" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="upw" gradientUnits="userSpaceOnUse" x1="${A}" x2="${B}"><stop stop-color="var(--audio)"/><stop offset="1" stop-color="var(--image)"/></linearGradient></defs><g class="w"><path class="shade"/><g class="now">${tag(0, old, false)}</g><g class="next">${tag(W - T, next, true)}</g>
+    <path class="cable" pathLength="1" stroke="url(#upw)"/><path class="gloss" pathLength="1"/><path class="fill" pathLength="1" stroke="url(#upw)"/><path class="pulse" pathLength="1"/><circle class="dot" cx="${A}" cy="${Y}" r="5"/><circle class="grab" r="24"/><circle class="tip-end" r="5" fill="var(--text)"/></g></svg>`;
   const el = t.content.firstChild, $ = (q) => el.querySelector(q), g = $(".w"), lines = [...el.querySelectorAll("path")], grab = $(".grab"), end = $(".tip-end"), fill = $(".fill");
   let p = [...REST], raf = 0, held = false, state = "";
   const joined = () => getting || found?.ready;

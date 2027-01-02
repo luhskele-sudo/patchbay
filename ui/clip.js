@@ -70,7 +70,7 @@ class Clip {
     if (x && clips().on && music.playing) {
       if (this.known.has(x.id)) {                         // have the next one ready, so it's there when the song starts
         const n = lib.songs.get(music.queue[music.nextAt(true)]);
-        if (n && n.id !== x.id && music.dur - music.t < 60 && this.early !== n.id && !this.busy) { this.early = n.id; this.find(n, true); }
+        if (n && n.id !== x.id && music.till - music.t < 60 && this.early !== n.id && !this.busy) { this.early = n.id; this.find(n, true); }
       } else if (this.failed !== x.id && this.busy !== x.id && this.id === x.id && performance.now() - this.since > WAIT) this.find(x);
     }
     if (!this.src || !a || music.loadedId !== x?.id) return;

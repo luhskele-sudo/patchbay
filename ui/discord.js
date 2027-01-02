@@ -10,8 +10,8 @@ let last = {};
 /** The song as Discord needs it: when it began and how long it takes, both at the speed it plays. */
 function now() {
   const x = music.song; if (!x) return { id: "", playing: false };
-  const from = Date.now() / 1000 - music.t / music.speed;
-  return { id: x.id, title: title(x), artist: x.a || x.aa || "", album: x.al || "", band: x.aa || "", pic: x.pic || "", web: x.web || "", from, len: music.dur / music.speed, playing: music.playing };
+  const from = Date.now() / 1000 - (music.t - music.from) / music.speed;
+  return { id: x.id, title: title(x), artist: x.a || x.aa || "", album: x.al || "", band: x.aa || "", pic: x.pic || "", web: x.web || "", from, len: (music.till - music.from) / music.speed, playing: music.playing };
 }
 function tell(again) {
   if (!opts()?.on) { last = {}; return; }
@@ -31,7 +31,7 @@ function preview() {
   const el = h("div", { class: "dcard", role: "img" }), row = h("div", { class: "dlist" }), w = h("div", { class: "dlook" }, h("small", {}, "On your profile"), el, h("small", {}, "In the list of friends"), row);
   let got = null, of = "", ask = 0;
   const draw = () => {
-    const o = opts(), x = music.song || SAMPLE, who = x.a || x.aa || "", len = (music.song ? music.dur : x.l) / music.speed, at = music.song ? music.t / music.speed : 10;
+    const o = opts(), x = music.song || SAMPLE, who = x.a || x.aa || "", len = (music.song ? music.till - music.from : x.l) / music.speed, at = music.song ? (music.t - music.from) / music.speed : 10;
     const own = art(x, 480), online = o.cover === "online", src = !online ? null : o.on && x.id ? got : own;
     const said = { song: title(x), artist: who || "Patchbay" }[o.name] || "Patchbay", logo = () => h("img", { src: "/ui/icon.svg", alt: "" });
     const pic = src ? h("img", { src, alt: "", referrerPolicy: "no-referrer", onerror: (e) => e.target.replaceWith(logo()) }) : x === SAMPLE && online ? icon("music-4") : logo();

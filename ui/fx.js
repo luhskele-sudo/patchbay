@@ -46,6 +46,9 @@ const USES = {
 export const active = (p) => (p?.on === false ? [] : Object.keys(USES).filter((k) => USES[k](p)));
 export const shaped = (p) => p?.on !== false && (active(p).length > 0 || p.speed !== 1);
 
+/** Keeps added loudness from breaking up. The part Chromium adds back on top is taken off again. */
+export function limiter(c) { const d = new DynamicsCompressorNode(c, { threshold: -2, knee: 2, ratio: 20, attack: .002, release: .12 }), g = new GainNode(c, { gain: .89 }); d.connect(g); return { in: d, out: g, set: () => {} }; }
+
 export class Rack {
   constructor(c) {
     this.c = c; this.in = new GainNode(c); this.out = new GainNode(c); this.made = {}; this.sig = null; this.running = false;
@@ -138,8 +141,7 @@ export class Rack {
   }
   _night() { const d = new DynamicsCompressorNode(this.c, { knee: 14, attack: .008, release: .28 }), g = new GainNode(this.c); d.connect(g); return { in: d, out: g, set: (p, to) => { to(g.gain, 10 ** (.35 * p.night)); to(d.threshold, -10 - 32 * p.night); to(d.ratio, 2 + 5 * p.night); } }; }
   _side() { const s = new StereoPannerNode(this.c); return { in: s, out: s, set: (p, to) => to(s.pan, p.balance) }; }
-  // keeps added loudness from breaking up. The part Chromium adds back on top is taken off again
-  _cap() { const d = new DynamicsCompressorNode(this.c, { threshold: -2, knee: 2, ratio: 20, attack: .002, release: .12 }), g = new GainNode(this.c, { gain: .89 }); d.connect(g); return { in: d, out: g, set: () => {} }; }
+  _cap() { return limiter(this.c); }
 }
 
 // ---------------------------------------------------------------- ready-made sounds

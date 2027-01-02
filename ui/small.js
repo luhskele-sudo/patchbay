@@ -1,6 +1,7 @@
 // The small player: the window shrinks to a strip or a cover that stays on top of other programs.
 import { S, api, clamp, clock, h, icon } from "./core.js";
 import { Loop } from "./moving.js";
+import { ends } from "./quickedit.js";
 import { art, artist, like, music, onMusic, title } from "./music.js";
 import { playFace, progress, skipFace } from "./skins.js";
 
@@ -32,7 +33,7 @@ function build() {
   setInterval(() => on && time(), 250);
 }
 const fill = (f) => parts.seek.style.setProperty("--f", `${f * 100}%`);
-function time() { if (held) return; const d = music.dur, f = d ? clamp(music.t / d, 0, 1) : 0; parts.seek.value = f * 1000; fill(f); progress(parts.pp, f); parts.left.textContent = d ? `−${clock(Math.ceil(d - Math.min(music.t, d)), 0)}` : ""; }
+function time() { if (held) return; const d = music.dur, a = music.from, b = music.till, f = d ? clamp(music.t / d, 0, 1) : 0; parts.seek.value = f * 1000; fill(f); ends(parts.seek); progress(parts.pp, b > a ? clamp((music.t - a) / (b - a), 0, 1) : 0); parts.left.textContent = d ? `−${clock(Math.ceil(b - Math.min(music.t, b)), 0)}` : ""; }
 function draw() {
   const x = music.song, p = parts;
   p.t.textContent = x ? title(x) : "Nothing playing"; p.a.textContent = x ? artist(x) : ""; p.t.title = p.t.textContent;

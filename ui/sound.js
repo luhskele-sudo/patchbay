@@ -3,6 +3,7 @@ import { S, api, btn, check, clamp, field, h, icon, segmented, select, slider, t
 import { BANDS, CURVES, EFFECTS, PLAIN } from "./fx.js";
 import { menu } from "./motion.js";
 import { music, onMusic } from "./music.js";
+import { quickEdit } from "./quickedit.js";
 
 const MINE = ["eq", "night", "balance"];                        // choosing an effect leaves these the way they are
 const EFFECT = Object.keys(PLAIN).filter((k) => k !== "on" && !MINE.includes(k));
@@ -64,7 +65,8 @@ export function soundPanel(at) {
         sl("Muffled", "muffle", 0, 1, .01, pct), sl("Thin", "thin", 0, 1, .01, pct), sl("Warmth", "warm", 0, 1, .01, pct), sl("Tape wobble", "wobble", 0, 1, .01, pct), sl("Record crackle", "crackle", 0, 1, .01, pct), sl("Width", "width", 0, 2, .01, pct), sl("Take out vocals", "vocals", 0, 1, .01, pct))),
     eq: h("div", { class: "sp" }, field("Preset", curve), h("div", { class: "eq" }, cv, bands), sl("Left or right", "balance", -1, 1, .01, { scale: 100, digits: 0 })),
     play: h("div", { class: "sp" }, ck("Even volume", () => music.even, (v) => music.setEven(v), "Plays every song at about the same loudness"), sl("Night listening", "night", 0, 1, .01, pct), h("p", { class: "dim small" }, "Brings loud and quiet parts closer together."),
-      (() => { const s = slider({ label: "Crossfade", min: 0, max: 12, step: 1, def: 0, unit: "s", get: () => music.fade, set: (v) => { music.fade = v; music.keep(); } }); syncs.push(s.sync); return s; })()),
+      (() => { const s = slider({ label: "Crossfade", min: 0, max: 12, step: 1, def: 0, unit: "s", get: () => music.fade, set: (v) => { music.fade = v; music.keep(); } }); syncs.push(s.sync); return s; })(),
+      (() => { const b = btn("Quick edit this song", "scissors", () => { p.hidePopover(); quickEdit(music.song); }, "", { title: "Its own start, end and volume" }); syncs.push(() => { b.hidden = !music.song || !!music.song.web; }); return b; })()),
   };
   const body = h("div"), turn = (k) => { page = k; body.replaceChildren(pages[k]); sync(); place(); };
   const sw = ck("On", () => music.sound.on, (v) => music.shape({ on: v })); sw.title = "Switch off to hear the song as it is";
