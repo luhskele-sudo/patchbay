@@ -9,7 +9,7 @@ async def main():
     async def click(sel,text='',right=False):
         r=json.loads(await p.js(f'const e=[...document.querySelectorAll({json.dumps(sel)})].find(e=>e.textContent.includes({json.dumps(text)}));e.scrollIntoView({{block:"center"}});await new Promise(k=>setTimeout(k,200));const r=e.getBoundingClientRect();return JSON.stringify([r.left+r.width/2,r.top+r.height/2])'))
         u.SetCursorPos(int(o[0]+r[0]*s)-3,int(o[1]+r[1]*s)); time.sleep(.2); u.SetCursorPos(int(o[0]+r[0]*s),int(o[1]+r[1]*s)); time.sleep(.2); a=8 if right else 2; u.mouse_event(a,0,0,0,0); time.sleep(.05); u.mouse_event(a*2,0,0,0,0); time.sleep(.9)
-    await p.js('M.seek(3);return 1'); await click('.deckbar .who','',True); await click('.menu button','Quick edit'); ok('opens from the bar',await p.js('return !!document.querySelector(".qed2")'))
+    await p.js('M.seek(3);return 1'); await click('.nowp button','',True); await click('.menu button','Quick edit'); ok('opens from the playing screen',await p.js('return !!document.querySelector(".qed2")'))
     w=await p.js('return document.querySelector(".qew").getContext("2d").getImageData(0,0,2000,200).data.some(Boolean)'); ok('waveform is drawn',w)
     async def typed(l,v): await p.js(f'const i=document.querySelector(`.qed2 input[aria-label="{l}"]`);i.value="{v}";i.dispatchEvent(new Event("change"));return 1')
     await typed('Start','0:04'); await typed('End','0:08'); await typed('Volume, value','6')
